@@ -19,8 +19,8 @@ function step(n: number): string {
 
 // Checagem estrutural; o comportamento do modelo é validado à mão (Validação visual da f5).
 describe('skills/setup/SKILL.md', () => {
-  it('tem no máximo 8 KB', () => {
-    expect(skill.byteLength).toBeLessThanOrEqual(8 * 1024);
+  it('tem no máximo 8.000 bytes, onde o Codex corta', () => {
+    expect(skill.byteLength).toBeLessThanOrEqual(8000);
   });
 
   it('só é invocada pelo usuário', () => {
@@ -47,12 +47,52 @@ describe('skills/setup/SKILL.md', () => {
     expect(text.indexOf('git rm')).toBeGreaterThan(text.indexOf('@.dev/CLAUDE.md'));
   });
 
+  it('sem arquivos de memória: pula a migração e monta o .dev/CLAUDE.md pela leitura do projeto', () => {
+    expect(step(3)).toContain('passe só os que existem');
+    expect(step(3)).toContain('pule este passo e os passos 4 e 7');
+    const five = step(5);
+    expect(five).toContain('essa leitura é a única fonte');
+    expect(five).toContain('removê-la faria o Claude errar?');
+    expect(five).toContain('nunca de suposição');
+  });
+
+  it('sem repositório git: propõe git init antes do passo 1', () => {
+    expect(text.slice(0, text.search(/^## 1\. /m))).toContain('proponha `git init` e espere a resposta');
+  });
+
+  it('passo 5: lê os arquivos de instrução de todos os hosts, deixa o CLAUDE.local.md e mantém os de subpastas', () => {
+    const five = step(5);
+    for (const file of ['`CLAUDE.md`', '`.claude/CLAUDE.md`', '`AGENTS.md`', '`GEMINI.md`']) expect(five).toContain(file);
+    expect(five).toContain('O `CLAUDE.local.md` é pessoal e fica fora.');
+    expect(five).toContain('Os `CLAUDE.md` de subpastas ficam onde estão');
+    expect(step(6)).toContain('do `AGENTS.md` e do `GEMINI.md` que existirem');
+  });
+
+  it('passo 5: projeto sem código segue o greenfield.md, nomeado no ponto de uso', () => {
+    expect(step(5)).toContain('${CLAUDE_PLUGIN_ROOT}/skills/setup/greenfield.md');
+    expect(text.indexOf('greenfield.md')).toBeGreaterThan(text.search(/^## 5\. /m));
+  });
+
   it('usa os comandos do script para a parte mecânica', () => {
     for (const command of ['builderdev init', 'builderdev migrate split', 'builderdev entry new', 'builderdev lint', 'builderdev reindex', 'builderdev hooks install']) {
       expect(text).toContain(command);
     }
     expect(text).toContain('alguém lendo o código final repetiria o erro ou refaria uma investigação grande?');
     expect(text).toContain('decisoes.md');
+  });
+});
+
+describe('skills/setup/greenfield.md', () => {
+  const greenfield = readFileSync(fileURLToPath(new URL('../../skills/setup/greenfield.md', import.meta.url)), 'utf8');
+
+  it('faz as cinco perguntas e espera as respostas antes de gravar', () => {
+    expect(greenfield.match(/^\d\. /gm)).toHaveLength(5);
+    expect(greenfield).toContain('Espere as respostas antes de gravar.');
+  });
+
+  it('não inventa comandos nem cria código', () => {
+    expect(greenfield).toContain('Um comando que o usuário não confirmou fica de fora');
+    expect(greenfield).toContain('primeira fase do `/plan`');
   });
 });
 
