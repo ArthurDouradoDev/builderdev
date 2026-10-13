@@ -16,4 +16,4 @@ Espere as respostas antes de gravar.
 
 Use só o que o usuário respondeu, com os mesmos critérios do passo 5: cada linha precisa evitar um erro do Claude. Um comando que o usuário não confirmou fica de fora e vira pendente no passo 6. "Contexto do projeto" pode sair curto; um arquivo curto é o resultado esperado aqui.
 
-O setup só prepara o `.dev/` e o `CLAUDE.md`: código, manifesto e estrutura de pastas ficam para a primeira fase do `/plan`. Diga isso no relatório do passo 9 e volte ao passo 5, na gravação do `.dev/CLAUDE.md`.
+O setup só prepara o `.dev/` e o `CLAUDE.md`: código, manifesto e estrutura de pastas ficam para a primeira fase do `/plan`. Diga isso no relatório do passo 10 e volte ao passo 5, na gravação do `.dev/CLAUDE.md`.

@@ -1,17 +1,17 @@
 ---
 name: setup
-description: Migra um projeto existente para o BuilderDev. Mede a linha de base das sessões, cria .dev/, divide MEMORY.md e ERRORS.md em candidatos, decide cada um pelo critério de durabilidade e monta o .dev/CLAUDE.md, pedindo confirmação antes de trocar o CLAUDE.md da raiz.
+description: Migra um projeto existente para o BuilderDev. Mede a linha de base das sessões, cria .dev/, divide MEMORY.md e ERRORS.md em candidatos, decide cada um pelo critério de durabilidade, monta o .dev/CLAUDE.md e converte os planos existentes.
 disable-model-invocation: true
 argument-hint: "[arquivos de memória além de MEMORY.md e ERRORS.md]"
 ---
 
 # Setup de um projeto existente
 
-Migre este projeto para o BuilderDev seguindo os nove passos abaixo, nesta ordem. Arquivos de memória indicados pelo usuário (pode estar vazio): $ARGUMENTS
+Migre este projeto para o BuilderDev seguindo os dez passos abaixo, nesta ordem. Arquivos de memória indicados pelo usuário (pode estar vazio): $ARGUMENTS
 
 Antes do passo 1, confira com `git status` que a pasta é um repositório git, que a árvore está limpa e que a branch atual não é a principal. Sem repositório, proponha `git init` e espere a resposta. Na principal, proponha `git switch -c chore/builderdev-setup` e espere a resposta.
 
-Os comandos `builderdev` estão no PATH das sessões com o plugin. Se não estiverem, use `node "${CLAUDE_PLUGIN_ROOT}/dist/cli.js"` no lugar.
+Se os comandos `builderdev` não estiverem no PATH, use `node "${CLAUDE_PLUGIN_ROOT}/dist/cli.js"` no lugar.
 
 ## 1. Registre a linha de base
 
@@ -19,7 +19,7 @@ Os comandos `builderdev` estão no PATH das sessões com o plugin. Se não estiv
 builderdev stats
 ```
 
-Anote o número de sessões e a mediana de tokens na abertura: eles entram no relatório do passo 9. Anote também a data de hoje, que será o `--split-at` das comparações futuras. O Claude Code apaga históricos com mais de 30 dias (`cleanupPeriodDays`), por isso a linha de base também vai para um arquivo no passo 2.
+Anote o número de sessões e a mediana de tokens na abertura: eles entram no relatório do passo 10. Anote também a data de hoje, que será o `--split-at` das comparações futuras. Como o Claude Code apaga históricos antigos, a linha de base também vai para um arquivo no passo 2.
 
 ## 2. Crie a estrutura
 
@@ -28,7 +28,7 @@ builderdev init
 builderdev stats --json > .dev/.local/linha-de-base.json
 ```
 
-Se o passo 1 disse que não há históricos do Claude Code para o projeto, rode só o `init` e registre isso no relatório.
+Sem históricos do Claude Code no passo 1, rode só o `init` e registre isso no relatório.
 
 ## 3. Divida os arquivos de memória
 
@@ -40,7 +40,7 @@ builderdev migrate split MEMORY.md ERRORS.md
 
 Se nenhum existir, pule este passo e os passos 4 e 7: o `.dev/CLAUDE.md` do passo 5 sai do próprio projeto.
 
-A saída lista um candidato por linha (número, origem com intervalo de linhas, seção e tamanho). Os arquivos ficam em `.dev/.local/migration/NNN.md`.
+A saída lista um candidato por linha; os arquivos ficam em `.dev/.local/migration/NNN.md`.
 
 ## 4. Decida cada candidato
 
@@ -113,12 +113,17 @@ builderdev hooks install
 
 Corrija o que o `lint` apontar e rode de novo até sair sem erro.
 
-## 9. Reporte
+## 9. Converta os planos existentes
+
+Siga `${CLAUDE_PLUGIN_ROOT}/skills/setup/planos.md` para levar os planos de implementação do projeto para `.dev/plans/`.
+
+## 10. Reporte
 
 Sua resposta final contém:
 
 1. candidatos: total, quantos viraram entrada, quantos foram fundidos, quantos foram para o `.dev/CLAUDE.md` e quantos foram descartados (conte pelo `decisoes.md`), ou que não havia arquivos de memória;
 2. as entradas criadas, por trilha e `module`;
 3. o contexto de abertura antes: a mediana do passo 1;
-4. o contexto de abertura depois, estimado: some os bytes de `CLAUDE.md`, `.dev/CLAUDE.md`, `.dev/memory/index.md` e `.dev/errors/index.md` (`wc -c`) e divida por 4. Explique que a mediana do passo 1 inclui o prompt de sistema e as ferramentas, e que a medida real vem de `builderdev stats --split-at <data de hoje>` depois de algumas sessões;
-5. os arquivos novos e alterados que o usuário deve revisar e commitar (`.dev/`, `CLAUDE.md`, `.gitignore`) e os pendentes do `.dev/CLAUDE.md`.
+4. o contexto de abertura depois, estimado: some os bytes de `CLAUDE.md`, `.dev/CLAUDE.md`, `.dev/memory/index.md` e `.dev/errors/index.md` (`wc -c`) e divida por 4. Explique que a mediana do passo 1 inclui o prompt de sistema e as ferramentas e que a medida real vem de `builderdev stats --split-at <data de hoje>` depois de algumas sessões;
+5. os planos convertidos, arquivados e deixados de fora no passo 9;
+6. os arquivos novos e alterados que o usuário deve revisar e commitar (`.dev/`, `CLAUDE.md`, `.gitignore`) e os pendentes do `.dev/CLAUDE.md`.

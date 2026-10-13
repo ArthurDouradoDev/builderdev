@@ -28,8 +28,8 @@ describe('skills/setup/SKILL.md', () => {
     expect(frontmatter).toMatchObject({ name: 'setup', 'disable-model-invocation': true });
   });
 
-  it('tem os nove passos, em ordem', () => {
-    const positions = Array.from({ length: 9 }, (_, i) => text.search(new RegExp(`^## ${i + 1}\\. `, 'm')));
+  it('tem os dez passos, em ordem', () => {
+    const positions = Array.from({ length: 10 },(_, i) => text.search(new RegExp(`^## ${i + 1}\\. `, 'm')));
     expect(positions.every((p) => p > 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
@@ -73,6 +73,11 @@ describe('skills/setup/SKILL.md', () => {
     expect(text.indexOf('greenfield.md')).toBeGreaterThan(text.search(/^## 5\. /m));
   });
 
+  it('passo 9: converte os planos seguindo o planos.md, antes do relatório', () => {
+    expect(step(9)).toContain('${CLAUDE_PLUGIN_ROOT}/skills/setup/planos.md');
+    expect(step(10)).toContain('no passo 9');
+  });
+
   it('usa os comandos do script para a parte mecânica', () => {
     for (const command of ['builderdev init', 'builderdev migrate split', 'builderdev entry new', 'builderdev lint', 'builderdev reindex', 'builderdev hooks install']) {
       expect(text).toContain(command);
@@ -93,6 +98,25 @@ describe('skills/setup/greenfield.md', () => {
   it('não inventa comandos nem cria código', () => {
     expect(greenfield).toContain('Um comando que o usuário não confirmou fica de fora');
     expect(greenfield).toContain('primeira fase do `/plan`');
+  });
+});
+
+describe('skills/setup/planos.md', () => {
+  const planos = readFileSync(fileURLToPath(new URL('../../skills/setup/planos.md', import.meta.url)), 'utf8');
+
+  it('confirma a lista de planos com o usuário antes de converter', () => {
+    expect(planos.indexOf('espere a resposta')).toBeGreaterThan(0);
+    expect(planos.indexOf('espere a resposta')).toBeLessThan(planos.indexOf('## 3. Converta'));
+  });
+
+  it('converte só o pendente, reusa as regras do /plan e valida com o lint', () => {
+    expect(planos).toContain('só o trabalho pendente vira fase');
+    expect(planos).toContain('${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md');
+    expect(planos).toContain('builderdev lint .dev/plans/<id>.md');
+  });
+
+  it('guarda os originais numa subpasta que o lint, o status e o painel não leem', () => {
+    expect(planos).toContain('git mv <caminho> .dev/plans/originais/');
   });
 });
 

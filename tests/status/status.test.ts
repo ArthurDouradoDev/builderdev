@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readPlanSteps } from '../../src/git/log';
-import { findPlan } from '../../src/plan/find';
+import { findPlan, listPlans } from '../../src/plan/find';
 import { formatPlanStatus, planStatus, type PhaseState } from '../../src/plan/status';
 import { STATE_FILE, clearState, readState, startPhase } from '../../src/state';
 import { buildCli, runCli, type BuiltCli } from '../helpers/cli';
@@ -181,6 +181,15 @@ describe('fase ativa', { timeout: 30_000 }, () => {
     expect(readState(root)).toBeNull();
     writeFileSync(join(root, STATE_FILE), '{"plan": "linear"}');
     expect(readState(root)).toBeNull();
+  });
+});
+
+describe('listPlans', () => {
+  it('ignora as subpastas, onde o /setup guarda os planos originais', () => {
+    writePlan(root, 'novo', planSource('novo', LINEAR));
+    mkdirSync(join(root, '.dev/plans/originais'));
+    writeFileSync(join(root, '.dev/plans/originais/ROADMAP.md'), '# Roadmap antigo\n\n- [x] etapa 1\n');
+    expect(listPlans(root).map((p) => p.path)).toEqual(['.dev/plans/novo.md']);
   });
 });
 
