@@ -28,8 +28,8 @@ describe('skills/setup/SKILL.md', () => {
     expect(frontmatter).toMatchObject({ name: 'setup', 'disable-model-invocation': true });
   });
 
-  it('tem os dez passos, em ordem', () => {
-    const positions = Array.from({ length: 10 },(_, i) => text.search(new RegExp(`^## ${i + 1}\\. `, 'm')));
+  it('tem os onze passos, em ordem', () => {
+    const positions = Array.from({ length: 11 },(_, i) => text.search(new RegExp(`^## ${i + 1}\\. `, 'm')));
     expect(positions.every((p) => p > 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
@@ -39,43 +39,53 @@ describe('skills/setup/SKILL.md', () => {
     expect(text.indexOf('builderdev stats')).toBeLessThan(text.indexOf('builderdev init'));
   });
 
-  it('passo 6: pede confirmação antes de trocar o CLAUDE.md da raiz pelo atalho', () => {
-    const six = step(6);
-    expect(six).toMatch(/confirmação/);
-    expect(six).toContain('@.dev/CLAUDE.md');
-    expect(six).toContain('Espere a resposta');
+  it('passo 3: reconhece o repositório antes de dividir a memória e grava o inventário', () => {
+    expect(step(3)).toContain('${CLAUDE_PLUGIN_ROOT}/skills/setup/reconhecimento.md');
+    expect(step(3)).toContain('inventario.md');
+    expect(text.indexOf('reconhecimento.md')).toBeLessThan(text.indexOf('builderdev migrate split'));
+  });
+
+  it('passo 7: pede confirmação antes de trocar o CLAUDE.md da raiz pelo atalho', () => {
+    const seven = step(7);
+    expect(seven).toMatch(/confirmação/);
+    expect(seven).toContain('@.dev/CLAUDE.md');
+    expect(seven).toContain('Espere a resposta');
     expect(text.indexOf('git rm')).toBeGreaterThan(text.indexOf('@.dev/CLAUDE.md'));
   });
 
   it('sem arquivos de memória: pula a migração e monta o .dev/CLAUDE.md pela leitura do projeto', () => {
-    expect(step(3)).toContain('passe só os que existem');
-    expect(step(3)).toContain('pule este passo e os passos 4 e 7');
-    const five = step(5);
-    expect(five).toContain('essa leitura é a única fonte');
-    expect(five).toContain('removê-la faria o Claude errar?');
-    expect(five).toContain('nunca de suposição');
+    expect(step(4)).toContain('## Memória');
+    expect(step(4)).toContain('pule este passo e os passos 5 e 8');
+    const six = step(6);
+    expect(six).toContain('o inventário é a única fonte');
+    expect(six).toContain('removê-la faria o Claude errar?');
+    expect(six).toContain('nunca de suposição');
   });
 
   it('sem repositório git: propõe git init antes do passo 1', () => {
     expect(text.slice(0, text.search(/^## 1\. /m))).toContain('proponha `git init` e espere a resposta');
   });
 
-  it('passo 5: lê os arquivos de instrução de todos os hosts, deixa o CLAUDE.local.md e mantém os de subpastas', () => {
-    const five = step(5);
-    for (const file of ['`CLAUDE.md`', '`.claude/CLAUDE.md`', '`AGENTS.md`', '`GEMINI.md`']) expect(five).toContain(file);
-    expect(five).toContain('O `CLAUDE.local.md` é pessoal e fica fora.');
-    expect(five).toContain('Os `CLAUDE.md` de subpastas ficam onde estão');
-    expect(step(6)).toContain('do `AGENTS.md` e do `GEMINI.md` que existirem');
+  it('passo 5: usa os módulos do inventário como valores de module', () => {
+    expect(step(5)).toContain('`## Módulos` do inventário');
   });
 
-  it('passo 5: projeto sem código segue o greenfield.md, nomeado no ponto de uso', () => {
-    expect(step(5)).toContain('${CLAUDE_PLUGIN_ROOT}/skills/setup/greenfield.md');
-    expect(text.indexOf('greenfield.md')).toBeGreaterThan(text.search(/^## 5\. /m));
+  it('passo 6: lê os arquivos de instrução de todos os hosts, deixa o CLAUDE.local.md e mantém os de subpastas', () => {
+    const six = step(6);
+    for (const file of ['`CLAUDE.md`', '`.claude/CLAUDE.md`', '`AGENTS.md`', '`GEMINI.md`']) expect(six).toContain(file);
+    expect(six).toContain('O `CLAUDE.local.md` é pessoal e fica fora.');
+    expect(six).toContain('Os `CLAUDE.md` de subpastas');
+    expect(step(7)).toContain('do `AGENTS.md` e do `GEMINI.md` que existirem');
   });
 
-  it('passo 9: converte os planos seguindo o planos.md, antes do relatório', () => {
-    expect(step(9)).toContain('${CLAUDE_PLUGIN_ROOT}/skills/setup/planos.md');
-    expect(step(10)).toContain('no passo 9');
+  it('passo 6: projeto sem código segue o greenfield.md, nomeado no ponto de uso', () => {
+    expect(step(6)).toContain('${CLAUDE_PLUGIN_ROOT}/skills/setup/greenfield.md');
+    expect(text.indexOf('greenfield.md')).toBeGreaterThan(text.search(/^## 6\. /m));
+  });
+
+  it('passo 10: converte os planos seguindo o planos.md, antes do relatório', () => {
+    expect(step(10)).toContain('${CLAUDE_PLUGIN_ROOT}/skills/setup/planos.md');
+    expect(step(11)).toContain('no passo 10');
   });
 
   it('usa os comandos do script para a parte mecânica', () => {
@@ -101,12 +111,37 @@ describe('skills/setup/greenfield.md', () => {
   });
 });
 
+describe('skills/setup/reconhecimento.md', () => {
+  const recon = readFileSync(fileURLToPath(new URL('../../skills/setup/reconhecimento.md', import.meta.url)), 'utf8');
+
+  it('só lê e grava o inventário com as seções que os passos seguintes usam', () => {
+    expect(recon).toContain('nada é movido, apagado ou reescrito');
+    for (const section of ['Instrução', 'Memória', 'Documentação', 'Planos', 'Comandos', 'Convenções', 'Módulos', 'Pendências']) {
+      expect(recon).toContain(`\`## ${section}\``);
+    }
+  });
+
+  it('acha memória e instruções de outras ferramentas, não só MEMORY.md e ERRORS.md', () => {
+    for (const file of ['.cursorrules', '.github/copilot-instructions.md', 'docs/adr/']) expect(recon).toContain(file);
+  });
+
+  it('exige a fonte de cada comando', () => {
+    expect(recon).toContain('Comando sem fonte não entra.');
+  });
+
+  it('confirma memória, planos e pendências numa pergunta só e espera a resposta', () => {
+    const ask = recon.slice(recon.indexOf('## Pergunte uma vez'));
+    expect(ask).toContain('numa mensagem só');
+    expect(ask).toContain('quais planos converter');
+    expect(ask).toContain('Espere a resposta');
+  });
+});
+
 describe('skills/setup/planos.md', () => {
   const planos = readFileSync(fileURLToPath(new URL('../../skills/setup/planos.md', import.meta.url)), 'utf8');
 
-  it('confirma a lista de planos com o usuário antes de converter', () => {
-    expect(planos.indexOf('espere a resposta')).toBeGreaterThan(0);
-    expect(planos.indexOf('espere a resposta')).toBeLessThan(planos.indexOf('## 3. Converta'));
+  it('converte só os planos que o usuário escolheu no reconhecimento', () => {
+    expect(planos).toContain('os planos que o usuário escolheu no reconhecimento');
   });
 
   it('converte só o pendente, reusa as regras do /plan e valida com o lint', () => {

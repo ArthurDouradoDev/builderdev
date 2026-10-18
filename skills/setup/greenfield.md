@@ -1,8 +1,8 @@
 # Setup de um projeto sem código
 
-O passo 5 do `/setup` manda para cá quando o projeto ainda não tem código: sem manifesto, sem fontes, no máximo README, LICENSE e `.gitignore`. A leitura do projeto não diz nada, então o `.dev/CLAUDE.md` sai das respostas do usuário.
+Vale quando o reconhecimento marca `sem código` em `## Módulos`: sem manifesto, sem fontes, no máximo README, LICENSE e `.gitignore`. A leitura do projeto não diz nada, então o `.dev/CLAUDE.md` sai das respostas do usuário. O reconhecimento (passo 3 do `/setup`) inclui as perguntas abaixo na sua pergunta única, e o passo 6 manda para cá na hora de gravar.
 
-## Pergunte numa mensagem só
+## Perguntas
 
 1. O que o projeto faz, em uma ou duas linhas, e para quem.
 2. A stack: linguagem e versão, framework, gerenciador de pacotes.
@@ -14,6 +14,6 @@ Espere as respostas antes de gravar.
 
 ## Preencha o template
 
-Use só o que o usuário respondeu, com os mesmos critérios do passo 5: cada linha precisa evitar um erro do Claude. Um comando que o usuário não confirmou fica de fora e vira pendente no passo 6. "Contexto do projeto" pode sair curto; um arquivo curto é o resultado esperado aqui.
+Use só o que o usuário respondeu, registrado no inventário, com os mesmos critérios do passo 6: cada linha precisa evitar um erro do Claude. Um comando que o usuário não confirmou fica de fora e vira pendente no passo 7. "Contexto do projeto" pode sair curto; um arquivo curto é o resultado esperado aqui.
 
-O setup só prepara o `.dev/` e o `CLAUDE.md`: código, manifesto e estrutura de pastas ficam para a primeira fase do `/plan`. Diga isso no relatório do passo 10 e volte ao passo 5, na gravação do `.dev/CLAUDE.md`.
+O setup só prepara o `.dev/` e o `CLAUDE.md`: código, manifesto e estrutura de pastas ficam para a primeira fase do `/plan`. Diga isso no relatório do passo 11 e volte ao passo 6, na gravação do `.dev/CLAUDE.md`.
