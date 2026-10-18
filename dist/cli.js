@@ -7376,7 +7376,7 @@ import { parseArgs } from "node:util";
 // package.json
 var package_default = {
   name: "builderdev",
-  version: "0.1.0",
+  version: "0.2.0",
   description: "Planos por fases com status derivado do git, mem\xF3ria com \xEDndice gerado e hooks para o Claude Code.",
   private: true,
   type: "module",
