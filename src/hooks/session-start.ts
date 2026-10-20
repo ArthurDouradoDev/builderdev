@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isHookInstalled } from '../git/hooks-install';
 import { git, hasCommits } from '../git/log';
 import { reindex } from '../memory/reindex';
 import { INDEX_FILE, TRACKS, TRACK_DIRS, type Track } from '../memory/schema';
@@ -48,7 +49,7 @@ interface CuttableBlock {
  * Ao passar do teto, corta primeiro o diff e depois o índice mais longo, linha a linha a partir do fim.
  */
 export function buildContext(root: string): string {
-  const head = [...phaseLines(root)];
+  const head = [...phaseLines(root), ...hookWarning(root)];
 
   const commits = gitLines(root, ['log', '--oneline', '-5']);
   if (commits.length) head.push('Últimos commits:', ...commits.map((l) => `  ${l}`));
@@ -106,6 +107,19 @@ function phaseLines(root: string): string[] {
   } catch (err) {
     return [`${prefix}fase ativa ${ref} não pôde ser lida: ${(err as Error).message} (builderdev stop limpa)`];
   }
+}
+
+/**
+ * Aviso quando o `prepare-commit-msg` não tem o bloco do builderdev (clone novo: o git não copia hooks).
+ * Sem ele, os commits saem sem `Plan-Step` e as fases nunca aparecem como concluídas. Fora do git, nada.
+ */
+function hookWarning(root: string): string[] {
+  try {
+    if (isHookInstalled(root)) return [];
+  } catch {
+    return [];
+  }
+  return ['Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)'];
 }
 
 /** Texto da seção `### Objetivo` da fase, em uma linha. */

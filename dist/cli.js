@@ -8921,6 +8921,10 @@ ${HOOK_BLOCK}
 `);
   return { action: "acrescentado", path, backup: display(cwd, backup) };
 }
+function isHookInstalled(cwd) {
+  const file = join10(hooksDir(cwd), HOOK_NAME);
+  return existsSync8(file) && findBlock(readFileSync6(file, "utf8")) !== null;
+}
 function uninstallHook(cwd) {
   const file = join10(hooksDir(cwd), HOOK_NAME);
   const path = display(cwd, file);
@@ -9052,7 +9056,7 @@ function sessionStart(root, input, now = /* @__PURE__ */ new Date()) {
   return { context, output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } } };
 }
 function buildContext(root) {
-  const head = [...phaseLines(root)];
+  const head = [...phaseLines(root), ...hookWarning(root)];
   const commits = gitLines(root, ["log", "--oneline", "-5"]);
   if (commits.length) head.push("\xDAltimos commits:", ...commits.map((l) => `  ${l}`));
   const diff = diffStat(root);
@@ -9097,6 +9101,14 @@ function phaseLines(root) {
   } catch (err) {
     return [`${prefix}fase ativa ${ref} n\xE3o p\xF4de ser lida: ${err.message} (builderdev stop limpa)`];
   }
+}
+function hookWarning(root) {
+  try {
+    if (isHookInstalled(root)) return [];
+  } catch {
+    return [];
+  }
+  return ["Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)"];
 }
 function phaseObjective(plan, phaseId) {
   const body = plan.bodyPhases.find((b) => b.id === phaseId);

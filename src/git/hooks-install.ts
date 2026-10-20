@@ -66,6 +66,12 @@ export function installHook(cwd: string): HookResult {
   return { action: 'acrescentado', path, backup: display(cwd, backup) };
 }
 
+/** O `prepare-commit-msg` existe e tem o bloco do builderdev. Lança fora de um repositório git. */
+export function isHookInstalled(cwd: string): boolean {
+  const file = join(hooksDir(cwd), HOOK_NAME);
+  return existsSync(file) && findBlock(readFileSync(file, 'utf8')) !== null;
+}
+
 /**
  * Remove só o bloco do builderdev. Se o hook era só o bloco, apaga o arquivo; se sobra exatamente
  * o hook alheio guardado no `.bak`, restaura-o byte a byte e apaga a cópia.

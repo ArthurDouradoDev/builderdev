@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { hooksDir, installHook, uninstallHook } from '../../src/git/hooks-install';
 import { CONTEXT_MAX, buildContext, sessionStart } from '../../src/hooks/session-start';
 import { init } from '../../src/init';
 import { startPhase } from '../../src/state';
@@ -64,6 +65,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
   });
 
   it('entrada JSON via stdin produz o additionalContext com o estado do projeto', () => {
+    installHook(root);
     const input = { session_id: 'sessao-1', cwd: root, hook_event_name: 'SessionStart', source: 'startup', transcript_path: join(root, 't.jsonl') };
 
     const result = runHook(cli, root, 'session-start', input);
@@ -117,6 +119,26 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
     expect(context).not.toContain('Objetivo:');
     expect(context).toContain('Últimos commits:');
     expect(context).toContain('Erros (2 entradas, .dev/errors/index.md):');
+  });
+
+  it('sem o git hook prepare-commit-msg, avisa logo depois da fase ativa', () => {
+    installHook(root);
+    expect(buildContext(root)).not.toContain('prepare-commit-msg');
+
+    uninstallHook(root);
+    const lines = buildContext(root).split('\n');
+
+    expect(lines.slice(4, 6)).toEqual([
+      'Detalhes da fase: builderdev brief',
+      'Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)',
+    ]);
+  });
+
+  it('hook alheio sem o bloco do builderdev também conta como ausente', () => {
+    mkdirSync(hooksDir(root), { recursive: true });
+    writeFileSync(join(hooksDir(root), 'prepare-commit-msg'), '#!/bin/sh\necho outro\n');
+
+    expect(buildContext(root)).toContain('Aviso: git hook prepare-commit-msg ausente');
   });
 
   it('teto de 8.000 caracteres: corta o diff primeiro e depois o índice mais longo', () => {

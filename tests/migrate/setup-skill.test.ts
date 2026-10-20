@@ -174,4 +174,13 @@ describe('templates/CLAUDE.md', () => {
     expect(template).toMatch(/^## Ao compactar$/m);
     expect(template).toMatch(/fase ativa.*arquivos modificados.*comandos de teste/s);
   });
+
+  it('ensina a iniciar a fase e a commitar no formato que o status lê', () => {
+    expect(template).toMatch(/^## Fluxo de fases$/m);
+    expect(template).toContain('`builderdev start <plano>/<fase>`');
+    expect(template).toContain('`builderdev stop`');
+    expect(template).toContain('`commit_msg`');
+    expect(template).toContain('Plan-Step: <plano>/<fase>');
+    expect(template).toContain('Closes-Idea: <slug>');
+  });
 });

@@ -25,6 +25,14 @@
 - `.dev/memory/` e `.dev/errors/`: aprendizados do projeto com frontmatter (module, tags); relevantes ao implementar ou depurar áreas documentadas. `builderdev recall <termos>` busca neles.
 - `.dev/plans/`: planos por fase, com o status derivado dos commits. `builderdev brief` mostra a fase ativa.
 
+## Fluxo de fases
+
+- Ao começar uma fase do plano: `builderdev start <plano>/<fase>`; `builderdev status` lista as fases e o que está liberado.
+- Uma fase termina em um commit só, e esse commit a marca como concluída. Commit de outra coisa com fase ativa: `builderdev stop` antes.
+- Antes de commitar, rode o `verify` da fase e apresente o checklist de `### Validação visual`; commite depois da confirmação.
+- Mensagem do commit: o `commit_msg` da fase. O trailer `Plan-Step` entra pelo git hook; sem o hook instalado (`builderdev hooks install`), acrescente `Plan-Step: <plano>/<fase>` à mão.
+- Mudança pequena que fecha uma ideia sem plano: trailer `Closes-Idea: <slug>`.
+
 ## Ao compactar
 
 Preserve no resumo: a fase ativa (plano e id), os arquivos modificados nesta sessão, os comandos de teste e de verificação da fase e os erros ainda não resolvidos.
