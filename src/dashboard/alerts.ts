@@ -19,7 +19,8 @@ export type AlertCode =
   | 'fase-bloqueada'
   | 'fase-ativa-concluida'
   | 'plano-invalido'
-  | 'erro-repetido';
+  | 'erro-repetido'
+  | 'builderdev-desatualizado';
 
 export interface Alert {
   code: AlertCode;
@@ -89,6 +90,12 @@ function builderdevAlerts(bd: BuilderdevInfo): Alert[] {
   if (bd.memory.repeated > 0) {
     const n = bd.memory.repeated;
     alerts.push({ code: 'erro-repetido', severity: 'info', message: `${n} ${n === 1 ? 'erro registrado voltou' : 'erros registrados voltaram'} a acontecer` });
+  }
+
+  const { project, plugin, recorded } = bd.sync;
+  if (project !== plugin) {
+    const which = !recorded ? 'sem versão registrada' : project ? `builderdev ${project}` : 'sincronização pendente';
+    alerts.push({ code: 'builderdev-desatualizado', severity: 'info', message: `${which} · plugin ${plugin} · /builderdev:sync` });
   }
   return alerts;
 }

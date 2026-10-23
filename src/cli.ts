@@ -25,6 +25,7 @@ import { formatReport, lintPlanFile, type FileReport } from './plan/lint';
 import { formatPlanStatus, planStatus } from './plan/status';
 import { clearState, readState, startPhase } from './state';
 import { buildReport, formatReport as formatStats, isIsoDate } from './stats/report';
+import { applySync, checkSync, formatCheck } from './sync';
 import { defaultProjectsDir } from './stats/transcripts';
 
 const USAGE = `uso: builderdev <comando> [opções]
@@ -33,6 +34,10 @@ comandos:
   lint [caminhos...]          valida planos, entradas de memory/ e errors/ e o .dev/CLAUDE.md
                               (padrão: o projeto inteiro); sai com 1 se houver erro
   init [pasta]                cria a estrutura .dev/ no projeto (padrão: pasta atual)
+  sync [--check] [--json]     compara com o plugin instalado o que ele copiou para o projeto e atualiza
+                              o que o projeto não editou; --check só compara e sai com 1 se houver pendência
+       [--keep <item>]        mantém a versão do projeto de um item em conflito (repetível)
+       [--keep-all]           mantém a versão do projeto de todos os itens em conflito
   entry new --track conhecimento|bug --slug <slug>
                               cria a entrada em .dev/memory/ ou .dev/errors/, pronta para preencher
   reindex                     gera .dev/memory/index.md e .dev/errors/index.md a partir do frontmatter
@@ -110,6 +115,31 @@ const commands: Record<string, Command> = {
     const root = resolve(positionals[0] ?? '.');
     const actions = init(root);
     console.log(actions.length ? actions.join('\n') : 'nada a fazer: a estrutura .dev/ já existe');
+    return 0;
+  },
+
+  sync(args) {
+    const { values } = parseArgs({
+      args,
+      allowPositionals: false,
+      options: { check: { type: 'boolean' }, json: { type: 'boolean' }, keep: { type: 'string', multiple: true }, 'keep-all': { type: 'boolean' } },
+    });
+    const root = findProjectRoot();
+    if (!existsSync(join(root, '.dev'))) throw new ProjectError('nenhuma pasta .dev/ encontrada: rode builderdev init antes');
+    if (values.check && (values.keep || values['keep-all'])) throw new UsageError('--check só compara: não combina com --keep nem --keep-all');
+
+    if (values.check) {
+      const check = checkSync(root);
+      console.log(values.json ? JSON.stringify(check, null, 2) : formatCheck(check));
+      return check.items.some((i) => i.state !== 'atual' && i.state !== 'editado') ? 1 : 0;
+    }
+    const result = applySync(root, undefined, { keep: values['keep-all'] ? 'all' : (values.keep ?? []) });
+    if (values.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      if (result.actions.length) console.log(`${result.actions.join('\n')}\n`);
+      console.log(formatCheck(result.check));
+    }
     return 0;
   },
 

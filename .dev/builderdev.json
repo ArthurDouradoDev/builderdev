@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "synced": "2026-10-22",
+  "managed": {
+    ".dev/templates/plan.md": "sha256:74577d3c467b9a04"
+  }
+}

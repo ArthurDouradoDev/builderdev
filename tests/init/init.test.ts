@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEV_DIRS, init, pluginTemplatesDir } from '../../src/init';
+import { SYNC_FILE, currentPlugin, hashText, readSyncRecord } from '../../src/sync';
 
 const IGNORED = '.dev/.local/\n.dev/memory/index.md\n.dev/errors/index.md\n';
 
@@ -45,7 +46,23 @@ describe('init', () => {
       readFileSync(join(pluginTemplatesDir(), 'plan.md'), 'utf8'),
     );
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe(IGNORED);
-    expect(actions).toHaveLength(DEV_DIRS.length + 2);
+    expect(actions).toHaveLength(DEV_DIRS.length + 3);
+  });
+
+  it('registra em .dev/builderdev.json a versão do plugin e o hash do template copiado', () => {
+    init(root);
+
+    const record = readSyncRecord(root)!;
+    expect(record.version).toBe(currentPlugin().version);
+    expect(record.managed).toEqual({ '.dev/templates/plan.md': hashText(readFileSync(join(pluginTemplatesDir(), 'plan.md'), 'utf8')) });
+  });
+
+  it('não altera um builderdev.json existente', () => {
+    mkdirSync(join(root, '.dev'), { recursive: true });
+    writeFileSync(join(root, SYNC_FILE), '{"version":"0.1.0","synced":"2026-01-01","managed":{}}\n');
+
+    expect(init(root)).not.toContain(`criado      ${SYNC_FILE}`);
+    expect(readSyncRecord(root)?.version).toBe('0.1.0');
   });
 
   it('não altera nada na segunda execução', () => {

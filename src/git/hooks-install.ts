@@ -72,6 +72,16 @@ export function isHookInstalled(cwd: string): boolean {
   return existsSync(file) && findBlock(readFileSync(file, 'utf8')) !== null;
 }
 
+/** Bloco do builderdev no `prepare-commit-msg`: igual ao `HOOK_BLOCK`, diferente dele ou ausente. Lança fora de um repositório git. */
+export function hookStatus(cwd: string): 'atual' | 'desatualizado' | 'ausente' {
+  const file = join(hooksDir(cwd), HOOK_NAME);
+  if (!existsSync(file)) return 'ausente';
+  const text = readFileSync(file, 'utf8');
+  const block = findBlock(text);
+  if (!block) return 'ausente';
+  return text.slice(block.start, block.end).replace(/\r\n/g, '\n') === HOOK_BLOCK ? 'atual' : 'desatualizado';
+}
+
 /**
  * Remove só o bloco do builderdev. Se o hook era só o bloco, apaga o arquivo; se sobra exatamente
  * o hook alheio guardado no `.bak`, restaura-o byte a byte e apaga a cópia.

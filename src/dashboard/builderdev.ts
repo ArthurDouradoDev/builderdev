@@ -7,6 +7,7 @@ import { listPlans } from '../plan/find';
 import { lintPlanFile } from '../plan/lint';
 import { planStatus, type PhaseStatus, type PlanStatus } from '../plan/status';
 import { readState } from '../state';
+import { currentPlugin, readSyncRecord } from '../sync';
 
 /** Quanto do fim do `metrics.jsonl` é lido para achar o último `verify`. */
 export const METRICS_TAIL_BYTES = 64 * 1024;
@@ -81,6 +82,16 @@ export interface BuilderdevInfo {
   /** Último `verify` da fase ativa; `null` sem fase ativa ou sem registro. */
   lastVerify: VerifyRecord | null;
   memory: MemoryCounts;
+  sync: SyncVersions;
+}
+
+export interface SyncVersions {
+  /** Do `.dev/builderdev.json`; `null` sem o arquivo ou com sincronização pendente. */
+  project: string | null;
+  /** Versão do plugin que roda o painel. */
+  plugin: string;
+  /** O projeto tem `.dev/builderdev.json`. */
+  recorded: boolean;
 }
 
 /**
@@ -128,7 +139,13 @@ export function builderdevInfo(dir: string): BuilderdevInfo {
     next: nextPhase && current ? { plan: current.id, phase: nextPhase.id, title: nextPhase.title } : null,
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
+    sync: syncVersions(dir),
   };
+}
+
+function syncVersions(dir: string): SyncVersions {
+  const record = readSyncRecord(dir);
+  return { project: record?.version ?? null, plugin: currentPlugin().version, recorded: record !== null };
 }
 
 /**

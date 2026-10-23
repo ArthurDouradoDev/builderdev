@@ -7,6 +7,7 @@ import { INDEX_FILE, TRACKS, TRACK_DIRS, type Track } from '../memory/schema';
 import { findPhase, findPlan } from '../plan/find';
 import type { Plan } from '../plan/parse';
 import { readState } from '../state';
+import { currentPlugin, readSyncRecord } from '../sync';
 import { appendMetric, textList, type HookInput } from './common';
 
 /** Teto do contexto injetado, em caracteres. */
@@ -49,7 +50,7 @@ interface CuttableBlock {
  * Ao passar do teto, corta primeiro o diff e depois o índice mais longo, linha a linha a partir do fim.
  */
 export function buildContext(root: string): string {
-  const head = [...phaseLines(root), ...hookWarning(root)];
+  const head = [...phaseLines(root), ...hookWarning(root), ...versionWarning(root)];
 
   const commits = gitLines(root, ['log', '--oneline', '-5']);
   if (commits.length) head.push('Últimos commits:', ...commits.map((l) => `  ${l}`));
@@ -120,6 +121,17 @@ function hookWarning(root: string): string[] {
     return [];
   }
   return ['Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)'];
+}
+
+/**
+ * Aviso quando o projeto não está na versão do plugin instalado: as cópias em `.dev/` podem ter ficado para trás.
+ * Só compara versões, sem hash, para não pesar na abertura de toda sessão.
+ */
+function versionWarning(root: string, plugin = currentPlugin()): string[] {
+  const record = readSyncRecord(root);
+  if (record?.version === plugin.version) return [];
+  const project = !record ? 'sem registro de versão' : record.version ? `no builderdev ${record.version}` : 'com sincronização pendente';
+  return [`Aviso: projeto ${project}, plugin ${plugin.version}; /builderdev:sync compara e atualiza`];
 }
 
 /** Texto da seção `### Objetivo` da fase, em uma linha. */

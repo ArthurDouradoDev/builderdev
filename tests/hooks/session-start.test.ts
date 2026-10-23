@@ -7,6 +7,7 @@ import { hooksDir, installHook, uninstallHook } from '../../src/git/hooks-instal
 import { CONTEXT_MAX, buildContext, sessionStart } from '../../src/hooks/session-start';
 import { init } from '../../src/init';
 import { startPhase } from '../../src/state';
+import { SYNC_FILE, currentPlugin } from '../../src/sync';
 import { buildCli, runHook, type BuiltCli } from '../helpers/cli';
 import { commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
 
@@ -132,6 +133,24 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
       'Detalhes da fase: builderdev brief',
       'Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)',
     ]);
+  });
+
+  it('avisa quando a versão do projeto difere da do plugin, ou não está registrada', () => {
+    installHook(root);
+    const versionLine = () => buildContext(root).split('\n').find((l) => l.includes('/builderdev:sync'));
+    const plugin = currentPlugin().version;
+    expect(versionLine()).toBeUndefined();
+
+    writeFileSync(join(root, SYNC_FILE), JSON.stringify({ version: '0.0.1', synced: '2026-01-01', managed: {} }));
+    expect(versionLine()).toBe(`Aviso: projeto no builderdev 0.0.1, plugin ${plugin}; /builderdev:sync compara e atualiza`);
+    // Logo depois das linhas da fase.
+    expect(buildContext(root).split('\n')[5]).toBe(versionLine());
+
+    writeFileSync(join(root, SYNC_FILE), JSON.stringify({ version: null, synced: '2026-01-01', managed: {} }));
+    expect(versionLine()).toContain('projeto com sincronização pendente');
+
+    rmSync(join(root, SYNC_FILE));
+    expect(versionLine()).toBe(`Aviso: projeto sem registro de versão, plugin ${plugin}; /builderdev:sync compara e atualiza`);
   });
 
   it('hook alheio sem o bloco do builderdev também conta como ausente', () => {

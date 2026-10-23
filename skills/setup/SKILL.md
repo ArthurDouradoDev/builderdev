@@ -111,9 +111,10 @@ Inclua os outros arquivos de memória migrados no passo 4, e só os que existiam
 builderdev lint
 builderdev reindex
 builderdev hooks install
+builderdev sync --keep-all
 ```
 
-Corrija o que o `lint` apontar e rode de novo até sair sem erro.
+Corrija o que o `lint` apontar e rode de novo até sair sem erro. O `sync --keep-all` registra a versão e as seções adaptadas em `.dev/builderdev.json`.
 
 ## 10. Converta os planos existentes
 

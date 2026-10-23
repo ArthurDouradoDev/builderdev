@@ -98,6 +98,7 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
     next: null,
     lastVerify: { result: 'aprovado', at: before(5 * MINUTE), command: null, durationMs: 1000, log: null },
     memory: { knowledge: 3, bugs: 1, repeated: 0 },
+    sync: { project: '0.3.0', plugin: '0.3.0', recorded: true },
     ...over,
   };
 }
@@ -145,6 +146,15 @@ describe('alertsFor com BuilderDev', () => {
     expect(alertsFor(withBd(bdWith({ memory: { knowledge: 0, bugs: 2, repeated: 1 } })), NOW)).toEqual([
       { code: 'erro-repetido', severity: 'info', message: '1 erro registrado voltou a acontecer' },
     ]);
+  });
+
+  it('builderdev-desatualizado: versão do projeto diferente da do plugin, ou sem registro', () => {
+    const at = (sync: BuilderdevInfo['sync']) => alertsFor(withBd(bdWith({ sync })), NOW).map((a) => [a.code, a.severity, a.message]);
+    expect(at({ project: '0.2.0', plugin: '0.3.0', recorded: true })).toEqual([
+      ['builderdev-desatualizado', 'info', 'builderdev 0.2.0 · plugin 0.3.0 · /builderdev:sync'],
+    ]);
+    expect(at({ project: null, plugin: '0.3.0', recorded: false })[0]![2]).toBe('sem versão registrada · plugin 0.3.0 · /builderdev:sync');
+    expect(at({ project: null, plugin: '0.3.0', recorded: true })[0]![2]).toBe('sincronização pendente · plugin 0.3.0 · /builderdev:sync');
   });
 });
 
