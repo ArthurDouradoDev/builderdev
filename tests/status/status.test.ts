@@ -253,6 +253,25 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
     ]);
   });
 
+  it('--json inclui priority e target, null quando ausentes', () => {
+    const source = planSource('a', [{ id: 'f1' }]).replace('title: Plano a\n', 'title: Plano a\npriority: alta\ntarget: 2026-11-15\n');
+    writePlan(root, 'a', source);
+    writePlan(root, 'b', planSource('b', [{ id: 'f1' }]));
+
+    const data = JSON.parse(runCli(cli, root, 'status', '--json').stdout);
+
+    expect(data.plans.map((p: { id: string; priority: unknown; target: unknown }) => [p.id, p.priority, p.target])).toEqual([
+      ['a', 'alta', '2026-11-15'],
+      ['b', null, null],
+    ]);
+  });
+
+  it('o cabeçalho mostra prioridade e meta', () => {
+    writePlan(root, 'a', planSource('a', [{ id: 'f1' }]).replace('title: Plano a\n', 'title: Plano a\npriority: alta\ntarget: 2026-11-15\n'));
+
+    expect(runCli(cli, root, 'status', 'a').stdout.split('\n')[0]).toBe('a · Plano a · alta · meta 15/11/2026');
+  });
+
   it('sem argumento mostra todos os planos, também a partir de uma subpasta', () => {
     writePlan(root, 'a', planSource('a', [{ id: 'f1' }]));
     writePlan(root, 'b', planSource('b', [{ id: 'f1' }]));

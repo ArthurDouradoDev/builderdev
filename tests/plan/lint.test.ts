@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { findCycles, formatReport, lintPlanFile, lintPlanSource } from '../../src/plan/lint';
+import { findCycles, formatReport, lintPlan, lintPlanFile, lintPlanSource } from '../../src/plan/lint';
+import { parsePlan } from '../../src/plan/parse';
+import { planSource } from '../helpers/repo';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/plans/${name}`, import.meta.url));
 const lint = (name: string) => lintPlanFile(fixture(name));
@@ -18,6 +20,19 @@ describe('lintPlan', () => {
     const filled = template.replace('<tipo>', 'feat').replace(/<([^<>!\n]+)>/g, '$1');
 
     expect(filled).not.toMatch(/<[^!]/);
+    expect(lintPlanSource(filled)).toEqual([]);
+  });
+
+  it('o template traz priority e target comentados, e descomentados passam no lint', () => {
+    const template = readFileSync(fileURLToPath(new URL('../../templates/plan.md', import.meta.url)), 'utf8');
+    expect(template).toMatch(/^# priority: alta +# opcional: alta \| media \| baixa/m);
+    expect(template).toMatch(/^# target: AAAA-MM-DD +# opcional/m);
+
+    const filled = template
+      .replace('<tipo>', 'feat')
+      .replace('# priority: alta', 'priority: alta')
+      .replace('# target: AAAA-MM-DD', 'target: 2030-01-01')
+      .replace(/<([^<>!\n]+)>/g, (_, text: string) => (text === 'AAAA-MM-DD' ? '2026-10-22' : text));
     expect(lintPlanSource(filled)).toEqual([]);
   });
 
@@ -132,6 +147,74 @@ Vários campos errados.
       [16, 'needs-invalid'],
       [20, 'phase-invalid'],
     ]);
+  });
+});
+
+describe('priority e target', () => {
+  /** Plano válido com linhas extras no frontmatter, logo depois do `title`. */
+  const withFields = (...fields: string[]) =>
+    planSource('p', [{ id: 'f1' }]).replace('title: Plano p\n', `title: Plano p\n${fields.map((f) => `${f}\n`).join('')}`);
+  const problems = (...fields: string[]) => lintPlanSource(withFields(...fields));
+
+  it('aceita alta, media e baixa', () => {
+    for (const priority of ['alta', 'media', 'baixa']) expect(problems(`priority: ${priority}`)).toEqual([]);
+  });
+
+  it('acusa priority fora dos valores e sugere media para média', () => {
+    const urgente = problems('priority: urgente');
+    expect(urgente.map((p) => [p.line, p.severity, p.code])).toEqual([[4, 'erro', 'priority-invalid']]);
+    expect(urgente[0]!.message).toContain('use alta, media, baixa');
+
+    const acento = problems('priority: média');
+    expect(acento.map((p) => [p.severity, p.code])).toEqual([['erro', 'priority-invalid']]);
+    expect(acento[0]!.message).toContain('use "media"');
+    expect(problems('priority: Alta')[0]!.message).toContain('use "alta"');
+  });
+
+  it('acusa priority vazio ou que não é texto', () => {
+    expect(problems('priority:').map((p) => p.code)).toEqual(['priority-invalid']);
+    expect(problems('priority: [alta]').map((p) => p.code)).toEqual(['priority-invalid']);
+  });
+
+  it('aceita target com e sem aspas', () => {
+    expect(problems('target: 2026-11-15')).toEqual([]);
+    expect(problems('target: "2026-11-15"')).toEqual([]);
+    expect(problems("target: '2026-11-15'")).toEqual([]);
+  });
+
+  it('aceita target lido como Date', () => {
+    const plan = parsePlan(withFields('target: 2026-11-15'));
+    plan.frontmatter.target = new Date('2026-11-15T00:00:00Z');
+    expect(lintPlan(plan)).toEqual([]);
+
+    plan.frontmatter.target = new Date('inválida');
+    expect(lintPlan(plan).map((p) => p.code)).toEqual(['target-invalid']);
+  });
+
+  it('acusa target que não é data AAAA-MM-DD', () => {
+    for (const value of ['2026-02-30', 'amanhã', '15/11/2026', '2026-13-01', '2026-1-5']) {
+      const found = problems(`target: ${value}`);
+      expect(found.map((p) => [p.line, p.severity, p.code])).toEqual([[4, 'erro', 'target-invalid']]);
+      expect(found[0]!.message).toContain('AAAA-MM-DD');
+    }
+    expect(problems('target:').map((p) => p.code)).toEqual(['target-invalid']);
+  });
+
+  it('avisa, sem erro, quando target é anterior a created', () => {
+    expect(problems('created: 2026-10-22', 'target: 2026-10-01')).toEqual([
+      { line: 5, severity: 'aviso', code: 'target-before-created', message: 'target 2026-10-01 é anterior a created 2026-10-22' },
+    ]);
+    expect(problems('created: 2026-10-22', 'target: 2026-10-22')).toEqual([]);
+    expect(problems('created: 2026-10-22', 'target: 2026-11-15')).toEqual([]);
+  });
+
+  it('não compara com um created inválido', () => {
+    expect(problems('created: <AAAA-MM-DD>', 'target: 2026-11-15')).toEqual([]);
+  });
+
+  it('plano sem os dois campos continua sem problema novo', () => {
+    expect(problems()).toEqual([]);
+    expect(lint('valid.md')).toEqual([]);
   });
 });
 

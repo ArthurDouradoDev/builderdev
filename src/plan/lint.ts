@@ -12,6 +12,10 @@ export interface Problem {
 
 export const COMMIT_TYPES = ['feat', 'fix', 'refactor', 'test', 'docs', 'chore', 'perf', 'style', 'build', 'ci'];
 const COMMIT_MSG = new RegExp(`^(${COMMIT_TYPES.join('|')}): \\S`);
+/** Valores de `priority` no frontmatter: sem acento, como os status no JSON. */
+export const PRIORITIES = ['alta', 'media', 'baixa'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PHASE_ID = /^f\d+$/;
 const OBJECTIVE_MAX_LINES = 3;
 
@@ -40,6 +44,23 @@ export function lintPlan(plan: Plan): Problem[] {
   const fm = plan.frontmatter;
   for (const field of ['id', 'title']) {
     if (!nonEmptyString(fm[field])) error(plan.frontmatterLines[field] ?? 1, 'plan-field-missing', `campo "${field}" ausente ou vazio no frontmatter`);
+  }
+
+  if (fm.priority !== undefined && planPriority(fm.priority) === null) {
+    const suggestion = PRIORITIES.find((p) => p === fold(fm.priority));
+    const hint = suggestion ? `use "${suggestion}"` : `use ${PRIORITIES.join(', ')}`;
+    error(plan.frontmatterLines.priority ?? 1, 'priority-invalid', `priority ${show(fm.priority)} fora dos valores aceitos: ${hint} (sem acento)`);
+  }
+  if (fm.target !== undefined) {
+    const target = planDate(fm.target);
+    if (target === null) {
+      error(plan.frontmatterLines.target ?? 1, 'target-invalid', `target ${show(fm.target)} não é uma data válida: use AAAA-MM-DD, ex.: 2026-11-15`);
+    } else {
+      const created = planDate(fm.created);
+      if (created !== null && target < created) {
+        warn(plan.frontmatterLines.target ?? 1, 'target-before-created', `target ${target} é anterior a created ${created}`);
+      }
+    }
   }
 
   const topSections = flattenSections(plan.sections).filter((s) => s.level === 2);
@@ -213,6 +234,35 @@ export function formatReport(reports: FileReport[]): string {
   const warnings = rows.length - errors;
   out.push(`${errors} ${errors === 1 ? 'erro' : 'erros'}, ${warnings} ${warnings === 1 ? 'aviso' : 'avisos'}`);
   return out.join('\n');
+}
+
+/** `priority` do frontmatter, ou `null` quando ausente ou fora de `PRIORITIES`. */
+export function planPriority(value: unknown): Priority | null {
+  return PRIORITIES.find((p) => p === value) ?? null;
+}
+
+/**
+ * Data `AAAA-MM-DD` de um campo do frontmatter, ou `null` quando ausente ou inválida.
+ * Aceita texto e `Date` (o que o YAML devolve para data sem aspas em alguns esquemas).
+ */
+export function planDate(value: unknown): string | null {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  if (typeof value !== 'string') return null;
+  const m = ISO_DATE.exec(value.trim());
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const real = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return real ? value.trim() : null;
+}
+
+/** Minúsculas e sem acento, para sugerir `media` quando vier `Média`. */
+function fold(value: unknown): string {
+  return typeof value === 'string' ? value.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase() : '';
+}
+
+function show(value: unknown): string {
+  return typeof value === 'string' ? `"${value}"` : JSON.stringify(value) ?? String(value);
 }
 
 function nonEmptyString(value: unknown): value is string {

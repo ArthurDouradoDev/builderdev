@@ -6,6 +6,8 @@ id: <slug-do-plano>
 title: <Título do plano>
 branch: <feat/nome-da-branch>
 created: <AAAA-MM-DD>
+# priority: alta              # opcional: alta | media | baixa; muda raramente
+# target: AAAA-MM-DD          # opcional: meta de entrega, não prazo de fase
 phases:
   - id: f1                      # ids nunca são renumerados; fase nova recebe o próximo id livre
     title: <Título da fase>     # idêntico ao título "## f1 · ..." no corpo

@@ -1093,16 +1093,16 @@ var require_foldFlowLines = __commonJS({
         onFold();
       let res = text.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
-        const fold = folds[i2];
+        const fold2 = folds[i2];
         const end2 = folds[i2 + 1] || text.length;
-        if (fold === 0)
+        if (fold2 === 0)
           res = `
 ${indent}${text.slice(0, end2)}`;
         else {
-          if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text[fold]}\\`;
+          if (mode === FOLD_QUOTED && escapedFolds[fold2])
+            res += `${text[fold2]}\\`;
           res += `
-${indent}${text.slice(fold + 1, end2)}`;
+${indent}${text.slice(fold2 + 1, end2)}`;
         }
       }
       return res;
@@ -4741,8 +4741,8 @@ var require_resolve_flow_scalar = __commonJS({
         if (ch === "\r" && source[i + 1] === "\n")
           continue;
         if (ch === "\n") {
-          const { fold, offset } = foldNewline(source, i);
-          res += fold;
+          const { fold: fold2, offset } = foldNewline(source, i);
+          res += fold2;
           i = offset;
         } else if (ch === "\\") {
           let next = source[++i];
@@ -4782,19 +4782,19 @@ var require_resolve_flow_scalar = __commonJS({
       return res;
     }
     function foldNewline(source, offset) {
-      let fold = "";
+      let fold2 = "";
       let ch = source[offset + 1];
       while (ch === " " || ch === "	" || ch === "\n" || ch === "\r") {
         if (ch === "\r" && source[offset + 2] !== "\n")
           break;
         if (ch === "\n")
-          fold += "\n";
+          fold2 += "\n";
         offset += 1;
         ch = source[offset + 1];
       }
-      if (!fold)
-        fold = " ";
-      return { fold, offset };
+      if (!fold2)
+        fold2 = " ";
+      return { fold: fold2, offset };
     }
     var escapeCodes = {
       "0": "\0",
@@ -7403,7 +7403,7 @@ var package_default = {
 };
 
 // src/commit-msg.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { join as join3, resolve as resolve2 } from "node:path";
 
 // src/git/log.ts
@@ -7684,8 +7684,224 @@ function isDir(path) {
 }
 
 // src/state.ts
-import { existsSync as existsSync2, mkdirSync, readFileSync as readFileSync2, rmSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync2, mkdirSync, readFileSync as readFileSync3, rmSync, writeFileSync } from "node:fs";
 import { dirname as dirname2, join as join2 } from "node:path";
+
+// src/plan/lint.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+var COMMIT_TYPES = ["feat", "fix", "refactor", "test", "docs", "chore", "perf", "style", "build", "ci"];
+var COMMIT_MSG = new RegExp(`^(${COMMIT_TYPES.join("|")}): \\S`);
+var PRIORITIES = ["alta", "media", "baixa"];
+var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+var PHASE_ID = /^f\d+$/;
+var OBJECTIVE_MAX_LINES = 3;
+function lintPlanFile(path) {
+  return lintPlanSource(readFileSync2(path, "utf8"));
+}
+function lintPlanSource(source) {
+  try {
+    return lintPlan(parsePlan(source));
+  } catch (err) {
+    if (err instanceof PlanParseError) {
+      return [{ line: err.line, severity: "erro", code: "frontmatter-invalid", message: err.message }];
+    }
+    throw err;
+  }
+}
+function lintPlan(plan) {
+  const problems = [];
+  const error = (line, code, message) => problems.push({ line, severity: "erro", code, message });
+  const warn = (line, code, message) => problems.push({ line, severity: "aviso", code, message });
+  const fm = plan.frontmatter;
+  for (const field of ["id", "title"]) {
+    if (!nonEmptyString(fm[field])) error(plan.frontmatterLines[field] ?? 1, "plan-field-missing", `campo "${field}" ausente ou vazio no frontmatter`);
+  }
+  if (fm.priority !== void 0 && planPriority(fm.priority) === null) {
+    const suggestion = PRIORITIES.find((p) => p === fold(fm.priority));
+    const hint = suggestion ? `use "${suggestion}"` : `use ${PRIORITIES.join(", ")}`;
+    error(plan.frontmatterLines.priority ?? 1, "priority-invalid", `priority ${show(fm.priority)} fora dos valores aceitos: ${hint} (sem acento)`);
+  }
+  if (fm.target !== void 0) {
+    const target = planDate(fm.target);
+    if (target === null) {
+      error(plan.frontmatterLines.target ?? 1, "target-invalid", `target ${show(fm.target)} n\xE3o \xE9 uma data v\xE1lida: use AAAA-MM-DD, ex.: 2026-11-15`);
+    } else {
+      const created = planDate(fm.created);
+      if (created !== null && target < created) {
+        warn(plan.frontmatterLines.target ?? 1, "target-before-created", `target ${target} \xE9 anterior a created ${created}`);
+      }
+    }
+  }
+  const topSections = flattenSections(plan.sections).filter((s) => s.level === 2);
+  if (!topSections.some((s) => sameTitle(s.title, "Contexto"))) {
+    const h1 = plan.headings.find((h) => h.level === 1);
+    error(h1?.line ?? plan.bodyStartLine, "section-missing", 'falta a se\xE7\xE3o "## Contexto"');
+  }
+  if (!Array.isArray(fm.phases) || fm.phases.length === 0) {
+    error(plan.frontmatterLines.phases ?? 1, "phases-missing", '"phases" deve ser uma lista com pelo menos uma fase (f1)');
+  }
+  const yamlIds = /* @__PURE__ */ new Map();
+  plan.phases.forEach((p, index) => {
+    if (!p.isMapping) {
+      error(p.line, "phase-invalid", `a fase na posi\xE7\xE3o ${index + 1} n\xE3o \xE9 um mapeamento (id, title, files...)`);
+      return;
+    }
+    const at = (field) => p.fieldLines[field] ?? p.line;
+    const id = p.data.id;
+    if (typeof id !== "string" || !PHASE_ID.test(id)) {
+      const shown = id === void 0 ? "sem id" : `id "${String(id)}"`;
+      error(at("id"), "phase-id-format", `fase na posi\xE7\xE3o ${index + 1} com ${shown}: use o formato f<n\xFAmero> (f1, f2...)`);
+    } else if (yamlIds.has(id)) {
+      error(at("id"), "phase-id-duplicate", `id "${id}" repetido no YAML`);
+    } else {
+      yamlIds.set(id, index);
+    }
+    const label = typeof id === "string" ? id : `fase ${index + 1}`;
+    if (!nonEmptyString(p.data.title)) error(at("title"), "phase-title-missing", `${label} sem "title"`);
+    for (const field of ["files", "verify"]) {
+      const value = p.data[field];
+      if (!Array.isArray(value) || value.length === 0) {
+        error(at(field), `${field}-empty`, `${label}: "${field}" deve ser uma lista n\xE3o vazia`);
+      } else if (!value.every(nonEmptyString)) {
+        error(at(field), `${field}-empty`, `${label}: "${field}" tem item vazio ou que n\xE3o \xE9 texto`);
+      }
+    }
+    const msg = p.data.commit_msg;
+    if (typeof msg !== "string" || !COMMIT_MSG.test(msg)) {
+      const shown = msg === void 0 ? "ausente" : `"${String(msg)}"`;
+      error(at("commit_msg"), "commit-msg-format", `${label}: commit_msg ${shown} fora do formato "tipo: texto" (tipo: ${COMMIT_TYPES.join("|")})`);
+    }
+    if (p.data.needs !== void 0 && !(Array.isArray(p.data.needs) && p.data.needs.every((n) => typeof n === "string"))) {
+      error(at("needs"), "needs-invalid", `${label}: "needs" deve ser uma lista de ids, ex.: [f1]`);
+    }
+  });
+  const validPhases = [...yamlIds].map(([id, index]) => ({ id, phase: plan.phases[index] }));
+  for (const { id, phase } of validPhases) {
+    const needs = phase.data.needs;
+    if (!Array.isArray(needs)) continue;
+    for (const dep of needs) {
+      if (typeof dep === "string" && !yamlIds.has(dep)) {
+        error(phase.fieldLines.needs ?? phase.line, "needs-unknown", `${id} depende de "${dep}", que n\xE3o existe`);
+      }
+    }
+  }
+  for (const cycle of findCycles(validPhases.map(({ id, phase }) => ({ id, needs: phase.data.needs })))) {
+    const first = validPhases.find((v) => v.id === cycle[0]);
+    error(first.phase.fieldLines.needs ?? first.phase.line, "needs-cycle", `ciclo de depend\xEAncias: ${cycle.join(" \u2192 ")}`);
+  }
+  const bodyById = /* @__PURE__ */ new Map();
+  for (const b of plan.bodyPhases) {
+    if (bodyById.has(b.id)) {
+      error(b.line, "phase-body-duplicate", `"## ${b.id} \xB7 ..." aparece mais de uma vez no corpo`);
+      continue;
+    }
+    bodyById.set(b.id, b);
+    if (!yamlIds.has(b.id)) {
+      error(b.line, "phase-missing-yaml", `"## ${b.id} \xB7 ${b.title}" n\xE3o tem fase correspondente no YAML`);
+    }
+  }
+  for (const { id, phase } of validPhases) {
+    const body = bodyById.get(id);
+    const title = phase.data.title;
+    if (!body) {
+      error(phase.line, "phase-missing-body", `${id} est\xE1 no YAML mas n\xE3o tem "## ${id} \xB7 ${nonEmptyString(title) ? title : "<t\xEDtulo>"}" no corpo`);
+    } else if (nonEmptyString(title) && body.title !== title.trim()) {
+      error(body.line, "phase-title-mismatch", `"## ${id} \xB7 ${body.title}" difere do YAML "${title.trim()}"`);
+    }
+  }
+  for (const b of bodyById.values()) {
+    const find = (sections, level, title) => sections.find((s) => s.level === level && sameTitle(s.title, title));
+    const objetivo = find(b.sections, 3, "Objetivo");
+    const escopo = find(b.sections, 3, "Escopo");
+    if (!objetivo) error(b.line, "section-missing", `${b.id} sem "### Objetivo"`);
+    if (!escopo) error(b.line, "section-missing", `${b.id} sem "### Escopo"`);
+    else if (!find(escopo.children, 4, "C\xF3digo")) error(escopo.line, "section-missing", `${b.id} sem "#### C\xF3digo" dentro de "### Escopo"`);
+    if (!find(b.sections, 3, "Valida\xE7\xE3o visual")) error(b.line, "section-missing", `${b.id} sem "### Valida\xE7\xE3o visual"`);
+    if (objetivo) {
+      const count = textLines(plan.lines, objetivo);
+      if (count > OBJECTIVE_MAX_LINES) {
+        warn(objetivo.line, "objective-too-long", `Objetivo da ${b.id} tem ${count} linhas (m\xE1ximo ${OBJECTIVE_MAX_LINES})`);
+      }
+    }
+  }
+  return problems.sort((a, b) => a.line - b.line);
+}
+function textLines(lines, section) {
+  const end = section.children[0] ? section.children[0].line - 1 : section.endLine;
+  const text = lines.slice(section.line, end).join("\n").replace(/<!--[\s\S]*?-->/g, "");
+  return text.split("\n").filter((l) => l.trim() !== "").length;
+}
+function findCycles(phases) {
+  const ids = phases.map((p) => p.id);
+  const deps = /* @__PURE__ */ new Map();
+  phases.forEach((p, i) => {
+    const explicit = Array.isArray(p.needs) ? p.needs.filter((n) => typeof n === "string" && ids.includes(n)) : null;
+    deps.set(p.id, explicit ?? (i > 0 ? [ids[i - 1]] : []));
+  });
+  const cycles = [];
+  const seen = /* @__PURE__ */ new Set();
+  const state = /* @__PURE__ */ new Map();
+  const path = [];
+  const visit = (id) => {
+    state.set(id, "visiting");
+    path.push(id);
+    for (const dep of deps.get(id) ?? []) {
+      if (state.get(dep) === "visiting") {
+        const cycle = path.slice(path.indexOf(dep));
+        const start = cycle.reduce((best, c) => ids.indexOf(c) < ids.indexOf(best) ? c : best);
+        const rotated = [...cycle.slice(cycle.indexOf(start)), ...cycle.slice(0, cycle.indexOf(start))];
+        const key = rotated.join(",");
+        if (!seen.has(key)) {
+          seen.add(key);
+          cycles.push([...rotated, start]);
+        }
+      } else if (!state.has(dep)) {
+        visit(dep);
+      }
+    }
+    path.pop();
+    state.set(id, "done");
+  };
+  for (const id of ids) if (!state.has(id)) visit(id);
+  return cycles;
+}
+function formatReport(reports) {
+  const rows = reports.flatMap((r) => r.problems.map((p) => ({ loc: `${r.file}:${p.line}`, ...p })));
+  const locWidth = Math.max(0, ...rows.map((r) => r.loc.length));
+  const codeWidth = Math.max(20, ...rows.map((r) => r.code.length));
+  const out = rows.map(
+    (r) => `${r.loc.padEnd(locWidth)}  ${r.severity.padEnd(5)}  ${r.code.padEnd(codeWidth)}  ${r.message}`
+  );
+  const errors = rows.filter((r) => r.severity === "erro").length;
+  const warnings = rows.length - errors;
+  out.push(`${errors} ${errors === 1 ? "erro" : "erros"}, ${warnings} ${warnings === 1 ? "aviso" : "avisos"}`);
+  return out.join("\n");
+}
+function planPriority(value) {
+  return PRIORITIES.find((p) => p === value) ?? null;
+}
+function planDate(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  if (typeof value !== "string") return null;
+  const m = ISO_DATE.exec(value.trim());
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const real = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return real ? value.trim() : null;
+}
+function fold(value) {
+  return typeof value === "string" ? value.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").trim().toLowerCase() : "";
+}
+function show(value) {
+  return typeof value === "string" ? `"${value}"` : JSON.stringify(value) ?? String(value);
+}
+function nonEmptyString(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
+function sameTitle(a, b) {
+  return a.trim().toLowerCase() === b.toLowerCase();
+}
 
 // src/plan/status.ts
 var STATUS_LABEL = {
@@ -7694,15 +7910,26 @@ var STATUS_LABEL = {
   bloqueada: "bloqueada",
   pendente: "pendente"
 };
+var PRIORITY_LABEL = {
+  alta: "alta",
+  media: "m\xE9dia",
+  baixa: "baixa"
+};
+function formatDate(iso) {
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
+}
 function planStatus(entry, steps, active) {
   const title = typeof entry.plan?.frontmatter.title === "string" ? entry.plan.frontmatter.title.trim() : "";
-  if (!entry.plan) return { id: entry.id, title, path: entry.path, phases: [], error: entry.error };
+  if (!entry.plan) return { id: entry.id, title, path: entry.path, priority: null, target: null, phases: [], error: entry.error };
   const phases = planPhases(entry.plan);
   const commitsOf = (phaseId) => steps.get(`${entry.id}/${phaseId}`) ?? [];
   return {
     id: entry.id,
     title,
     path: entry.path,
+    priority: planPriority(entry.plan.frontmatter.priority),
+    target: planDate(entry.plan.frontmatter.target),
     phases: phases.map((phase, index) => {
       const declared = phase.yaml.data.needs;
       const needs = Array.isArray(declared) ? declared.filter((n) => typeof n === "string") : null;
@@ -7717,7 +7944,11 @@ function planStatus(entry, steps, active) {
   };
 }
 function formatPlanStatus(status) {
-  const header = status.title ? `${status.id} \xB7 ${status.title}` : status.id;
+  const header = [
+    status.title ? `${status.id} \xB7 ${status.title}` : status.id,
+    ...status.priority ? [PRIORITY_LABEL[status.priority]] : [],
+    ...status.target ? [`meta ${formatDate(status.target)}`] : []
+  ].join(" \xB7 ");
   if (status.error) return `${header}
   erro: ${status.error}`;
   if (!status.phases.length) return `${header}
@@ -7747,7 +7978,7 @@ function readState(root) {
   const file = join2(root, STATE_FILE);
   if (!existsSync2(file)) return null;
   try {
-    const data = JSON.parse(readFileSync2(file, "utf8"));
+    const data = JSON.parse(readFileSync3(file, "utf8"));
     if (typeof data.plan !== "string" || typeof data.phase !== "string") return null;
     return { plan: data.plan, phase: data.phase, startedAt: typeof data.startedAt === "string" ? data.startedAt : "" };
   } catch {
@@ -7797,7 +8028,7 @@ function prepareCommitMsg(file, source, cwd = process.cwd()) {
   const entry = findPlan(root, state.plan);
   const phase = findPhase(entry, state.phase);
   const path = resolve2(cwd, file);
-  const original = readFileSync3(path, "utf8");
+  const original = readFileSync4(path, "utf8");
   let filled = false;
   const commitMsg = phase.yaml.data.commit_msg;
   if (typeof commitMsg === "string" && commitMsg.trim() && isEmptyMessage(original, commentPrefix(cwd))) {
@@ -7809,7 +8040,7 @@ ${rest}`);
   }
   git(["interpret-trailers", "--in-place", "--if-exists", "doNothing", "--trailer", `${TRAILER_KEY}: ${entry.id}/${phase.id}`, path], cwd);
   if (filled) return { action: "preenchido" };
-  return readFileSync3(path, "utf8") === original ? { action: "inalterado" } : { action: "trailer" };
+  return readFileSync4(path, "utf8") === original ? { action: "inalterado" } : { action: "trailer" };
 }
 function isEmptyMessage(text, comment) {
   const lines = text.split(/\r?\n/);
@@ -7872,7 +8103,7 @@ import { join as join9 } from "node:path";
 
 // src/memory/schema.ts
 var import_yaml2 = __toESM(require_dist(), 1);
-import { existsSync as existsSync5, readFileSync as readFileSync4, readdirSync as readdirSync2, statSync as statSync3 } from "node:fs";
+import { existsSync as existsSync5, readFileSync as readFileSync5, readdirSync as readdirSync2, statSync as statSync3 } from "node:fs";
 import { basename as basename2, join as join5 } from "node:path";
 var TRACKS = ["conhecimento", "bug"];
 var TYPES = {
@@ -7902,7 +8133,7 @@ var EntryParseError = class extends Error {
   line;
 };
 function readEntry(path) {
-  return parseEntry(readFileSync4(path, "utf8"), path);
+  return parseEntry(readFileSync5(path, "utf8"), path);
 }
 function parseEntry(source, path) {
   const lines = source.replace(/^﻿/, "").split(/\r?\n/);
@@ -8060,185 +8291,6 @@ function isDate(value) {
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const date = new Date(Date.UTC(y, mo - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
-}
-
-// src/plan/lint.ts
-import { readFileSync as readFileSync5 } from "node:fs";
-var COMMIT_TYPES = ["feat", "fix", "refactor", "test", "docs", "chore", "perf", "style", "build", "ci"];
-var COMMIT_MSG = new RegExp(`^(${COMMIT_TYPES.join("|")}): \\S`);
-var PHASE_ID = /^f\d+$/;
-var OBJECTIVE_MAX_LINES = 3;
-function lintPlanFile(path) {
-  return lintPlanSource(readFileSync5(path, "utf8"));
-}
-function lintPlanSource(source) {
-  try {
-    return lintPlan(parsePlan(source));
-  } catch (err) {
-    if (err instanceof PlanParseError) {
-      return [{ line: err.line, severity: "erro", code: "frontmatter-invalid", message: err.message }];
-    }
-    throw err;
-  }
-}
-function lintPlan(plan) {
-  const problems = [];
-  const error = (line, code, message) => problems.push({ line, severity: "erro", code, message });
-  const warn = (line, code, message) => problems.push({ line, severity: "aviso", code, message });
-  const fm = plan.frontmatter;
-  for (const field of ["id", "title"]) {
-    if (!nonEmptyString(fm[field])) error(plan.frontmatterLines[field] ?? 1, "plan-field-missing", `campo "${field}" ausente ou vazio no frontmatter`);
-  }
-  const topSections = flattenSections(plan.sections).filter((s) => s.level === 2);
-  if (!topSections.some((s) => sameTitle(s.title, "Contexto"))) {
-    const h1 = plan.headings.find((h) => h.level === 1);
-    error(h1?.line ?? plan.bodyStartLine, "section-missing", 'falta a se\xE7\xE3o "## Contexto"');
-  }
-  if (!Array.isArray(fm.phases) || fm.phases.length === 0) {
-    error(plan.frontmatterLines.phases ?? 1, "phases-missing", '"phases" deve ser uma lista com pelo menos uma fase (f1)');
-  }
-  const yamlIds = /* @__PURE__ */ new Map();
-  plan.phases.forEach((p, index) => {
-    if (!p.isMapping) {
-      error(p.line, "phase-invalid", `a fase na posi\xE7\xE3o ${index + 1} n\xE3o \xE9 um mapeamento (id, title, files...)`);
-      return;
-    }
-    const at = (field) => p.fieldLines[field] ?? p.line;
-    const id = p.data.id;
-    if (typeof id !== "string" || !PHASE_ID.test(id)) {
-      const shown = id === void 0 ? "sem id" : `id "${String(id)}"`;
-      error(at("id"), "phase-id-format", `fase na posi\xE7\xE3o ${index + 1} com ${shown}: use o formato f<n\xFAmero> (f1, f2...)`);
-    } else if (yamlIds.has(id)) {
-      error(at("id"), "phase-id-duplicate", `id "${id}" repetido no YAML`);
-    } else {
-      yamlIds.set(id, index);
-    }
-    const label = typeof id === "string" ? id : `fase ${index + 1}`;
-    if (!nonEmptyString(p.data.title)) error(at("title"), "phase-title-missing", `${label} sem "title"`);
-    for (const field of ["files", "verify"]) {
-      const value = p.data[field];
-      if (!Array.isArray(value) || value.length === 0) {
-        error(at(field), `${field}-empty`, `${label}: "${field}" deve ser uma lista n\xE3o vazia`);
-      } else if (!value.every(nonEmptyString)) {
-        error(at(field), `${field}-empty`, `${label}: "${field}" tem item vazio ou que n\xE3o \xE9 texto`);
-      }
-    }
-    const msg = p.data.commit_msg;
-    if (typeof msg !== "string" || !COMMIT_MSG.test(msg)) {
-      const shown = msg === void 0 ? "ausente" : `"${String(msg)}"`;
-      error(at("commit_msg"), "commit-msg-format", `${label}: commit_msg ${shown} fora do formato "tipo: texto" (tipo: ${COMMIT_TYPES.join("|")})`);
-    }
-    if (p.data.needs !== void 0 && !(Array.isArray(p.data.needs) && p.data.needs.every((n) => typeof n === "string"))) {
-      error(at("needs"), "needs-invalid", `${label}: "needs" deve ser uma lista de ids, ex.: [f1]`);
-    }
-  });
-  const validPhases = [...yamlIds].map(([id, index]) => ({ id, phase: plan.phases[index] }));
-  for (const { id, phase } of validPhases) {
-    const needs = phase.data.needs;
-    if (!Array.isArray(needs)) continue;
-    for (const dep of needs) {
-      if (typeof dep === "string" && !yamlIds.has(dep)) {
-        error(phase.fieldLines.needs ?? phase.line, "needs-unknown", `${id} depende de "${dep}", que n\xE3o existe`);
-      }
-    }
-  }
-  for (const cycle of findCycles(validPhases.map(({ id, phase }) => ({ id, needs: phase.data.needs })))) {
-    const first = validPhases.find((v) => v.id === cycle[0]);
-    error(first.phase.fieldLines.needs ?? first.phase.line, "needs-cycle", `ciclo de depend\xEAncias: ${cycle.join(" \u2192 ")}`);
-  }
-  const bodyById = /* @__PURE__ */ new Map();
-  for (const b of plan.bodyPhases) {
-    if (bodyById.has(b.id)) {
-      error(b.line, "phase-body-duplicate", `"## ${b.id} \xB7 ..." aparece mais de uma vez no corpo`);
-      continue;
-    }
-    bodyById.set(b.id, b);
-    if (!yamlIds.has(b.id)) {
-      error(b.line, "phase-missing-yaml", `"## ${b.id} \xB7 ${b.title}" n\xE3o tem fase correspondente no YAML`);
-    }
-  }
-  for (const { id, phase } of validPhases) {
-    const body = bodyById.get(id);
-    const title = phase.data.title;
-    if (!body) {
-      error(phase.line, "phase-missing-body", `${id} est\xE1 no YAML mas n\xE3o tem "## ${id} \xB7 ${nonEmptyString(title) ? title : "<t\xEDtulo>"}" no corpo`);
-    } else if (nonEmptyString(title) && body.title !== title.trim()) {
-      error(body.line, "phase-title-mismatch", `"## ${id} \xB7 ${body.title}" difere do YAML "${title.trim()}"`);
-    }
-  }
-  for (const b of bodyById.values()) {
-    const find = (sections, level, title) => sections.find((s) => s.level === level && sameTitle(s.title, title));
-    const objetivo = find(b.sections, 3, "Objetivo");
-    const escopo = find(b.sections, 3, "Escopo");
-    if (!objetivo) error(b.line, "section-missing", `${b.id} sem "### Objetivo"`);
-    if (!escopo) error(b.line, "section-missing", `${b.id} sem "### Escopo"`);
-    else if (!find(escopo.children, 4, "C\xF3digo")) error(escopo.line, "section-missing", `${b.id} sem "#### C\xF3digo" dentro de "### Escopo"`);
-    if (!find(b.sections, 3, "Valida\xE7\xE3o visual")) error(b.line, "section-missing", `${b.id} sem "### Valida\xE7\xE3o visual"`);
-    if (objetivo) {
-      const count = textLines(plan.lines, objetivo);
-      if (count > OBJECTIVE_MAX_LINES) {
-        warn(objetivo.line, "objective-too-long", `Objetivo da ${b.id} tem ${count} linhas (m\xE1ximo ${OBJECTIVE_MAX_LINES})`);
-      }
-    }
-  }
-  return problems.sort((a, b) => a.line - b.line);
-}
-function textLines(lines, section) {
-  const end = section.children[0] ? section.children[0].line - 1 : section.endLine;
-  const text = lines.slice(section.line, end).join("\n").replace(/<!--[\s\S]*?-->/g, "");
-  return text.split("\n").filter((l) => l.trim() !== "").length;
-}
-function findCycles(phases) {
-  const ids = phases.map((p) => p.id);
-  const deps = /* @__PURE__ */ new Map();
-  phases.forEach((p, i) => {
-    const explicit = Array.isArray(p.needs) ? p.needs.filter((n) => typeof n === "string" && ids.includes(n)) : null;
-    deps.set(p.id, explicit ?? (i > 0 ? [ids[i - 1]] : []));
-  });
-  const cycles = [];
-  const seen = /* @__PURE__ */ new Set();
-  const state = /* @__PURE__ */ new Map();
-  const path = [];
-  const visit = (id) => {
-    state.set(id, "visiting");
-    path.push(id);
-    for (const dep of deps.get(id) ?? []) {
-      if (state.get(dep) === "visiting") {
-        const cycle = path.slice(path.indexOf(dep));
-        const start = cycle.reduce((best, c) => ids.indexOf(c) < ids.indexOf(best) ? c : best);
-        const rotated = [...cycle.slice(cycle.indexOf(start)), ...cycle.slice(0, cycle.indexOf(start))];
-        const key = rotated.join(",");
-        if (!seen.has(key)) {
-          seen.add(key);
-          cycles.push([...rotated, start]);
-        }
-      } else if (!state.has(dep)) {
-        visit(dep);
-      }
-    }
-    path.pop();
-    state.set(id, "done");
-  };
-  for (const id of ids) if (!state.has(id)) visit(id);
-  return cycles;
-}
-function formatReport(reports) {
-  const rows = reports.flatMap((r) => r.problems.map((p) => ({ loc: `${r.file}:${p.line}`, ...p })));
-  const locWidth = Math.max(0, ...rows.map((r) => r.loc.length));
-  const codeWidth = Math.max(20, ...rows.map((r) => r.code.length));
-  const out = rows.map(
-    (r) => `${r.loc.padEnd(locWidth)}  ${r.severity.padEnd(5)}  ${r.code.padEnd(codeWidth)}  ${r.message}`
-  );
-  const errors = rows.filter((r) => r.severity === "erro").length;
-  const warnings = rows.length - errors;
-  out.push(`${errors} ${errors === 1 ? "erro" : "erros"}, ${warnings} ${warnings === 1 ? "aviso" : "avisos"}`);
-  return out.join("\n");
-}
-function nonEmptyString(value) {
-  return typeof value === "string" && value.trim() !== "";
-}
-function sameTitle(a, b) {
-  return a.trim().toLowerCase() === b.toLowerCase();
 }
 
 // src/sync.ts

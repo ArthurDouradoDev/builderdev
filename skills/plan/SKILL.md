@@ -29,6 +29,7 @@ O plano pronto tem:
 
 - **Frontmatter com a estrutura, corpo com a prosa.** Cada informação fica num lugar só.
 - **`id`** em minúsculas com hífen; é também o nome do arquivo. `created` com a data de hoje.
+- **`priority` e `target`** (opcionais): `priority` é `alta`, `media` ou `baixa` (sem acento) e `target` é a data-meta de entrega do plano no formato `AAAA-MM-DD`. Use só se a conversa os definiu. Se não, pergunte uma vez ao final ("Há prioridade ou data-meta para este plano?") e omita os dois se a resposta for não. Não invente uma data.
 - **Fases `f1`, `f2`...** Um plano de fase única usa `f1`. Uma fase é uma entrega que vale um commit e pode ser verificada sozinha.
 - **`title` da fase idêntico** ao texto depois de `## fN · ` no corpo.
 - **`needs`** só quando há paralelismo real. Sem `needs`, a fase depende da anterior.

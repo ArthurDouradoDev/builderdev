@@ -1,4 +1,5 @@
 import { planPhases, type PlanEntry } from './find';
+import { planDate, planPriority, type Priority } from './lint';
 import type { ActiveState } from '../state';
 
 /** Valores estáveis, sem acento, para o JSON; `STATUS_LABEL` tem a forma exibida. */
@@ -10,6 +11,18 @@ export const STATUS_LABEL: Record<PhaseStatus, string> = {
   bloqueada: 'bloqueada',
   pendente: 'pendente',
 };
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  alta: 'alta',
+  media: 'média',
+  baixa: 'baixa',
+};
+
+/** `AAAA-MM-DD` como `DD/MM/AAAA`. */
+export function formatDate(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  return `${day}/${month}/${year}`;
+}
 
 export interface PhaseState {
   id: string;
@@ -29,6 +42,10 @@ export interface PlanStatus {
   id: string;
   title: string;
   path: string;
+  /** Do frontmatter; valor ausente ou inválido vira `null` (quem acusa é o lint). */
+  priority: Priority | null;
+  /** Meta de entrega do frontmatter, sempre `AAAA-MM-DD`; `null` quando ausente ou inválida. */
+  target: string | null;
   phases: PhaseState[];
   /** Presente quando o plano não pôde ser lido; `phases` fica vazio. */
   error?: string;
@@ -40,7 +57,7 @@ export interface PlanStatus {
  */
 export function planStatus(entry: PlanEntry, steps: Map<string, string[]>, active: ActiveState | null): PlanStatus {
   const title = typeof entry.plan?.frontmatter.title === 'string' ? entry.plan.frontmatter.title.trim() : '';
-  if (!entry.plan) return { id: entry.id, title, path: entry.path, phases: [], error: entry.error };
+  if (!entry.plan) return { id: entry.id, title, path: entry.path, priority: null, target: null, phases: [], error: entry.error };
 
   const phases = planPhases(entry.plan);
   const commitsOf = (phaseId: string) => steps.get(`${entry.id}/${phaseId}`) ?? [];
@@ -48,6 +65,8 @@ export function planStatus(entry: PlanEntry, steps: Map<string, string[]>, activ
     id: entry.id,
     title,
     path: entry.path,
+    priority: planPriority(entry.plan.frontmatter.priority),
+    target: planDate(entry.plan.frontmatter.target),
     phases: phases.map((phase, index): PhaseState => {
       const declared = phase.yaml.data.needs;
       const needs = Array.isArray(declared) ? declared.filter((n): n is string => typeof n === 'string') : null;
@@ -70,7 +89,11 @@ export function planStatus(entry: PlanEntry, steps: Map<string, string[]>, activ
 
 /** Tabela de um plano, no formato do `builderdev status`. */
 export function formatPlanStatus(status: PlanStatus): string {
-  const header = status.title ? `${status.id} · ${status.title}` : status.id;
+  const header = [
+    status.title ? `${status.id} · ${status.title}` : status.id,
+    ...(status.priority ? [PRIORITY_LABEL[status.priority]] : []),
+    ...(status.target ? [`meta ${formatDate(status.target)}`] : []),
+  ].join(' · ');
   if (status.error) return `${header}\n  erro: ${status.error}`;
   if (!status.phases.length) return `${header}\n  (nenhuma fase no YAML)`;
 
