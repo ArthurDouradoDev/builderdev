@@ -58,6 +58,8 @@ export function renderPhasePanel(plan: string, phase: PhaseView, now: number): H
     ),
   );
 
+  if (phase.outOfScope.length) panel.append(outOfScopeBlock(phase.outOfScope));
+
   panel.append(block('Verificação', verifyResult(phase, now), phase.verify.length
     ? h('ol', { class: 'commands' }, ...phase.verify.map((c) => h('li', {}, h('code', {}, c))))
     : h('p', { class: 'phase__empty' }, 'nenhum comando em verify')));
@@ -75,6 +77,15 @@ export function renderPhasePanel(plan: string, phase: PhaseView, now: number): H
 
   panel.append(block('Commit', commitBlock(plan, phase, now)));
   return panel;
+}
+
+/** Arquivos que os commits da fase mexeram e que o plano não lista em `files`. */
+function outOfScopeBlock(files: string[]): HTMLElement {
+  return block(
+    'Fora do escopo',
+    h('p', { class: 'phase__hint' }, 'Mexidos pelos commits desta fase, mas fora dos arquivos que o plano declara.'),
+    h('ul', { class: 'files' }, ...files.map((f) => h('li', {}, h('code', {}, f)))),
+  );
 }
 
 function block(title: string, ...content: Node[]): HTMLElement {

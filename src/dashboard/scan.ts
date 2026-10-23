@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { type NextPhase, compareNext } from '../plan/next';
 import { type Alert, alertsFor } from './alerts';
 import { type BuilderdevInfo, builderdevInfo } from './builderdev';
 import { type GitInfo, gitInfo, latest, mtimeOf } from './git-info';
 
 /** Projetos lidos ao mesmo tempo: cada um dispara ~5 processos git. */
 export const SCAN_CONCURRENCY = 4;
+/** Quantas fases a faixa "Agora" da tela geral mostra, somando todos os projetos. */
+export const NEXT_IN_SCAN = 8;
 
 export type ProjectKind = 'sem-git' | 'git' | 'builderdev';
 
@@ -25,12 +28,17 @@ export interface Project {
   error: string | null;
 }
 
+/** Uma fase do próximo passo, com o projeto a que pertence. */
+export type NextItem = NextPhase & { project: string };
+
 export interface Scan {
   root: string;
   scannedAt: string;
   durationMs: number;
   /** Os com alerta de atenção primeiro; dentro de cada grupo, da atividade mais recente à mais antiga. */
   projects: Project[];
+  /** Próximo passo de todos os projetos BuilderDev, na ordem do `nextPhases`, no máximo `NEXT_IN_SCAN`. */
+  next: NextItem[];
 }
 
 /** Lê as pastas de primeiro nível de `root`, sem as ocultas e sem `node_modules`. */
@@ -40,13 +48,22 @@ export async function scanRoot(root: string, now: () => Date = () => new Date())
   const dirs = await projectNames(abs);
 
   const at = now();
-  const projects = await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject(join(abs, name), name, at));
+  const projects = (await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject(join(abs, name), name, at))).sort(byAttention);
   return {
     root: abs,
     scannedAt: at.toISOString(),
     durationMs: Math.round(performance.now() - started),
-    projects: projects.sort(byAttention),
+    projects,
+    next: nextAcross(projects),
   };
+}
+
+/** As listas de próximo passo dos projetos juntas, na mesma ordem de cada uma; empate fica na ordem dos projetos. */
+export function nextAcross(projects: Array<Pick<Project, 'name' | 'builderdev'>>): NextItem[] {
+  return projects
+    .flatMap((p) => (p.builderdev?.next ?? []).map((item): NextItem => ({ ...item, project: p.name })))
+    .sort(compareNext)
+    .slice(0, NEXT_IN_SCAN);
 }
 
 /**

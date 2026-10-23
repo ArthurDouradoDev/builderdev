@@ -1,9 +1,10 @@
 import { posix } from 'node:path';
-import { commitInfo, readPlanStepLog } from '../git/log';
+import { commitInfo, git, readPlanStepLog } from '../git/log';
 import { textList } from '../hooks/common';
 import { findPlan, listPlans, planPhases } from '../plan/find';
 import type { Priority } from '../plan/lint';
 import { type DeadlineStatus, outlook } from '../plan/pace';
+import { outOfScope } from '../plan/scope';
 import { flattenSections, type Plan, type Section } from '../plan/parse';
 import { pacePlan, planStatusSafe, readPace, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
@@ -43,6 +44,8 @@ export interface PhaseView {
   lastVerify: VerifyRecord | null;
   /** Dias corridos que a fase levou, com fração; `null` em fase não concluída ou sem início conhecido. */
   durationDays: number | null;
+  /** Fase concluída: arquivos dos commits dela fora dos `files` declarados (`.dev/` e `dist/` não contam). */
+  outOfScope: string[];
   /** Do mais recente ao mais antigo. */
   commits: CommitRef[];
 }
@@ -114,13 +117,14 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     const data = yaml.get(p.id) ?? {};
     const body = plan.bodyPhases.find((b) => b.id === p.id);
     const { sections, extras } = phaseSections(plan, body?.sections ?? []);
+    const files = textList(data.files);
     return {
       id: p.id,
       title: p.title,
       status: p.status,
       dependsOn: p.dependsOn,
       blockedBy: p.blockedBy,
-      files: textList(data.files),
+      files,
       verify: textList(data.verify),
       commitMsg: typeof data.commit_msg === 'string' && data.commit_msg.trim() ? data.commit_msg.trim() : null,
       sections: {
@@ -134,6 +138,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
       durationDays: p.status === 'concluida' ? (durationOf.get(p.id) ?? null) : null,
+      outOfScope: p.status === 'concluida' ? outOfScope(files, commitFiles(dir, p.commits)) : [],
       commits: refs(p.commits),
     };
   });
@@ -157,6 +162,34 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     phases,
     orphans: orphanRefs.map((ref) => ({ phase: ref.slice(entry.id.length + 1), commits: refs(steps.get(ref)!) })),
   };
+}
+
+/**
+ * Arquivos alterados pelos commits `hashes` (`git show --name-only`), sem repetir. Se algum hash sumiu (rebase, gc), os
+ * outros são lidos um a um; o que sumiu fica de fora, sem erro.
+ */
+export function commitFiles(dir: string, hashes: string[]): string[] {
+  const names = new Set<string>();
+  // Sem commits, o `git show` mostraria o HEAD.
+  if (!hashes.length) return [];
+  const read = (batch: string[]) => {
+    for (const name of git(['show', '--name-only', '--format=', '-z', ...batch, '--'], dir).split('\0')) {
+      const path = name.replace(/^\n+/, '');
+      if (path) names.add(path);
+    }
+  };
+  try {
+    read(hashes);
+  } catch {
+    for (const hash of hashes) {
+      try {
+        read([hash]);
+      } catch {
+        // commit que não está mais no repositório
+      }
+    }
+  }
+  return [...names];
 }
 
 // Títulos das seções fixas de uma fase (CONCEPCAO §6.3). `Código`, `Interface` e `Testes` ficam em `### Escopo`.

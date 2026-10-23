@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,7 +96,10 @@ describe('builderdevInfo', { timeout: 30_000 }, () => {
       status: 'ativa',
       blockedBy: [],
     });
-    expect(info.next).toBeNull();
+    // A fase ativa é a única do próximo passo do relatorios; a importacao está concluída.
+    expect(info.next).toEqual([
+      expect.objectContaining({ plan: 'relatorios', phase: 'f2', title: 'Geração do PDF', active: true, deadline: 'sem-meta' }),
+    ]);
   });
 
   it('currentPlan: sem fase ativa, o mais recente com fase não concluída, mesmo que outro seja mais novo', () => {
@@ -106,7 +109,9 @@ describe('builderdevInfo', { timeout: 30_000 }, () => {
     expect(info.currentPlan).toBe('relatorios');
     expect(info.active).toBeNull();
     expect(info.lastVerify).toBeNull();
-    expect(info.next).toEqual({ plan: 'relatorios', phase: 'f2', title: 'Geração do PDF' });
+    expect(info.next).toEqual([
+      expect.objectContaining({ plan: 'relatorios', phase: 'f2', title: 'Geração do PDF', active: false, priority: null, target: null }),
+    ]);
   });
 
   it('currentPlan: com todos concluídos, o último concluído', () => {
@@ -114,7 +119,109 @@ describe('builderdevInfo', { timeout: 30_000 }, () => {
     for (const phase of ['f2', 'f3', 'f4']) commit(dir, `feat: ${phase}`, `relatorios/${phase}`);
     const info = builderdevInfo(dir);
     expect(info.currentPlan).toBe('importacao');
-    expect(info.next).toBeNull();
+    expect(info.next).toEqual([]);
+  });
+
+  describe('próximo passo', () => {
+    const NOW = new Date('2026-10-09T09:00:00Z');
+    const planFile = () => join(dir, '.dev/plans/relatorios.md');
+    const edit = (change: (source: string) => string) => writeFileSync(planFile(), change(readFileSync(planFile(), 'utf8')));
+
+    it('uma fase por plano, ordenadas: prioridade e meta de cada plano decidem', () => {
+      clearState(dir);
+      // importacao já está concluída; um segundo plano com a mesma data e prioridade mais alta passa à frente.
+      writePlan(
+        dir,
+        'urgente',
+        '---\nid: urgente\ntitle: Urgente\ncreated: 2026-10-01\npriority: alta\nphases:\n  - id: f1\n    title: Primeira\n    files: [src/u.ts]\n    verify: ["npm test"]\n    commit_msg: "feat: u"\n---\n\n# Urgente\n',
+      );
+      const info = builderdevInfo(dir, NOW);
+      expect(info.next.map((n) => `${n.plan}/${n.phase}`)).toEqual(['urgente/f1', 'relatorios/f2']);
+      expect(info.next[0]).toMatchObject({ priority: 'alta', title: 'Primeira' });
+    });
+
+    it('a fase ativa vem primeiro, atrás de nenhum plano atrasado', () => {
+      writePlan(
+        dir,
+        'atrasado',
+        '---\nid: atrasado\ntitle: Atrasado\ncreated: 2026-10-01\npriority: alta\ntarget: 2026-10-01\nphases:\n  - id: f1\n    title: Primeira\n    files: [src/u.ts]\n    verify: ["npm test"]\n    commit_msg: "feat: u"\n---\n\n# Atrasado\n',
+      );
+      const info = builderdevInfo(dir, NOW);
+      expect(info.next.map((n) => [n.plan, n.phase, n.active, n.deadline])).toEqual([
+        ['relatorios', 'f2', true, 'sem-meta'],
+        ['atrasado', 'f1', false, 'atrasado'],
+      ]);
+    });
+
+    it('traz no máximo 3 fases', () => {
+      clearState(dir);
+      for (const id of ['a', 'b', 'c', 'd']) {
+        writePlan(dir, id, `---\nid: ${id}\ntitle: Plano ${id}\nphases:\n  - id: f1\n    title: Primeira\n    files: [src/u.ts]\n    verify: ["npm test"]\n    commit_msg: "feat: u"\n---\n\n# Plano ${id}\n`);
+      }
+      expect(builderdevInfo(dir, NOW).next).toHaveLength(3);
+    });
+
+    it('prioridade e meta do relatorios chegam ao item, com a folga', () => {
+      clearState(dir);
+      edit((s) => s.replace('created: 2026-09-01\n', 'created: 2026-09-01\npriority: media\ntarget: 2026-10-30\n'));
+      const [item] = builderdevInfo(dir, NOW).next;
+      // ritmo de 3 dias; f2, f3 e f4 por fazer: previsão em 18/10, meta em 30/10.
+      expect(item).toMatchObject({ plan: 'relatorios', phase: 'f2', priority: 'media', target: '2026-10-30', deadline: 'no-prazo', slackDays: 12 });
+    });
+  });
+
+  describe('lastStep', () => {
+    it('data do commit de fase mais recente de cada plano', () => {
+      const byId = Object.fromEntries(builderdevInfo(dir).plans.map((p) => [p.id, p.lastStep]));
+      expect(byId).toEqual({ importacao: '2026-09-20T00:00:00.000Z', relatorios: '2026-09-04T00:00:00.000Z' });
+    });
+
+    it('plano sem commit de fase fica com null', () => {
+      writePlan(dir, 'novo', '---\nid: novo\ntitle: Novo\nphases:\n  - id: f1\n    title: Primeira\n---\n\n# Novo\n');
+      expect(builderdevInfo(dir).plans.find((p) => p.id === 'novo')!.lastStep).toBeNull();
+    });
+  });
+
+  describe('fora do escopo', () => {
+    it('com fase ativa, lista as mudanças sem commit fora dos files dela', () => {
+      // A f2 do relatorios declara só src/pdf.ts.
+      mkdirSync(join(dir, 'src'), { recursive: true });
+      writeFileSync(join(dir, 'src/pdf.ts'), 'a\n');
+      writeFileSync(join(dir, 'README.md'), 'b\n');
+      writeFileSync(join(dir, 'src/outro.ts'), 'c\n');
+      const info = builderdevInfo(dir);
+      expect(info.outOfScope.sort()).toEqual(['README.md', 'src/outro.ts']);
+      // O alerta cita o primeiro e é só informativo.
+      expect(alertsFor({ kind: 'builderdev', git: null, lastActivity: null, builderdev: info }, new Date()).filter((a) => a.code === 'fora-do-escopo')).toEqual([
+        { code: 'fora-do-escopo', severity: 'info', message: '2 arquivos alterados fora do escopo da fase f2 (primeiro: README.md)' },
+      ]);
+    });
+
+    it('.dev/ e dist/ não contam', () => {
+      mkdirSync(join(dir, 'dist'), { recursive: true });
+      writeFileSync(join(dir, 'dist/cli.js'), 'x\n');
+      writeFileSync(join(dir, '.dev/anotacao.md'), 'x\n');
+      expect(builderdevInfo(dir).outOfScope).toEqual([]);
+    });
+
+    it('sem fase ativa ou sem files na fase, nada fica de fora', () => {
+      writeFileSync(join(dir, 'README.md'), 'b\n');
+      clearState(dir);
+      expect(builderdevInfo(dir).outOfScope).toEqual([]);
+
+      writeState(dir, { plan: 'relatorios', phase: 'f2', startedAt: '2026-10-08T09:00:00.000Z' });
+      writeFileSync(
+        join(dir, '.dev/plans/relatorios.md'),
+        readFileSync(join(dir, '.dev/plans/relatorios.md'), 'utf8').replace('    files: [src/pdf.ts]\n', ''),
+      );
+      expect(builderdevInfo(dir).outOfScope).toEqual([]);
+    });
+
+    it('fase ativa já concluída não é julgada', () => {
+      writeFileSync(join(dir, 'README.md'), 'b\n');
+      writeState(dir, { plan: 'importacao', phase: 'f1', startedAt: '2026-10-08T09:00:00.000Z' });
+      expect(builderdevInfo(dir).outOfScope).toEqual([]);
+    });
   });
 
   it('estado apontando para plano inexistente cai na regra sem fase ativa', () => {

@@ -9,6 +9,10 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 export const STALE_CHANGES_MS = 2 * DAY_MS;
 /** Projeto sem atividade há mais que isto conta como parado. */
 export const IDLE_MS = 30 * DAY_MS;
+/** Fase ativa há mais que isto, com o projeto sem atividade desde antes disso, conta como parada. */
+export const STALLED_PHASE_MS = 3 * DAY_MS;
+/** Plano com fase pendente, sem fase ativa e sem commit de fase há mais que isto, conta como parado. */
+export const IDLE_PLAN_MS = 14 * DAY_MS;
 
 export type AlertCode =
   | 'mudancas-paradas'
@@ -23,6 +27,9 @@ export type AlertCode =
   | 'erro-repetido'
   | 'plano-atrasado'
   | 'plano-em-risco'
+  | 'fase-parada'
+  | 'plano-parado'
+  | 'fora-do-escopo'
   | 'builderdev-desatualizado';
 
 export interface Alert {
@@ -57,7 +64,7 @@ export function alertsFor(project: AlertInput, now: Date): Alert[] {
     }
   }
 
-  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev, now));
+  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev, project.lastActivity, now));
 
   const idle = age(project.lastActivity);
   if (idle !== null && idle > IDLE_MS) {
@@ -67,7 +74,20 @@ export function alertsFor(project: AlertInput, now: Date): Alert[] {
   return alerts.sort((a, b) => Number(b.severity === 'atencao') - Number(a.severity === 'atencao'));
 }
 
-function builderdevAlerts(bd: BuilderdevInfo, now: Date): Alert[] {
+/**
+ * Há quanto tempo o projeto está sem atividade (ms) quando a fase ativa, iniciada em `startedAt`, conta como parada:
+ * ativa há mais de `STALLED_PHASE_MS` e sem atividade (commit ou mudança) há mais que isso também. `null` caso contrário,
+ * inclusive com data ausente ou ilegível.
+ */
+export function stalledFor(startedAt: string, lastActivity: string | null, now: Date): number | null {
+  const started = Date.parse(startedAt);
+  const last = lastActivity === null ? Number.NaN : Date.parse(lastActivity);
+  if (!Number.isFinite(started) || !Number.isFinite(last)) return null;
+  const idle = now.getTime() - last;
+  return now.getTime() - started > STALLED_PHASE_MS && idle > STALLED_PHASE_MS ? idle : null;
+}
+
+function builderdevAlerts(bd: BuilderdevInfo, lastActivity: string | null, now: Date): Alert[] {
   const alerts: Alert[] = [];
   const { active, lastVerify } = bd;
 
@@ -82,6 +102,16 @@ function builderdevAlerts(bd: BuilderdevInfo, now: Date): Alert[] {
   if (active?.status === 'concluida') {
     alerts.push({ code: 'fase-ativa-concluida', severity: 'info', message: `a fase ativa ${active.phase} já está concluída` });
   }
+  const stalled = active?.status === 'ativa' ? stalledFor(active.startedAt, lastActivity, now) : null;
+  if (active && stalled !== null) {
+    alerts.push({ code: 'fase-parada', severity: 'atencao', message: `fase ativa ${active.phase} parada: projeto sem atividade há ${formatAge(stalled)}` });
+  }
+  if (active?.status === 'ativa' && bd.outOfScope.length) {
+    const [first] = bd.outOfScope;
+    const n = bd.outOfScope.length;
+    const files = `${n} ${n === 1 ? 'arquivo alterado' : 'arquivos alterados'}`;
+    alerts.push({ code: 'fora-do-escopo', severity: 'info', message: `${files} fora do escopo da fase ${active.phase} (primeiro: ${first})` });
+  }
 
   const invalid = bd.plans.filter((p) => p.lintErrors > 0);
   if (invalid.length) {
@@ -94,6 +124,16 @@ function builderdevAlerts(bd: BuilderdevInfo, now: Date): Alert[] {
     if (plan.deadline !== 'atrasado' && plan.deadline !== 'em-risco') continue;
     const code = plan.deadline === 'atrasado' ? 'plano-atrasado' : 'plano-em-risco';
     alerts.push({ code, severity: 'atencao', message: `plano ${plan.id} ${deadlineText(plan, now)}` });
+  }
+
+  for (const plan of bd.plans) {
+    if (plan.error || plan.done >= plan.total || plan.counts.ativa > 0) continue;
+    // Sem nenhum commit de fase, conta desde a criação do plano.
+    const since = plan.lastStep ?? (plan.created ? `${plan.created}T00:00:00Z` : null);
+    const idle = since === null ? Number.NaN : now.getTime() - Date.parse(since);
+    if (idle > IDLE_PLAN_MS) {
+      alerts.push({ code: 'plano-parado', severity: 'info', message: `plano ${plan.id} parado: sem commit de fase há ${formatAge(idle)}` });
+    }
   }
 
   if (bd.memory.repeated > 0) {

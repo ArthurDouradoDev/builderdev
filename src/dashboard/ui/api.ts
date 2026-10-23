@@ -8,7 +8,8 @@ export type { CommitRef, OrphanPhase, PhaseView, PlanView } from '../plan-view';
 export type { Priority } from '../../plan/lint';
 export type { DeadlineStatus } from '../../plan/pace';
 export type { PhaseStatus } from '../../plan/status';
-export type { Project, Scan } from '../scan';
+export type { NextItem, Project, Scan } from '../scan';
+export type { NextPhase } from '../../plan/next';
 export type { ProjectPage } from '../server';
 
 /** O servidor não respondeu ou respondeu com erro. `status` é 0 quando não houve resposta. */

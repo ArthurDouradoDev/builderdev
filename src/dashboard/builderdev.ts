@@ -1,17 +1,21 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { readPlanStepLog } from '../git/log';
-import { METRICS_FILE } from '../hooks/common';
+import { METRICS_FILE, textList } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
-import { listPlans } from '../plan/find';
+import { listPlans, planPhases, type PlanEntry } from '../plan/find';
 import { lintPlanFile, type Priority } from '../plan/lint';
+import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
 import { outlook, type DeadlineStatus } from '../plan/pace';
+import { changedFiles, outOfScope } from '../plan/scope';
 import { pacePlan, planStatusSafe, readPace, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
 
 /** Quanto do fim do `metrics.jsonl` é lido para achar o último `verify`. */
 export const METRICS_TAIL_BYTES = 64 * 1024;
+/** Quantas fases do próximo passo cada projeto traz (`BuilderdevInfo.next`). */
+export const NEXT_PER_PROJECT = 3;
 
 export interface PhaseSummary {
   id: string;
@@ -32,6 +36,8 @@ export interface PlanSummary {
   /** Quando o plano termina no ritmo do projeto (ISO); `null` sem ritmo ou sem fase por fazer. */
   forecast: string | null;
   deadline: DeadlineStatus;
+  /** Data (ISO) do commit mais recente com `Plan-Step` deste plano; `null` sem nenhum. */
+  lastStep: string | null;
   phases: PhaseSummary[];
   done: number;
   total: number;
@@ -85,8 +91,13 @@ export interface BuilderdevInfo {
   /** `id` do plano em andamento (ver `pickCurrentPlan`); `null` sem plano com fases. */
   currentPlan: string | null;
   active: ActivePhase | null;
-  /** Sem fase ativa: a primeira fase liberada (pendente) do plano atual. */
-  next: { plan: string; phase: string; title: string } | null;
+  /**
+   * Fases que podem começar, as `NEXT_PER_PROJECT` primeiras na ordem do `nextPhases`: a fase ativa (sempre primeiro) e
+   * a primeira fase liberada de cada plano. Vazio quando não há fase liberada.
+   */
+  next: NextPhase[];
+  /** Com fase ativa: arquivos com mudança sem commit fora dos `files` dela (ver `outOfScope`). */
+  outOfScope: string[];
   /** Último `verify` da fase ativa; `null` sem fase ativa ou sem registro. */
   lastVerify: VerifyRecord | null;
   memory: MemoryCounts;
@@ -124,6 +135,10 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     const status = statuses[i]!;
     const { forecast, deadline } = outlook(pacePlans[i]!, pace, state, now);
     const phases = status.phases.map((p) => ({ id: p.id, title: p.title, status: p.status, blockedBy: p.blockedBy }));
+    const stepDates = [...steps]
+      .filter(([ref]) => ref.startsWith(`${entry.id}/`))
+      .flatMap(([, hashes]) => hashes.map((hash) => Date.parse(dates.get(hash) ?? '')))
+      .filter(Number.isFinite);
     const counts: Record<PhaseStatus, number> = { concluida: 0, ativa: 0, bloqueada: 0, pendente: 0 };
     for (const p of phases) counts[p.status]++;
     return {
@@ -134,6 +149,7 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
       target: status.target,
       forecast,
       deadline,
+      lastStep: stepDates.length ? new Date(Math.max(...stepDates)).toISOString() : null,
       phases,
       done: counts.concluida,
       total: phases.length,
@@ -145,19 +161,27 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
 
   const active = state ? activePhase(state, plans) : null;
   const currentPlan = pickCurrentPlan(plans, active);
-  const current = plans.find((p) => p.id === currentPlan);
-  const nextPhase = !active && current ? current.phases.find((p) => p.status === 'pendente') : undefined;
+  const next = nextPhases(nextPlans(pacePlans, statuses), pace, state, now).slice(0, NEXT_PER_PROJECT);
 
   return {
     plans,
     currentPlan,
     active,
-    next: nextPhase && current ? { plan: current.id, phase: nextPhase.id, title: nextPhase.title } : null,
+    next,
+    outOfScope: active?.status === 'ativa' ? changesOutsideScope(dir, entries, active) : [],
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
     sync: syncVersions(dir),
     pace,
   };
+}
+
+/** Mudanças sem commit fora dos `files` da fase ativa; vazio quando a fase não declara `files`. */
+function changesOutsideScope(dir: string, entries: PlanEntry[], active: Pick<ActivePhase, 'plan' | 'phase'>): string[] {
+  const entry = entries.find((e) => e.id === active.plan);
+  const phase = entry?.plan && planPhases(entry.plan).find((p) => p.id === active.phase);
+  const files = phase ? textList(phase.yaml.data.files) : [];
+  return files.length ? outOfScope(files, changedFiles(dir)) : [];
 }
 
 function syncVersions(dir: string): SyncVersions {

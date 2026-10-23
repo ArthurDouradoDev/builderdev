@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IDLE_MS, STALE_CHANGES_MS, alertsFor, formatAge } from '../../src/dashboard/alerts';
+import { IDLE_MS, IDLE_PLAN_MS, STALE_CHANGES_MS, STALLED_PHASE_MS, alertsFor, formatAge, stalledFor } from '../../src/dashboard/alerts';
 import type { BuilderdevInfo } from '../../src/dashboard/builderdev';
 import type { GitInfo } from '../../src/dashboard/git-info';
 import type { Project } from '../../src/dashboard/scan';
@@ -86,6 +86,7 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
         target: null,
         forecast: null,
         deadline: 'sem-meta',
+        lastStep: before(MINUTE),
         phases: [
           { id: 'f1', title: 'Um', status: 'concluida', blockedBy: [] },
           { id: 'f2', title: 'Dois', status: 'ativa', blockedBy: [] },
@@ -99,7 +100,8 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
     ],
     currentPlan: 'v2',
     active: { plan: 'v2', phase: 'f2', title: 'Dois', startedAt: before(60 * MINUTE), status: 'ativa', blockedBy: [] },
-    next: null,
+    next: [],
+    outOfScope: [],
     lastVerify: { result: 'aprovado', at: before(5 * MINUTE), command: null, durationMs: 1000, log: null },
     memory: { knowledge: 3, bugs: 1, repeated: 0 },
     sync: { project: '0.3.0', plugin: '0.3.0', recorded: true },
@@ -182,6 +184,79 @@ describe('alertsFor com BuilderDev', () => {
       'plano v3 em risco: previsão 12/01/2027, meta 10/01/2027',
       'plano v4 em risco: previsão 12/10, meta 11/10',
     ]);
+  });
+
+  it('fase-parada: de atenção, só com a fase ativa há mais de 3 dias e o projeto sem atividade há mais de 3 dias', () => {
+    const at = (startedAgo: number, activityAgo: number | null, over: Partial<BuilderdevInfo> = {}) => {
+      const bd = bdWith(over);
+      if (bd.active) bd.active = { ...bd.active, startedAt: before(startedAgo) };
+      return alertsFor({ ...withBd(bd), lastActivity: activityAgo === null ? null : before(activityAgo) }, NOW);
+    };
+    const parada = at(STALLED_PHASE_MS + MINUTE, STALLED_PHASE_MS + MINUTE);
+    expect(parada).toEqual([{ code: 'fase-parada', severity: 'atencao', message: 'fase ativa f2 parada: projeto sem atividade há 3 dias' }]);
+
+    // Nos limites exatos (3 dias), nenhum dos dois lados alerta.
+    expect(at(STALLED_PHASE_MS, STALLED_PHASE_MS + MINUTE)).toEqual([]);
+    expect(at(STALLED_PHASE_MS + MINUTE, STALLED_PHASE_MS)).toEqual([]);
+    // Projeto com atividade recente: a fase é antiga, mas o trabalho continua.
+    expect(at(10 * STALLED_PHASE_MS, MINUTE)).toEqual([]);
+    // Sem data de atividade ou sem fase ativa, não há o que julgar.
+    expect(at(10 * STALLED_PHASE_MS, null)).toEqual([]);
+    expect(at(10 * STALLED_PHASE_MS, 10 * STALLED_PHASE_MS, { active: null })).toEqual([]);
+    // Fase ativa já concluída ou bloqueada pelo --force: os outros alertas falam, este não.
+    const concluida = bdWith();
+    concluida.active = { ...concluida.active!, startedAt: before(10 * STALLED_PHASE_MS), status: 'concluida' };
+    expect(alertsFor({ ...withBd(concluida), lastActivity: before(10 * STALLED_PHASE_MS) }, NOW).map((a) => a.code)).toEqual(['fase-ativa-concluida']);
+  });
+
+  it('stalledFor: devolve há quanto tempo o projeto está parado, ou null', () => {
+    expect(stalledFor(before(4 * 24 * 60 * MINUTE), before(5 * 24 * 60 * MINUTE), NOW)).toBe(5 * 24 * 60 * MINUTE);
+    expect(stalledFor('', before(IDLE_MS), NOW)).toBeNull();
+    expect(stalledFor(before(IDLE_MS), 'não é data', NOW)).toBeNull();
+  });
+
+  it('plano-parado: informativo, com fase pendente, sem fase ativa e sem commit de fase há mais de 14 dias', () => {
+    const idle = (ago: number, over: Partial<BuilderdevInfo['plans'][number]> = {}, bdOver: Partial<BuilderdevInfo> = {}) => {
+      const bd = bdWith({ active: null, lastVerify: null, ...bdOver });
+      bd.plans[0] = {
+        ...bd.plans[0]!,
+        lastStep: before(ago),
+        counts: { concluida: 1, ativa: 0, bloqueada: 0, pendente: 1 },
+        phases: bd.plans[0]!.phases.map((p) => ({ ...p, status: p.id === 'f1' ? 'concluida' : 'pendente' })),
+        ...over,
+      };
+      return alertsFor(withBd(bd), NOW);
+    };
+    expect(idle(IDLE_PLAN_MS + MINUTE)).toEqual([{ code: 'plano-parado', severity: 'info', message: 'plano v2 parado: sem commit de fase há 14 dias' }]);
+    // 14 dias exatos não alerta.
+    expect(idle(IDLE_PLAN_MS)).toEqual([]);
+    // Plano concluído, com fase ativa, ilegível ou sem fases não conta como parado.
+    expect(idle(IDLE_PLAN_MS * 3, { done: 2, counts: { concluida: 2, ativa: 0, bloqueada: 0, pendente: 0 } })).toEqual([]);
+    expect(idle(IDLE_PLAN_MS * 3, { counts: { concluida: 1, ativa: 1, bloqueada: 0, pendente: 0 } })).toEqual([]);
+    expect(idle(IDLE_PLAN_MS * 3, { error: 'quebrado', lintErrors: 0 })).toEqual([]);
+    expect(idle(IDLE_PLAN_MS * 3, { total: 0, done: 0 })).toEqual([]);
+  });
+
+  it('plano-parado: sem nenhum commit de fase, conta a partir da criação do plano', () => {
+    const bd = bdWith({ active: null, lastVerify: null });
+    bd.plans[0] = { ...bd.plans[0]!, lastStep: null, created: '2026-09-01', counts: { concluida: 0, ativa: 0, bloqueada: 1, pendente: 1 }, done: 0 };
+    expect(alertsFor(withBd(bd), NOW).map((a) => a.message)).toEqual(['plano v2 parado: sem commit de fase há 38 dias']);
+    // Criado há 13 dias e meio: não alerta; sem data de criação, não há o que medir.
+    bd.plans[0]!.created = '2026-09-26';
+    expect(alertsFor(withBd(bd), NOW)).toEqual([]);
+    bd.plans[0]!.created = null;
+    expect(alertsFor(withBd(bd), NOW)).toEqual([]);
+  });
+
+  it('fora-do-escopo: informativo, diz quantos arquivos e cita o primeiro', () => {
+    expect(alertsFor(withBd(bdWith({ outOfScope: ['README.md'] })), NOW)).toEqual([
+      { code: 'fora-do-escopo', severity: 'info', message: '1 arquivo alterado fora do escopo da fase f2 (primeiro: README.md)' },
+    ]);
+    expect(alertsFor(withBd(bdWith({ outOfScope: ['docs/guia.md', 'README.md', 'src/x.ts'] })), NOW)[0]!.message).toBe(
+      '3 arquivos alterados fora do escopo da fase f2 (primeiro: docs/guia.md)',
+    );
+    // Sem fase ativa, nada está fora do escopo de ninguém.
+    expect(alertsFor(withBd(bdWith({ active: null, lastVerify: null, outOfScope: ['README.md'] })), NOW)).toEqual([]);
   });
 
   it('builderdev-desatualizado: versão do projeto diferente da do plugin, ou sem registro', () => {

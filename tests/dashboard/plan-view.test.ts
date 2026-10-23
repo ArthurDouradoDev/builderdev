@@ -1,11 +1,11 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { planView, resolveLinks } from '../../src/dashboard/plan-view';
+import { commitFiles, planView, resolveLinks } from '../../src/dashboard/plan-view';
 import { ProjectError } from '../../src/plan/find';
-import { commit, git, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
+import { commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
 
 useIsolatedGit();
 
@@ -225,6 +225,81 @@ describe('planView', { timeout: 30_000 }, () => {
     } finally {
       removeRepo(copy);
     }
+  });
+});
+
+describe('planView: arquivos fora do escopo', { timeout: 60_000 }, () => {
+  let repo: string;
+
+  /** Commit com arquivos de verdade (os do `files` ficam na lista dada) e o trailer da fase. */
+  function commitWith(subject: string, ref: string, files: string[]) {
+    for (const file of files) {
+      mkdirSync(join(repo, file, '..'), { recursive: true });
+      writeFileSync(join(repo, file), subject + '\n');
+    }
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', subject, '--trailer', 'Plan-Step: ' + ref);
+  }
+
+  beforeAll(() => {
+    repo = makeRepo('builderdev fora do escopo ');
+    writePlan(
+      repo,
+      'p',
+      planSource('p', [
+        { id: 'f1', files: ['src/a.ts', 'tests/a/'] },
+        { id: 'f2', files: ['src/b.ts'] },
+        { id: 'f3', files: ['src/c.ts'] },
+        { id: 'f4', files: ['src/d.ts'] },
+      ]),
+    );
+    git(repo, 'add', '.dev/plans');
+    git(repo, 'commit', '-q', '-m', 'docs: plano');
+    commitWith('feat: f1', 'p/f1', [
+      'src/a.ts',
+      'tests/a/x.test.ts',
+      'tests/a/fundo/y.test.ts',
+      'README.md',
+      'docs/guia ação.md',
+      '.dev/notas.md',
+      'dist/cli.js',
+    ]);
+    // A f2 tem dois commits: o segundo mexe fora do escopo.
+    commitWith('feat: f2', 'p/f2', ['src/b.ts']);
+    commitWith('fix: f2 de novo', 'p/f2', ['src/b.ts', 'scripts/extra.mjs', 'README.md']);
+    commitWith('feat: f3', 'p/f3', ['src/c.ts']);
+  }, 60_000);
+
+  afterAll(() => {
+    removeRepo(repo);
+  });
+
+  const outOfScope = (phase: string) => planView(repo, 'p').phases.find((p) => p.id === phase)!.outOfScope;
+
+  it('lista os arquivos dos commits da fase fora dos files, sem repetir, com acento e espaço no nome', () => {
+    expect(outOfScope('f1').sort()).toEqual(['README.md', 'docs/guia ação.md']);
+  });
+
+  it('junta todos os commits da fase', () => {
+    expect(outOfScope('f2').sort()).toEqual(['README.md', 'scripts/extra.mjs']);
+  });
+
+  it('fase que ficou no escopo, e fase não concluída, vêm com lista vazia', () => {
+    expect(outOfScope('f3')).toEqual([]);
+    expect(outOfScope('f4')).toEqual([]);
+  });
+
+  it('.dev/ e dist/ nunca entram, mesmo mexidos pelo commit', () => {
+    expect(outOfScope('f1')).not.toContain('dist/cli.js');
+    expect(outOfScope('f1')).not.toContain('.dev/notas.md');
+  });
+
+  it('commit que sumiu do repositório fica de fora, sem derrubar a leitura dos outros', () => {
+    const real = git(repo, 'log', '--format=%H', '--grep=feat: f3').trim();
+    expect(commitFiles(repo, [real])).toEqual(['src/c.ts']);
+    expect(commitFiles(repo, ['0123456789abcdef0123456789abcdef01234567', real])).toEqual(['src/c.ts']);
+    expect(commitFiles(repo, ['0123456789abcdef0123456789abcdef01234567'])).toEqual([]);
+    expect(commitFiles(repo, [])).toEqual([]);
   });
 });
 

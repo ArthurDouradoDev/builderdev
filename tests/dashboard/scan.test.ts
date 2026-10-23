@@ -2,7 +2,9 @@ import { cpSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { classify, scanRoot } from '../../src/dashboard/scan';
+import type { BuilderdevInfo } from '../../src/dashboard/builderdev';
+import { NEXT_IN_SCAN, classify, nextAcross, scanRoot } from '../../src/dashboard/scan';
+import type { NextPhase } from '../../src/plan/next';
 import { commit, git, makeRepo, removeRepo, useIsolatedGit } from '../helpers/repo';
 
 useIsolatedGit();
@@ -129,6 +131,15 @@ describe('scanRoot', { timeout: 30_000 }, () => {
     expect(bd.builderdev?.active?.phase).toBe('f2');
     expect(bd.builderdev?.memory).toEqual({ knowledge: 2, bugs: 2, repeated: 1 });
     expect(bd.alerts.map((a) => a.code)).toContain('erro-repetido');
+    // A f2 está ativa e vem primeiro; a importacao ainda não começou. O Scan repete a lista com o nome do projeto.
+    expect(bd.builderdev?.next.map((n) => [n.plan, n.phase, n.active])).toEqual([
+      ['relatorios', 'f2', true],
+      ['importacao', 'f1', false],
+    ]);
+    expect(scan.next.map((n) => [n.project, n.plan, n.phase])).toEqual([
+      ['com builderdev', 'relatorios', 'f2'],
+      ['com builderdev', 'importacao', 'f1'],
+    ]);
 
     expect(scan.projects.find((p) => p.name === 'repo')!.builderdev).toBeNull();
   });
@@ -136,6 +147,51 @@ describe('scanRoot', { timeout: 30_000 }, () => {
   it('raiz vazia devolve lista vazia', async () => {
     const scan = await scanRoot(join(root, '.git', 'refs', 'tags'));
     expect(scan.projects).toEqual([]);
+  });
+});
+
+describe('nextAcross', () => {
+  const item = (over: Partial<NextPhase>): NextPhase => ({
+    plan: 'p',
+    phase: 'f1',
+    title: 'T',
+    priority: null,
+    target: null,
+    deadline: 'sem-meta',
+    active: false,
+    created: '2026-10-01',
+    slackDays: null,
+    ...over,
+  });
+  const names = (projects: Parameters<typeof nextAcross>[0]) => nextAcross(projects).map((n) => n.project);
+  const project = (name: string, next: NextPhase[]) => ({ name, builderdev: { next } as BuilderdevInfo });
+
+  it('junta as listas na ordem do próximo passo: ativa, urgência, prioridade, folga, plano mais antigo', () => {
+    expect(
+      names([
+        project('sem-meta', [item({})]),
+        project('prioridade', [item({ priority: 'alta' })]),
+        project('atrasado', [item({ deadline: 'atrasado', target: '2026-10-01', slackDays: -3 })]),
+        project('ativo', [item({ active: true, priority: 'baixa' })]),
+        project('antigo', [item({ created: '2026-08-01' })]),
+      ]),
+    ).toEqual(['ativo', 'atrasado', 'prioridade', 'antigo', 'sem-meta']);
+  });
+
+  it('cada item leva o nome do projeto, e empate fica na ordem dos projetos', () => {
+    const merged = nextAcross([project('b', [item({ plan: 'x' })]), project('a', [item({ plan: 'y' })])]);
+    expect(merged.map((n) => [n.project, n.plan])).toEqual([['b', 'x'], ['a', 'y']]);
+  });
+
+  it('mantém a ordem interna de cada projeto e corta em 8', () => {
+    const many = Array.from({ length: 5 }, (_, i) => item({ plan: `p${i}`, active: i === 0 }));
+    const merged = nextAcross([project('um', many), project('dois', many)]);
+    expect(merged).toHaveLength(NEXT_IN_SCAN);
+    expect(merged.map((n) => n.project)).toEqual(['um', 'dois', 'um', 'um', 'um', 'um', 'dois', 'dois']);
+  });
+
+  it('ignora projetos sem BuilderDev e planos sem fase liberada', () => {
+    expect(nextAcross([{ name: 'git', builderdev: null }, project('vazio', [])])).toEqual([]);
   });
 });
 

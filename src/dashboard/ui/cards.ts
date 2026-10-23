@@ -246,7 +246,7 @@ function renderBuilderdev(el: HTMLElement, bd: BuilderdevInfo, now: number, proj
     $('.bd__progress').remove();
   }
 
-  $('.bd__active').append(...activeLine(bd, current?.done === current?.total && !!current));
+  $('.bd__active').append(...activeLine(bd, current));
 
   const verify = $('.bd__verify');
   if (!bd.active) {
@@ -276,11 +276,13 @@ function renderBuilderdev(el: HTMLElement, bd: BuilderdevInfo, now: number, proj
   $('.bd__memory').textContent = `memória ${knowledge} · erros ${bugs}${repeated ? ` (${plural(repeated, 'repetido', 'repetidos')})` : ''}`;
 }
 
-function activeLine(bd: BuilderdevInfo, planDone: boolean): Array<string | Node> {
+function activeLine(bd: BuilderdevInfo, current: PlanSummary | undefined): Array<string | Node> {
   const a = bd.active;
   if (!a) {
-    const next = bd.next ? ` · próxima: ${bd.next.phase} · ${bd.next.title}` : planDone ? ' · plano concluído' : '';
-    return [`nenhuma fase ativa${next}`];
+    // A faixa "Agora" ordena os projetos; aqui vale a primeira fase liberada do plano que o card mostra.
+    const next = current?.phases.find((p) => p.status === 'pendente');
+    const planDone = !!current && current.done === current.total;
+    return [`nenhuma fase ativa${next ? ` · próxima: ${next.id} · ${next.title}` : planDone ? ' · plano concluído' : ''}`];
   }
   const label = document.createElement('span');
   label.className = 'bd__active-label';

@@ -9,7 +9,7 @@ import { init } from '../../src/init';
 import { startPhase } from '../../src/state';
 import { SYNC_FILE, currentPlugin } from '../../src/sync';
 import { buildCli, runHook, type BuiltCli } from '../helpers/cli';
-import { commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
+import { type PhaseSpec, commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
 
 useIsolatedGit();
 
@@ -151,6 +151,116 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
 
     rmSync(join(root, SYNC_FILE));
     expect(versionLine()).toBe(`Aviso: projeto sem registro de versão, plugin ${plugin}; /builderdev:sync compara e atualiza`);
+  });
+
+  describe('próximo passo e alertas de planejamento', () => {
+    // Meio-dia em UTC: o mesmo dia local em qualquer fuso do Brasil à Europa.
+    const NOW = new Date('2026-10-10T12:00:00Z');
+    const DAY = 24 * 60 * 60 * 1000;
+    const lines = (at = NOW) => buildContext(root, at).split('\n');
+
+    /** Reescreve o plano com campos extras do frontmatter (priority, target, created). */
+    function setMeta(meta: string, id = 'demo', phases: PhaseSpec[] = PHASES) {
+      writePlan(root, id, planSource(id, phases).replace(/^title: .*$/m, (title) => title + '\n' + meta));
+    }
+
+    it('sem fase ativa, a segunda linha é o Próximo, com prioridade e meta', () => {
+      rmSync(join(root, '.dev/.local/state.json'));
+      expect(lines()[1]).toBe('Próximo: demo/f2 - Segunda');
+
+      setMeta('priority: alta\ntarget: 2026-10-14');
+      expect(lines()[1]).toBe('Próximo: demo/f2 - Segunda (alta · meta em 4 dias)');
+      expect(lines().some((l) => l.startsWith('Atenção:'))).toBe(false);
+    });
+
+    it('com fase ativa, não há linha Próximo', () => {
+      setMeta('priority: alta\ntarget: 2026-10-14');
+      expect(buildContext(root, NOW)).not.toContain('Próximo:');
+    });
+
+    it('sem fase liberada, não há linha Próximo', () => {
+      rmSync(join(root, '.dev/.local/state.json'));
+      commit(root, 'feat: segunda fase', 'demo/f2');
+      expect(buildContext(root, NOW)).not.toContain('Próximo:');
+    });
+
+    it('plano atrasado gera a linha Atenção, logo depois das linhas da fase', () => {
+      setMeta('target: 2026-10-01');
+      expect(lines().slice(4, 6)).toEqual(['Detalhes da fase: builderdev brief', 'Atenção: demo atrasado: meta 01/10']);
+
+      rmSync(join(root, '.dev/.local/state.json'));
+      expect(lines().slice(1, 3)).toEqual(['Próximo: demo/f2 - Segunda (atrasado)', 'Atenção: demo atrasado: meta 01/10']);
+    });
+
+    it('plano em risco cita previsão e meta', () => {
+      // Criado em 01/10, f1 em 04/10, f2 em 07/10 e f3 em 10/10: ritmo de 3 dias por fase. A f4, a única por fazer,
+      // termina em 13/10, depois da meta de 12/10.
+      setMeta('created: 2026-10-01\ntarget: 2026-10-12', 'ritmo', [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }]);
+      for (const [date, phase] of [['2026-10-04T00:00:00Z', 'f1'], ['2026-10-07T00:00:00Z', 'f2'], ['2026-10-10T00:00:00Z', 'f3']] as const) {
+        process.env.GIT_COMMITTER_DATE = date;
+        try {
+          commit(root, 'feat: ' + phase, 'ritmo/' + phase);
+        } finally {
+          delete process.env.GIT_COMMITTER_DATE;
+        }
+      }
+      expect(lines().filter((l) => l.startsWith('Atenção:'))).toEqual(['Atenção: ritmo em risco: previsão 13/10, meta 12/10']);
+    });
+
+    it('fase ativa parada: projeto sem atividade há mais de 3 dias', () => {
+      const later = new Date(Date.now() + 5 * DAY);
+      expect(lines(later)).toContain('Atenção: fase demo/f2 parada: projeto sem atividade há 5 dias');
+      // Com a atividade de agora, ou com menos de 3 dias, não alerta.
+      expect(buildContext(root)).not.toContain('Atenção:');
+      expect(buildContext(root, new Date(Date.now() + 2 * DAY))).not.toContain('Atenção:');
+    });
+
+    it('no máximo dois alertas, na ordem atrasado, em risco, fase parada', () => {
+      setMeta('target: 2026-10-01');
+      setMeta('target: 2026-10-02', 'outro', [{ id: 'f1' }]);
+      setMeta('target: 2026-10-03', 'terceiro', [{ id: 'f1' }]);
+      const later = new Date(Date.now() + 5 * DAY);
+      expect(lines(later).filter((l) => l.startsWith('Atenção:'))).toEqual(['Atenção: demo atrasado: meta 01/10 · outro atrasado: meta 02/10']);
+    });
+
+    it('a fase parada entra quando sobra lugar depois dos planos', () => {
+      setMeta('target: 2026-10-01', 'outro', [{ id: 'f1' }]);
+      const later = new Date(Date.now() + 5 * DAY);
+      // demo não tem meta; só o plano "outro" está atrasado.
+      expect(lines(later).filter((l) => l.startsWith('Atenção:'))).toEqual([
+        'Atenção: outro atrasado: meta 01/10 · fase demo/f2 parada: projeto sem atividade há 5 dias',
+      ]);
+    });
+
+    it('plano ilegível não tira nada da sessão', () => {
+      writePlan(root, 'quebrado', '---\nid: [quebrado\n---\n# Quebrado\n');
+      setMeta('target: 2026-10-01');
+      expect(lines()).toContain('Atenção: demo atrasado: meta 01/10');
+    });
+
+    it('com índice enorme, o Próximo, o Atenção e o aviso de versão sobrevivem ao corte e o total cabe no teto', () => {
+      rmSync(join(root, '.dev/.local/state.json'));
+      setMeta('priority: alta\ntarget: 2026-10-01');
+      writeFileSync(join(root, SYNC_FILE), JSON.stringify({ version: '0.0.1', synced: '2026-01-01', managed: {} }));
+      for (let i = 0; i < 80; i++) {
+        const slug = 'entrada-' + String(i).padStart(3, '0');
+        writeFileSync(
+          join(root, '.dev/memory/' + slug + '.md'),
+          ['---', 'track: conhecimento', 'type: padrao', 'module: modulo-' + (i % 4), 'summary: ' + 'Resumo longo da entrada para encher o índice '.repeat(2).trim() + ' ' + i, 'tags: [enchimento]', 'created: 2026-01-01', '---', '', '# ' + slug, ''].join('\n'),
+        );
+      }
+      sessionStart(root, { source: 'startup' }, NOW); // regenera os índices
+
+      const context = buildContext(root, NOW);
+      const out = context.split('\n');
+
+      expect(context.length).toBeLessThanOrEqual(CONTEXT_MAX);
+      expect(out[1]).toBe('Próximo: demo/f2 - Segunda (alta · atrasado)');
+      expect(out[2]).toBe('Atenção: demo atrasado: meta 01/10');
+      expect(out.some((l) => l.startsWith('Aviso: projeto no builderdev 0.0.1'))).toBe(true);
+      // Houve corte: o índice de memória perdeu linhas.
+      expect(out.some((l) => /^ {2}\[\+\d+ linhas: builderdev reindex\]$/.test(l))).toBe(true);
+    });
   });
 
   it('hook alheio sem o bloco do builderdev também conta como ausente', () => {

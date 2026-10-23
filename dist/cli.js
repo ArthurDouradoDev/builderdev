@@ -7368,7 +7368,7 @@ var require_dist = __commonJS({
 
 // src/cli.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync19, readFileSync as readFileSync17, readdirSync as readdirSync6, statSync as statSync7 } from "node:fs";
+import { existsSync as existsSync19, readFileSync as readFileSync17, readdirSync as readdirSync6, statSync as statSync8 } from "node:fs";
 import { basename as basename5, delimiter, join as join22, relative as relative6, resolve as resolve10, sep as sep5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
@@ -8266,6 +8266,44 @@ function appendMetric(root, record, now = /* @__PURE__ */ new Date()) {
 `);
 }
 
+// src/plan/scope.ts
+var IGNORED_DIRS = [".dev/", "dist/"];
+var normalize = (path) => path.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+function outOfScope(files, changed, { ignoreCase = process.platform === "win32" } = {}) {
+  const fold2 = (path) => ignoreCase ? normalize(path).toLowerCase() : normalize(path);
+  const items = files.map(fold2).filter(Boolean);
+  if (!items.length) return [];
+  const folders = items.filter((item) => item.endsWith("/"));
+  const exact = new Set(items.filter((item) => !item.endsWith("/")));
+  const out = /* @__PURE__ */ new Set();
+  for (const path of changed) {
+    const key = fold2(path);
+    if (!key || IGNORED_DIRS.some((dir) => key.startsWith(dir))) continue;
+    if (exact.has(key) || folders.some((dir) => key.startsWith(dir))) continue;
+    out.add(normalize(path));
+  }
+  return [...out];
+}
+function changedFiles(cwd) {
+  let out;
+  try {
+    out = git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd);
+  } catch {
+    return [];
+  }
+  const tokens = out.split("\0");
+  const paths = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const entry = tokens[i];
+    if (entry.length < 4) continue;
+    const code = entry.slice(0, 2);
+    if (code === "!!") continue;
+    paths.push(entry.slice(3));
+    if (code.includes("R") || code.includes("C")) i++;
+  }
+  return [...new Set(paths)];
+}
+
 // src/dashboard/builderdev.ts
 import { closeSync, existsSync as existsSync9, fstatSync, openSync, readSync } from "node:fs";
 import { join as join9 } from "node:path";
@@ -8460,6 +8498,55 @@ function isDate(value) {
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const date = new Date(Date.UTC(y, mo - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+}
+
+// src/plan/next.ts
+var DAY_MS2 = 24 * 60 * 60 * 1e3;
+var PRIORITY_RANK = { alta: 0, media: 1, baixa: 2 };
+var dayIndex = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS2;
+var daysBetween = (from, to) => Math.round(dayIndex(to) - dayIndex(from));
+function nextPlans(plans, statuses) {
+  return plans.map((plan, i) => ({ ...plan, title: statuses[i].title, priority: statuses[i].priority }));
+}
+function nextPhases(plans, pace, active, now) {
+  const today = localDay(now);
+  const out = [];
+  for (const plan of plans) {
+    const phase = plan.phases.find((p) => p.status === "ativa") ?? plan.phases.find((p) => p.status === "pendente" && !p.blockedBy.length);
+    if (!phase) continue;
+    const { forecast: forecast2, deadline } = outlook(plan, pace, active, now);
+    out.push({
+      plan: plan.id,
+      phase: phase.id,
+      title: phase.title,
+      priority: plan.priority,
+      target: plan.target,
+      deadline,
+      active: phase.status === "ativa",
+      created: plan.created,
+      slackDays: plan.target === null ? null : daysBetween(forecast2 ? localDay(new Date(forecast2)) : today, plan.target)
+    });
+  }
+  return out.sort(compareNext);
+}
+var URGENCY = { atrasado: 0, "em-risco": 1 };
+function compareNext(a, b) {
+  const urgency = (n) => URGENCY[n.deadline] ?? 2;
+  const priority = (n) => n.priority ? PRIORITY_RANK[n.priority] : 3;
+  const slack = (n) => n.slackDays ?? Number.POSITIVE_INFINITY;
+  const created = (n) => n.created ?? "\uFFFF";
+  return Number(b.active) - Number(a.active) || urgency(a) - urgency(b) || priority(a) - priority(b) || (slack(a) === slack(b) ? 0 : slack(a) < slack(b) ? -1 : 1) || created(a).localeCompare(created(b));
+}
+function targetIn(target, now) {
+  const days = daysBetween(localDay(now), target);
+  if (days > 1) return `meta em ${days} dias`;
+  if (days === 1) return "meta amanh\xE3";
+  if (days === 0) return "meta hoje";
+  return days === -1 ? "meta venceu ontem" : `meta venceu h\xE1 ${-days} dias`;
+}
+function nextState(item, now) {
+  if (item.deadline === "atrasado" || item.deadline === "em-risco") return DEADLINE_LABEL[item.deadline];
+  return item.target === null ? null : targetIn(item.target, now);
 }
 
 // src/sync.ts
@@ -8850,6 +8937,7 @@ function noteOf(item, hasRecord) {
 
 // src/dashboard/builderdev.ts
 var METRICS_TAIL_BYTES = 64 * 1024;
+var NEXT_PER_PROJECT = 3;
 function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
   const { steps, dates } = readPlanStepLog(dir);
   const state = readState(dir);
@@ -8863,6 +8951,7 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
     const status = statuses[i];
     const { forecast: forecast2, deadline } = outlook(pacePlans[i], pace, state, now);
     const phases = status.phases.map((p) => ({ id: p.id, title: p.title, status: p.status, blockedBy: p.blockedBy }));
+    const stepDates = [...steps].filter(([ref]) => ref.startsWith(`${entry.id}/`)).flatMap(([, hashes]) => hashes.map((hash) => Date.parse(dates.get(hash) ?? ""))).filter(Number.isFinite);
     const counts = { concluida: 0, ativa: 0, bloqueada: 0, pendente: 0 };
     for (const p of phases) counts[p.status]++;
     return {
@@ -8873,6 +8962,7 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
       target: status.target,
       forecast: forecast2,
       deadline,
+      lastStep: stepDates.length ? new Date(Math.max(...stepDates)).toISOString() : null,
       phases,
       done: counts.concluida,
       total: phases.length,
@@ -8883,18 +8973,24 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
   });
   const active = state ? activePhase(state, plans) : null;
   const currentPlan = pickCurrentPlan(plans, active);
-  const current = plans.find((p) => p.id === currentPlan);
-  const nextPhase = !active && current ? current.phases.find((p) => p.status === "pendente") : void 0;
+  const next = nextPhases(nextPlans(pacePlans, statuses), pace, state, now).slice(0, NEXT_PER_PROJECT);
   return {
     plans,
     currentPlan,
     active,
-    next: nextPhase && current ? { plan: current.id, phase: nextPhase.id, title: nextPhase.title } : null,
+    next,
+    outOfScope: active?.status === "ativa" ? changesOutsideScope(dir, entries, active) : [],
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
     sync: syncVersions(dir),
     pace
   };
+}
+function changesOutsideScope(dir, entries, active) {
+  const entry = entries.find((e) => e.id === active.plan);
+  const phase = entry?.plan && planPhases(entry.plan).find((p) => p.id === active.phase);
+  const files = phase ? textList(phase.yaml.data.files) : [];
+  return files.length ? outOfScope(files, changedFiles(dir)) : [];
 }
 function syncVersions(dir) {
   const record = readSyncRecord(dir);
@@ -9008,13 +9104,14 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
     const data = yaml.get(p.id) ?? {};
     const body = plan.bodyPhases.find((b) => b.id === p.id);
     const { sections, extras } = phaseSections(plan, body?.sections ?? []);
+    const files = textList(data.files);
     return {
       id: p.id,
       title: p.title,
       status: p.status,
       dependsOn: p.dependsOn,
       blockedBy: p.blockedBy,
-      files: textList(data.files),
+      files,
       verify: textList(data.verify),
       commitMsg: typeof data.commit_msg === "string" && data.commit_msg.trim() ? data.commit_msg.trim() : null,
       sections: {
@@ -9028,6 +9125,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
       durationDays: p.status === "concluida" ? durationOf.get(p.id) ?? null : null,
+      outOfScope: p.status === "concluida" ? outOfScope(files, commitFiles(dir, p.commits)) : [],
       commits: refs(p.commits)
     };
   });
@@ -9050,6 +9148,27 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
     phases,
     orphans: orphanRefs.map((ref) => ({ phase: ref.slice(entry.id.length + 1), commits: refs(steps.get(ref)) }))
   };
+}
+function commitFiles(dir, hashes) {
+  const names = /* @__PURE__ */ new Set();
+  if (!hashes.length) return [];
+  const read = (batch) => {
+    for (const name of git(["show", "--name-only", "--format=", "-z", ...batch, "--"], dir).split("\0")) {
+      const path = name.replace(/^\n+/, "");
+      if (path) names.add(path);
+    }
+  };
+  try {
+    read(hashes);
+  } catch {
+    for (const hash of hashes) {
+      try {
+        read([hash]);
+      } catch {
+      }
+    }
+  }
+  return [...names];
 }
 var PHASE_SECTIONS = { objective: "Objetivo", visualValidation: "Valida\xE7\xE3o visual" };
 var SCOPE_SECTIONS = { code: "C\xF3digo", interface: "Interface", tests: "Testes" };
@@ -9130,9 +9249,11 @@ import { join as join11, resolve as resolve5 } from "node:path";
 
 // src/dashboard/alerts.ts
 var MINUTE_MS = 6e4;
-var DAY_MS2 = 24 * 60 * MINUTE_MS;
-var STALE_CHANGES_MS = 2 * DAY_MS2;
-var IDLE_MS = 30 * DAY_MS2;
+var DAY_MS3 = 24 * 60 * MINUTE_MS;
+var STALE_CHANGES_MS = 2 * DAY_MS3;
+var IDLE_MS = 30 * DAY_MS3;
+var STALLED_PHASE_MS = 3 * DAY_MS3;
+var IDLE_PLAN_MS = 14 * DAY_MS3;
 function alertsFor(project, now) {
   const alerts = [];
   const age = (iso) => iso === null ? null : now.getTime() - Date.parse(iso);
@@ -9153,14 +9274,21 @@ function alertsFor(project, now) {
       alerts.push({ code: "sem-push", severity: "info", message: `${plural(git2.ahead, "commit", "commits")} sem push` });
     }
   }
-  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev, now));
+  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev, project.lastActivity, now));
   const idle = age(project.lastActivity);
   if (idle !== null && idle > IDLE_MS) {
     alerts.push({ code: "parado", severity: "info", message: `sem atividade h\xE1 ${formatAge(idle)}` });
   }
   return alerts.sort((a, b) => Number(b.severity === "atencao") - Number(a.severity === "atencao"));
 }
-function builderdevAlerts(bd, now) {
+function stalledFor(startedAt, lastActivity, now) {
+  const started = Date.parse(startedAt);
+  const last = lastActivity === null ? Number.NaN : Date.parse(lastActivity);
+  if (!Number.isFinite(started) || !Number.isFinite(last)) return null;
+  const idle = now.getTime() - last;
+  return now.getTime() - started > STALLED_PHASE_MS && idle > STALLED_PHASE_MS ? idle : null;
+}
+function builderdevAlerts(bd, lastActivity, now) {
   const alerts = [];
   const { active, lastVerify: lastVerify2 } = bd;
   if (active && lastVerify2?.result === "falhou") {
@@ -9173,6 +9301,16 @@ function builderdevAlerts(bd, now) {
   if (active?.status === "concluida") {
     alerts.push({ code: "fase-ativa-concluida", severity: "info", message: `a fase ativa ${active.phase} j\xE1 est\xE1 conclu\xEDda` });
   }
+  const stalled = active?.status === "ativa" ? stalledFor(active.startedAt, lastActivity, now) : null;
+  if (active && stalled !== null) {
+    alerts.push({ code: "fase-parada", severity: "atencao", message: `fase ativa ${active.phase} parada: projeto sem atividade h\xE1 ${formatAge(stalled)}` });
+  }
+  if (active?.status === "ativa" && bd.outOfScope.length) {
+    const [first] = bd.outOfScope;
+    const n = bd.outOfScope.length;
+    const files = `${n} ${n === 1 ? "arquivo alterado" : "arquivos alterados"}`;
+    alerts.push({ code: "fora-do-escopo", severity: "info", message: `${files} fora do escopo da fase ${active.phase} (primeiro: ${first})` });
+  }
   const invalid = bd.plans.filter((p) => p.lintErrors > 0);
   if (invalid.length) {
     const errors = invalid.reduce((sum, p) => sum + p.lintErrors, 0);
@@ -9183,6 +9321,14 @@ function builderdevAlerts(bd, now) {
     if (plan.deadline !== "atrasado" && plan.deadline !== "em-risco") continue;
     const code = plan.deadline === "atrasado" ? "plano-atrasado" : "plano-em-risco";
     alerts.push({ code, severity: "atencao", message: `plano ${plan.id} ${deadlineText(plan, now)}` });
+  }
+  for (const plan of bd.plans) {
+    if (plan.error || plan.done >= plan.total || plan.counts.ativa > 0) continue;
+    const since = plan.lastStep ?? (plan.created ? `${plan.created}T00:00:00Z` : null);
+    const idle = since === null ? Number.NaN : now.getTime() - Date.parse(since);
+    if (idle > IDLE_PLAN_MS) {
+      alerts.push({ code: "plano-parado", severity: "info", message: `plano ${plan.id} parado: sem commit de fase h\xE1 ${formatAge(idle)}` });
+    }
   }
   if (bd.memory.repeated > 0) {
     const n = bd.memory.repeated;
@@ -9197,8 +9343,8 @@ function builderdevAlerts(bd, now) {
 }
 function formatAge(ms) {
   if (ms < 60 * MINUTE_MS) return `${Math.max(1, Math.floor(ms / MINUTE_MS))} min`;
-  if (ms < DAY_MS2) return `${Math.floor(ms / (60 * MINUTE_MS))} h`;
-  const days = Math.floor(ms / DAY_MS2);
+  if (ms < DAY_MS3) return `${Math.floor(ms / (60 * MINUTE_MS))} h`;
+  const days = Math.floor(ms / DAY_MS3);
   if (days < 60) return `${days} ${days === 1 ? "dia" : "dias"}`;
   const months = Math.floor(days / 30);
   if (months < 24) return `${months} meses`;
@@ -9286,18 +9432,23 @@ function latest(dates) {
 
 // src/dashboard/scan.ts
 var SCAN_CONCURRENCY = 4;
+var NEXT_IN_SCAN = 8;
 async function scanRoot(root, now = () => /* @__PURE__ */ new Date()) {
   const started = performance.now();
   const abs = resolve5(root);
   const dirs = await projectNames(abs);
   const at = now();
-  const projects = await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject(join11(abs, name), name, at));
+  const projects = (await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject(join11(abs, name), name, at))).sort(byAttention);
   return {
     root: abs,
     scannedAt: at.toISOString(),
     durationMs: Math.round(performance.now() - started),
-    projects: projects.sort(byAttention)
+    projects,
+    next: nextAcross(projects)
   };
+}
+function nextAcross(projects) {
+  return projects.flatMap((p) => (p.builderdev?.next ?? []).map((item) => ({ ...item, project: p.name }))).sort(compareNext).slice(0, NEXT_IN_SCAN);
 }
 async function scanProject(root, name, now = () => /* @__PURE__ */ new Date()) {
   const found = await findProject(root, name);
@@ -9495,7 +9646,7 @@ function postCompact(root, input, now = /* @__PURE__ */ new Date()) {
 }
 
 // src/hooks/session-start.ts
-import { existsSync as existsSync12, readFileSync as readFileSync10 } from "node:fs";
+import { existsSync as existsSync12, readFileSync as readFileSync10, statSync as statSync5 } from "node:fs";
 import { join as join14 } from "node:path";
 
 // src/memory/reindex.ts
@@ -9575,12 +9726,12 @@ function sessionStart(root, input, now = /* @__PURE__ */ new Date()) {
     reindex(root);
   } catch {
   }
-  const context = buildContext(root);
+  const context = buildContext(root, now);
   appendMetric(root, { evento: "session-start", source: input.source ?? null, caracteres: context.length, session_id: input.session_id ?? null }, now);
   return { context, output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } } };
 }
-function buildContext(root) {
-  const head = [...phaseLines(root), ...hookWarning(root), ...versionWarning(root)];
+function buildContext(root, now = /* @__PURE__ */ new Date()) {
+  const head = [...phaseLines(root), ...planningLines(root, now), ...hookWarning(root), ...versionWarning(root)];
   const commits = gitLines(root, ["log", "--oneline", "-5"]);
   if (commits.length) head.push("\xDAltimos commits:", ...commits.map((l) => `  ${l}`));
   const diff = diffStat(root);
@@ -9625,6 +9776,49 @@ function phaseLines(root) {
   } catch (err) {
     return [`${prefix}fase ativa ${ref} n\xE3o p\xF4de ser lida: ${err.message} (builderdev stop limpa)`];
   }
+}
+var ATTENTION_MAX = 2;
+function planningLines(root, now) {
+  try {
+    const entries = listPlans(root);
+    if (!entries.length) return [];
+    const { steps, dates } = readPlanStepLog(root);
+    const state = readState(root);
+    const statuses = entries.map((entry) => planStatusSafe(entry, steps, state));
+    const plans = entries.map((entry, i) => pacePlan(entry, statuses[i]));
+    const { pace } = readPace(root, plans, dates);
+    const lines = [];
+    if (!state) {
+      const next = nextPhases(nextPlans(plans, statuses), pace, null, now)[0];
+      if (next) {
+        const tags = [next.priority ? PRIORITY_LABEL[next.priority] : null, nextState(next, now)].filter(Boolean);
+        lines.push(`Pr\xF3ximo: ${next.plan}/${next.phase} - ${next.title}${tags.length ? ` (${tags.join(" \xB7 ")})` : ""}`);
+      }
+    }
+    const results = plans.map((plan) => ({ plan, ...outlook(plan, pace, state, now) }));
+    const late = (deadline) => results.filter((r) => r.deadline === deadline).map((r) => `${r.plan.id} ${deadlineText({ ...r, target: r.plan.target }, now)}`);
+    const alerts = [...late("atrasado"), ...late("em-risco")];
+    const active = state && statuses.find((s) => s.id === state.plan)?.phases.find((p) => p.id === state.phase);
+    if (state && active?.status === "ativa" && now.getTime() - Date.parse(state.startedAt) > STALLED_PHASE_MS) {
+      const idle = stalledFor(state.startedAt, projectActivity(root), now);
+      if (idle !== null) alerts.push(`fase ${state.plan}/${state.phase} parada: projeto sem atividade h\xE1 ${formatAge(idle)}`);
+    }
+    if (alerts.length) lines.push(`Aten\xE7\xE3o: ${alerts.slice(0, ATTENTION_MAX).join(" \xB7 ")}`);
+    return lines;
+  } catch {
+    return [];
+  }
+}
+function projectActivity(root) {
+  const times = gitLines(root, ["log", "-1", "--format=%cI"]).map((d) => Date.parse(d));
+  for (const path of changedFiles(root).slice(0, MAX_STAT_PATHS)) {
+    try {
+      times.push(statSync5(join14(root, path)).mtimeMs);
+    } catch {
+    }
+  }
+  const valid = times.filter(Number.isFinite);
+  return valid.length ? new Date(Math.max(...valid)).toISOString() : null;
 }
 function hookWarning(root) {
   try {
@@ -9677,7 +9871,7 @@ function gitLines(root, args) {
 // src/hooks/stop.ts
 import { spawnSync } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
-import { closeSync as closeSync2, existsSync as existsSync14, mkdirSync as mkdirSync6, openSync as openSync2, readFileSync as readFileSync12, readdirSync as readdirSync3, statSync as statSync5, writeFileSync as writeFileSync7, writeSync } from "node:fs";
+import { closeSync as closeSync2, existsSync as existsSync14, mkdirSync as mkdirSync6, openSync as openSync2, readFileSync as readFileSync12, readdirSync as readdirSync3, statSync as statSync6, writeFileSync as writeFileSync7, writeSync } from "node:fs";
 import { dirname as dirname7, join as join16 } from "node:path";
 
 // src/config.ts
@@ -9766,7 +9960,7 @@ function runVerify(root, log, commands2, budgetMs) {
       writeSync(fd, `
 $ ${command}
 `);
-      const offset = statSync5(file).size;
+      const offset = statSync6(file).size;
       const remaining = budgetMs - (Date.now() - started);
       const r = remaining > 0 ? spawnSync(command, {
         cwd: root,
@@ -9820,7 +10014,7 @@ function expandFiles(root, patterns) {
     }
     const abs = join16(root, pattern);
     if (!existsSync14(abs)) found.set(pattern.replace(/\/$/, ""), null);
-    else if (statSync5(abs).isDirectory()) for (const rel of walk(root, pattern)) found.set(rel, join16(root, rel));
+    else if (statSync6(abs).isDirectory()) for (const rel of walk(root, pattern)) found.set(rel, join16(root, rel));
     else found.set(pattern, abs);
   }
   return [...found].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
@@ -9828,7 +10022,7 @@ function expandFiles(root, patterns) {
 function walk(root, dir) {
   const prefix = dir && !dir.endsWith("/") ? `${dir}/` : dir;
   const abs = join16(root, prefix);
-  if (!existsSync14(abs) || !statSync5(abs).isDirectory()) return [];
+  if (!existsSync14(abs) || !statSync6(abs).isDirectory()) return [];
   const out = [];
   for (const entry of readdirSync3(abs, { withFileTypes: true })) {
     const rel = `${prefix}${entry.name}`;
@@ -10331,7 +10525,7 @@ import { existsSync as existsSync18 } from "node:fs";
 import { join as join21 } from "node:path";
 
 // src/stats/transcripts.ts
-import { closeSync as closeSync3, existsSync as existsSync17, openSync as openSync3, readFileSync as readFileSync16, readSync as readSync2, readdirSync as readdirSync5, statSync as statSync6 } from "node:fs";
+import { closeSync as closeSync3, existsSync as existsSync17, openSync as openSync3, readFileSync as readFileSync16, readSync as readSync2, readdirSync as readdirSync5, statSync as statSync7 } from "node:fs";
 import { homedir } from "node:os";
 import { basename as basename4, join as join20, resolve as resolve9 } from "node:path";
 var EDIT_TOOLS = /* @__PURE__ */ new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
@@ -10344,7 +10538,7 @@ function projectSlug(projectPath) {
 }
 function findTranscriptDirs(projectPath, projectsDir = defaultProjectsDir()) {
   if (!existsSync17(projectsDir)) return [];
-  const dirs = readdirSync5(projectsDir).filter((name) => statSync6(join20(projectsDir, name)).isDirectory()).sort();
+  const dirs = readdirSync5(projectsDir).filter((name) => statSync7(join20(projectsDir, name)).isDirectory()).sort();
   const slug = projectSlug(resolve9(projectPath)).toLowerCase();
   const bySlug = dirs.filter((name) => name.toLowerCase() === slug);
   if (bySlug.length) return bySlug.map((name) => join20(projectsDir, name));
@@ -10641,7 +10835,7 @@ var commands = {
         missing++;
         continue;
       }
-      for (const file of statSync7(abs).isDirectory() ? mdFiles(abs) : [abs]) {
+      for (const file of statSync8(abs).isDirectory() ? mdFiles(abs) : [abs]) {
         if (isEntryPath(file)) entries.push(file);
         else if (trackOfPath(file)) continue;
         else if (basename5(file) === "CLAUDE.md") claudeMds.push(file);
@@ -10799,7 +10993,7 @@ A fase ativa ${ref} j\xE1 est\xE1 conclu\xEDda: builderdev start <plano>/<pr\xF3
     const splitAt = values["split-at"];
     if (splitAt !== void 0 && !isIsoDate(splitAt)) throw new UsageError(`--split-at deve ser uma data AAAA-MM-DD, n\xE3o "${splitAt}"`);
     const root = values.project ? resolve10(values.project) : findProjectRoot();
-    if (!existsSync19(root) || !statSync7(root).isDirectory()) throw new ProjectError(`pasta do projeto n\xE3o encontrada: ${values.project}`);
+    if (!existsSync19(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta do projeto n\xE3o encontrada: ${values.project}`);
     const report = buildReport(root, { splitAt });
     if (!report.transcriptDirs.length) {
       throw new ProjectError(`nenhum hist\xF3rico do Claude Code para ${root} em ${defaultProjectsDir()}`);
@@ -10816,7 +11010,7 @@ A fase ativa ${ref} j\xE1 est\xE1 conclu\xEDda: builderdev start <plano>/<pr\xF3
     const root = findProjectRoot(cwd);
     if (!existsSync19(join22(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
     const files = positionals.map((p) => resolve10(cwd, p));
-    const missing = positionals.filter((_, i) => !existsSync19(files[i]) || !statSync7(files[i]).isFile());
+    const missing = positionals.filter((_, i) => !existsSync19(files[i]) || !statSync8(files[i]).isFile());
     if (missing.length) throw new ProjectError(`arquivo n\xE3o encontrado: ${missing.join(", ")}`);
     console.log(formatSplit(splitFiles(root, files)));
     return 0;
@@ -10829,7 +11023,7 @@ A fase ativa ${ref} j\xE1 est\xE1 conclu\xEDda: builderdev start <plano>/<pr\xF3
       options: { root: { type: "string" }, port: { type: "string" }, "no-open": { type: "boolean" } }
     });
     const root = resolve10(values.root ?? ".");
-    if (!existsSync19(root) || !statSync7(root).isDirectory()) throw new ProjectError(`pasta n\xE3o encontrada: ${values.root}`);
+    if (!existsSync19(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta n\xE3o encontrada: ${values.root}`);
     const port = values.port === void 0 ? DEFAULT_PORT : Number(values.port);
     if (!/^\d+$/.test(values.port ?? "0") || port > 65535) throw new UsageError(`--port deve ser um n\xFAmero de 0 a 65535, n\xE3o "${values.port}"`);
     const uiDir = fileURLToPath2(new URL("./ui/", import.meta.url));

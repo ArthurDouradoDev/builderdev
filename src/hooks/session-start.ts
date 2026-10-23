@@ -1,11 +1,17 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { STALLED_PHASE_MS, formatAge, stalledFor } from '../dashboard/alerts';
+import { MAX_STAT_PATHS } from '../dashboard/git-info';
 import { isHookInstalled } from '../git/hooks-install';
-import { git, hasCommits } from '../git/log';
+import { git, hasCommits, readPlanStepLog } from '../git/log';
 import { reindex } from '../memory/reindex';
 import { INDEX_FILE, TRACKS, TRACK_DIRS, type Track } from '../memory/schema';
-import { findPhase, findPlan } from '../plan/find';
+import { findPhase, findPlan, listPlans } from '../plan/find';
+import { nextPhases, nextPlans, nextState } from '../plan/next';
+import { outlook, deadlineText } from '../plan/pace';
 import type { Plan } from '../plan/parse';
+import { changedFiles } from '../plan/scope';
+import { PRIORITY_LABEL, pacePlan, planStatusSafe, readPace } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
 import { appendMetric, textList, type HookInput } from './common';
@@ -32,7 +38,7 @@ export function sessionStart(root: string, input: HookInput, now = new Date()): 
   } catch {
     // Um índice que não pôde ser regenerado não impede a sessão; o que estiver em disco é injetado.
   }
-  const context = buildContext(root);
+  const context = buildContext(root, now);
   appendMetric(root, { evento: 'session-start', source: input.source ?? null, caracteres: context.length, session_id: input.session_id ?? null }, now);
   return { context, output: { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } } };
 }
@@ -46,11 +52,12 @@ interface CuttableBlock {
 }
 
 /**
- * Branch, fase ativa, últimos commits, `git diff --stat` e os dois índices, em até `CONTEXT_MAX` caracteres.
- * Ao passar do teto, corta primeiro o diff e depois o índice mais longo, linha a linha a partir do fim.
+ * Branch, fase ativa, próximo passo e alertas, últimos commits, `git diff --stat` e os dois índices, em até `CONTEXT_MAX`
+ * caracteres. Ao passar do teto, corta primeiro o diff e depois o índice mais longo, linha a linha a partir do fim; o
+ * cabeçalho (fase, próximo passo, avisos) só perde caracteres se ele sozinho passar do teto.
  */
-export function buildContext(root: string): string {
-  const head = [...phaseLines(root), ...hookWarning(root), ...versionWarning(root)];
+export function buildContext(root: string, now = new Date()): string {
+  const head = [...phaseLines(root), ...planningLines(root, now), ...hookWarning(root), ...versionWarning(root)];
 
   const commits = gitLines(root, ['log', '--oneline', '-5']);
   if (commits.length) head.push('Últimos commits:', ...commits.map((l) => `  ${l}`));
@@ -108,6 +115,64 @@ function phaseLines(root: string): string[] {
   } catch (err) {
     return [`${prefix}fase ativa ${ref} não pôde ser lida: ${(err as Error).message} (builderdev stop limpa)`];
   }
+}
+
+/** Alertas de planejamento que a sessão mostra, no máximo. */
+const ATTENTION_MAX = 2;
+
+/**
+ * No máximo duas linhas: `Próximo:` (só sem fase ativa, e nada com a lista vazia) e `Atenção:` com até
+ * `ATTENTION_MAX` alertas de planejamento de atenção, na ordem plano atrasado, plano em risco, fase parada. Usa o
+ * cálculo de `src/plan/`, o mesmo do painel, sem passar por ele. Qualquer falha de leitura não tira nada da sessão.
+ */
+function planningLines(root: string, now: Date): string[] {
+  try {
+    const entries = listPlans(root);
+    if (!entries.length) return [];
+    const { steps, dates } = readPlanStepLog(root);
+    const state = readState(root);
+    const statuses = entries.map((entry) => planStatusSafe(entry, steps, state));
+    const plans = entries.map((entry, i) => pacePlan(entry, statuses[i]!));
+    const { pace } = readPace(root, plans, dates);
+
+    const lines: string[] = [];
+    if (!state) {
+      const next = nextPhases(nextPlans(plans, statuses), pace, null, now)[0];
+      if (next) {
+        const tags = [next.priority ? PRIORITY_LABEL[next.priority] : null, nextState(next, now)].filter(Boolean);
+        lines.push(`Próximo: ${next.plan}/${next.phase} - ${next.title}${tags.length ? ` (${tags.join(' · ')})` : ''}`);
+      }
+    }
+
+    const results = plans.map((plan) => ({ plan, ...outlook(plan, pace, state, now) }));
+    const late = (deadline: string) =>
+      results.filter((r) => r.deadline === deadline).map((r) => `${r.plan.id} ${deadlineText({ ...r, target: r.plan.target }, now)}`);
+    const alerts = [...late('atrasado'), ...late('em-risco')];
+    const active = state && statuses.find((s) => s.id === state.plan)?.phases.find((p) => p.id === state.phase);
+    // O git só é consultado (último commit e mtimes) quando a fase já está ativa há mais que o limite.
+    if (state && active?.status === 'ativa' && now.getTime() - Date.parse(state.startedAt) > STALLED_PHASE_MS) {
+      const idle = stalledFor(state.startedAt, projectActivity(root), now);
+      if (idle !== null) alerts.push(`fase ${state.plan}/${state.phase} parada: projeto sem atividade há ${formatAge(idle)}`);
+    }
+    if (alerts.length) lines.push(`Atenção: ${alerts.slice(0, ATTENTION_MAX).join(' · ')}`);
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
+/** O mais recente entre o último commit e a mudança sem commit mais nova (o `lastActivity` do painel), em ISO. */
+function projectActivity(root: string): string | null {
+  const times = gitLines(root, ['log', '-1', '--format=%cI']).map((d) => Date.parse(d));
+  for (const path of changedFiles(root).slice(0, MAX_STAT_PATHS)) {
+    try {
+      times.push(statSync(join(root, path)).mtimeMs);
+    } catch {
+      // arquivo removido: sem mtime
+    }
+  }
+  const valid = times.filter(Number.isFinite);
+  return valid.length ? new Date(Math.max(...valid)).toISOString() : null;
 }
 
 /**

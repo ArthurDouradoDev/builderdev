@@ -1,6 +1,7 @@
 import { ApiError, type PlanView, type Project, type ProjectPage, type Scan, fetchPlan, fetchProject, fetchProjects } from './api';
 import { hasAttention, hasChanges, isIdle, renderCard, renderSkeletons } from './cards';
 import { h } from './dom';
+import { renderNext } from './next';
 import { renderPlanPage } from './plan-page';
 import { crumbs, renderProjectPage } from './project-page';
 import { type Route, parseRoute, replaceRoute, routeHash } from './router';
@@ -78,6 +79,9 @@ function renderHome(): void {
   if (!scan) return;
   el('root').textContent = scan.root;
   const { projects } = scan;
+  const now = Date.now();
+  el('now').replaceChildren(...renderNext(scan.next, now));
+  el('now').hidden = false;
   el('stat-total').textContent = String(projects.length);
   el('stat-atencao').textContent = String(projects.filter(hasAttention).length);
   el('stat-mudancas').textContent = String(projects.filter(hasChanges).length);
@@ -85,7 +89,6 @@ function renderHome(): void {
 
   const term = fold(state.query.trim());
   const visible = projects.filter((p) => FILTERS[state.filter](p) && (!term || fold(p.name).includes(term)));
-  const now = Date.now();
   const grid = el('grid');
   grid.replaceChildren(...visible.map((p) => renderCard(p, now)));
   grid.setAttribute('aria-busy', 'false');
