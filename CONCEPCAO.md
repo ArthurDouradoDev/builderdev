@@ -1,6 +1,6 @@
 # BuilderDev — Documento de concepção
 
-**Data:** 22/09/2026 · **Revisão 1:** 22/09/2026, após análise das referências (ver [`referencias/`](referencias/README.md))
+**Data:** 22/09/2026 · **Revisão 1:** 22/09/2026, após análise das referências (ver [`referencias/`](referencias/README.md)) · **Revisão 2:** 20/10/2026, banco de ideias e funil derivado · **Revisão 3:** 22/10/2026, prioridade, meta, previsão derivada e atualização dos projetos
 **Escopo:** dois projetos irmãos — um plugin de fluxo de desenvolvimento com IA e uma plataforma de visualização desse fluxo.
 
 Este documento registra o diagnóstico que originou os projetos, as decisões de arquitetura já tomadas, o desenho resultante e a ordem de construção. É o ponto de partida; não é um plano de implementação (esses ficam em `.dev/plans/`; o primeiro é [`v1-nucleo`](.dev/plans/v1-nucleo.md)).
@@ -56,6 +56,10 @@ Esse é o problema que os dois projetos atacam, cada um de um lado — o plugin 
 | O que entra na memória | Só o que passa no **critério de durabilidade**; o `/wrap` pode não escrever nada *(rev. 1)* |
 | Índices | **Gerados** a partir do frontmatter, nunca editados à mão *(rev. 1)* |
 | Modelo barato | Só para **mecânica**; julgamento fica no modelo da sessão *(rev. 1)* |
+| Banco de ideias | **`.dev/ideas/`**, uma ideia por arquivo, com índice gerado; fora do contexto da sessão *(rev. 2)* |
+| Gerenciamento de tarefas | **Funil derivado** (ideia → planejada → em andamento → concluída), nunca um board com status editável *(rev. 2)* |
+| Prioridade e prazo | **`priority` e `target` opcionais no frontmatter**, alterados raramente; a previsão sai do ritmo observado no git, nunca de estimativa *(rev. 3)* |
+| Atualização dos projetos | **`.dev/builderdev.json`** registra a versão e o hash do que o plugin entregou; `sync` substitui só o que o projeto não editou, e o resto passa pelo usuário *(rev. 3)* |
 
 ---
 
@@ -113,7 +117,9 @@ Títulos fixos, em ordem fixa, derivados do prompt de planejamento que já funci
 ### Validação visual        checklist de instruções para o humano
 ```
 
-Um script (`builderdev lint`) valida a correspondência YAML ↔ corpo: mesmos ids, mesmos títulos, seções obrigatórias presentes. Plano de fase única usa a mesma estrutura com `f1`. Tarefa trivial ("se dá para descrever o diff em uma frase") não gera plano.
+Um script (`builderdev lint`) valida a correspondência YAML ↔ corpo: mesmos ids, mesmos títulos, seções obrigatórias presentes. Plano de fase única usa a mesma estrutura com `f1`. Tarefa trivial ("se dá para descrever o diff em uma frase") não gera plano; se precisar ficar registrada até ser feita, vira uma ideia fechada direto por commit (§3.5).
+
+Um plano que nasce de uma ideia declara `from_idea: <slug>` no frontmatter. É o único vínculo entre as duas trilhas.
 
 ### 3.3 Status derivado
 
@@ -132,6 +138,51 @@ A validação visual acontece **antes** do commit; o commit é a confirmação. 
 2. **A UI** lê `phases` e `needs` como grafo e cada seção fixa como um componente (§6.3).
 3. **Os hooks** fecham o ciclo: `prepare-commit-msg` preenche `commit_msg` + trailer `Plan-Step` da fase ativa; `Stop` roda `verify`; o status sai do `git log`.
 
+### 3.5 Ideias e o funil derivado *(rev. 2)*
+
+Ideias são a entrada do fluxo: o que ainda não virou plano. Seguem a mesma regra dos planos, sem status escrito no arquivo:
+
+| Status | Origem |
+|---|---|
+| Aberta | o arquivo existe em `.dev/ideas/` e nenhum plano a referencia |
+| Planejada | algum plano declara `from_idea: <slug>` |
+| Concluída | todas as fases do plano de origem concluídas, ou um commit com o trailer `Closes-Idea: <slug>` (ideia pequena que não precisou de plano) |
+| Descartada | o arquivo é apagado; o git é o arquivo. Se o motivo da recusa é durável, vira entrada de decisão em `memory/` |
+
+Juntando ideias e fases, o projeto ganha um funil **ideia → planejada → em andamento (fase ativa) → concluída**, que cumpre o papel de gerenciador de tarefas sem ser um. Nada nele é editado à mão: cada coluna é uma consulta sobre arquivos e `git log`.
+
+**Por que não um gerenciador de tarefas clássico.** Status `todo/doing/done` editável, responsável e prazo quebram duas decisões da §2: estado derivado do git e local-first. Um campo movido à mão por dois devs no mesmo arquivo é conflito de merge, o mesmo motivo que tirou `status:` do plano (§3.1). Reordenar prioridade arrastando cards fica de fora pela mesma razão; prioridade e meta entram como intenção declarada no frontmatter (§3.6).
+
+### 3.6 Prioridade, meta e previsão *(rev. 3)*
+
+O que quebrava as decisões da §2 era prazo e prioridade como **estado** que muda a cada passo. Como **intenção**, escritos uma vez e alterados raramente, os dois cabem no frontmatter sem risco de conflito:
+
+```yaml
+priority: alta        # opcional · alta | media | baixa (sem acento, como os status no JSON)
+target: 2026-11-15    # opcional · meta de entrega do plano, não prazo de fase
+```
+
+A data em que o plano de fato termina não é escrita por ninguém: é **derivada**.
+
+| Dado | Origem |
+|---|---|
+| Duração de uma fase | do commit que concluiu a última dependência (ou do `created` do plano) até o primeiro commit com o trailer da fase |
+| Ritmo do projeto | mediana das últimas 10 fases concluídas, de todos os planos; com menos de 3, não há ritmo |
+| Previsão | hoje + fases restantes × ritmo (a fase ativa desconta o tempo já passado); assume um dev, fases em sequência |
+| Estado da meta | no prazo · em risco (previsão depois da meta) · atrasado (meta vencida com fase pendente) · sem histórico |
+
+Não há estimativa por fase: estimativa é estado escrito à mão e erra mais que o ritmo observado. Sem histórico suficiente, a UI diz isso em vez de mostrar um número.
+
+Sobre esses dados ficam duas projeções sem IA: o **próximo passo** (fases liberadas, ordenadas por meta vencida ou em risco, prioridade e folga), mostrado no painel e numa linha do `SessionStart`; e **alertas de andamento** (fase parada, plano parado, mudança fora dos `files` da fase).
+
+A IA entra só onde há julgamento, e sem criar estado novo:
+
+- **Notas no commit da fase:** `Feito:`, `Desvios:` e `Pendente:` no corpo do commit que fecha a fase. O git é o registro: compartilhado entre devs, imutável, sem conflito.
+- **Nota de retomada:** escrita pelo `/wrap` em `.dev/.local/notes/`, fora do git, sobrescrita a cada sessão e injetada pelo `SessionStart` enquanto a fase está ativa. É retomada, não memória, e por isso não passa pelo critério de durabilidade.
+- **`/panorama`:** sob demanda, o modelo da sessão lê um relatório determinístico (`builderdev report`) e escreve o estado, o maior risco e o próximo passo. Não grava nada.
+
+Implementação: plano [`v3-planejamento`](.dev/plans/v3-planejamento.md).
+
 ---
 
 ## 4. Projeto 1 — Plugin
@@ -148,14 +199,20 @@ CLAUDE.md / AGENTS.md    shim de 1–3 linhas: @.dev/CLAUDE.md (hosts não leem 
   errors/                trilha de bugs (sintoma, causa, correção)
     index.md             GERADO · gitignored
     viewshed-crs-metrico.md
+  ideas/                 banco de ideias (§3.5) · fora do contexto da sessão
+    index.md             GERADO · gitignored
+    grafo-de-imports.md  slug · problema, porquê, referências
   plans/                 planos no formato da §3 (sem active/ e done/: status é derivado)
   templates/plan.md      copiado do plugin pelo /setup
+  builderdev.json        versão do plugin e hashes do que ele entregou (§4.5) · versionado
   map.md
   DESIGN.md
   .local/                gitignored · fase ativa, logs de hooks, métricas
 ```
 
 **Frontmatter das entradas** (adaptado do compound): `track` (conhecimento | bug), `type` de um enum fechado, `module`, `summary` (uma linha; vira a linha do índice), `tags` (máx 8, vocabulário do próprio corpus), `applies_when`, `created`, `updated`. Bugs exigem também `symptoms`, `root_cause`, `resolution` e `occurrences` (incrementado quando o mesmo erro volta, em vez de criar entrada nova). O enum fechado e a regra "reusar o valor que o corpus já usa" resolvem a degradação por tag livre.
+
+**Frontmatter das ideias** *(rev. 2)*: `summary` (vira a linha do índice), `tags`, `module` (opcional), `created` e, se necessário, `priority`. Um arquivo por ideia, e não um `IDEAS.md` único, pelos mesmos motivos que derrubaram o monólito na §1: crescimento sem fim e conflito de merge. O `index.md` de ideias **não** entra na abertura de sessão; ideias só entram sob demanda, via `/plan` ou `/recall`.
 
 **Índices gerados:** `builderdev reindex` monta `index.md` a partir do frontmatter, e o hook de sessão regenera a cada abertura. Ninguém edita e o arquivo fica fora do git, então não apodrece nem gera conflito de merge.
 
@@ -173,7 +230,7 @@ O cenário mudou desde a primeira versão (fonte: manifestos do compound e do su
 - Segundo o README do compound, o Gemini CLI de consumo foi substituído pelo **Antigravity CLI (`agy`)**, que lê `GEMINI.md`.
 - O custo real de portabilidade está no **formato de saída dos hooks**: o `session-start` do superpowers emite JSON diferente para Claude Code, Cursor e Copilot.
 
-**Abordagem revisada:** `.dev/` continua neutro e canônico; toda a inteligência fica em markdown neutro e em scripts. Em vez de um gerador `builderdev sync` por host, o plugin publica manifestos nativos no próprio repo (como fazem as referências) e um único script de hook com saída por host.
+**Abordagem revisada:** `.dev/` continua neutro e canônico; toda a inteligência fica em markdown neutro e em scripts. Em vez de um gerador por host, o plugin publica manifestos nativos no próprio repo (como fazem as referências) e um único script de hook com saída por host.
 
 > ⚠️ **A verificar** na documentação atual de cada host antes de virar decisão: formatos de manifesto, eventos de hook disponíveis e a substituição Gemini CLI → `agy`.
 
@@ -186,6 +243,8 @@ Os comandos se partem em dois regimes econômicos opostos, e tratá-los igual é
 - `/setup` — modo greenfield (perguntas + estrutura do zero) e modo existente (absorve o que seria `/organize`: detecta faltantes, migra `MEMORY.md`/`ERRORS.md`, propõe plano de organização). No modo existente, respeita a lista do que **nunca muda em silêncio**: URLs, rótulos de navegação, nomes de campos de formulário, marca.
 - `/plan` — preenche [`templates/plan.md`](templates/plan.md). Roda **na mesma sessão** da conversa que o originou: o valor vem do contexto acumulado, e reconstruí-lo num subagente custaria em dobro. Instrução-base (o prompt que já funciona, mais três pedidos):
   > Crie um plano completo para esta implementação seguindo o template. Veja se é necessário dividir em fases; caso contrário, trate como uma única fase. Cada fase começa com uma explicação simples do que será desenvolvido, seguida do escopo detalhado (código, interface e testes), dos arquivos envolvidos, dos comandos que provam que funciona e do checklist de validação visual. Termine cada fase com a mensagem de commit no padrão `tipo: texto curto`. Registre o que fica fora do escopo e as restrições herdadas de `.dev/memory` e `.dev/errors`.
+
+  Pode receber uma ideia como entrada (`/plan <slug>`): lê `.dev/ideas/<slug>.md` e preenche `from_idea` *(rev. 2)*.
 - `/identidade-visual` — perguntas + identidade. Segue o método do Refero: pesquisa → **reference lock** (direção primária, traços a preservar, o que rejeitar) → **decision ledger** (toda decisão aponta para uma fonte). Uma única autoridade de design: as referências de design se contradizem entre si (ver `referencias/`).
 - `/stitch` — prompts do Stitch + `DESIGN.md` no formato semântico do `stitch-skill` (nome + hex + papel de cada cor) e os três dials (variância, motion, densidade).
 
@@ -201,6 +260,7 @@ Padrão obrigatório dos auditores: **script coleta evidência, modelo só julga
 
 - `/wrap` — fim de sessão. Aplica o **critério de durabilidade**: *se esta entrada sumisse, alguém lendo o código final repetiria o erro ou refaria uma investigação grande?* Se não, não escreve nada — é um resultado válido, não uma falha. Narrativa de sessão e "o que foi mudado" nunca passam (o git já registra). Divisão de trabalho: o **modelo da sessão**, com o contexto em cache, decide e redige no máximo uma entrada curta (julgamento); um **script** valida frontmatter, orçamento de tamanho, detecta duplicata por slug e tags e regenera os índices (mecânica).
 - `/recall <tema>` — carga dirigida: grep no frontmatter (`tags`, `module`, `applies_when`, título), leitura dos primeiros ~30 linhas dos candidatos, leitura completa só dos relevantes, no máximo 5.
+- `/idea <texto>` *(rev. 2)* — registro rápido e barato. O modelo escolhe slug e tags reusando o vocabulário do corpus; um script valida o frontmatter e regenera o índice. Não planeja nem avalia a ideia.
 - `/refresh [escopo]` *(novo)* — manutenção contra o apodrecimento, adaptado do `ce-compound-refresh`. Cada entrada recebe um de cinco desfechos: **Keep, Update, Consolidate, Replace, Delete**. Não existe `_archived/`: o git é o arquivo. Idade sozinha não é obsolescência; afirmação não verificável não é falsa. Delete automático só quando a implementação sumiu, o problema sumiu e nenhuma entrada depende dela.
 
 ### 4.4 Regras de escrita das skills e do CLAUDE.md
@@ -212,6 +272,18 @@ Medidas pelas referências e aplicáveis a todo texto que o plugin coloca em con
 - **Receita positiva para composição; proibição só para ação discreta.** "Não reescreva o spec" saiu pela culatra nos testes do superpowers; "sua mensagem deve conter (1)…(5)" funcionou. Listas de "red flags" e tripwires funcionam.
 - **Ênfase em uma linha, não em várias.** "IMPORTANT" em tudo não destaca nada (guia oficial); "se houver 1% de chance você ABSOLUTAMENTE DEVE" empurrou tarefa trivial para cerimônia completa em 5/5 (eval do superpowers).
 - **Se é validável por regex ou script, vira script.** Documentação fica para julgamento.
+
+### 4.5 Atualização dos projetos *(rev. 3)*
+
+Hooks, CLI e skills rodam do plugin instalado (`${CLAUDE_PLUGIN_ROOT}`), então todo projeto usa sempre a versão mais recente deles. O que envelhece são as **cópias** que ficaram no projeto: `.dev/templates/plan.md`, as seções do `.dev/CLAUDE.md` que vêm do template (Como trabalhar, Memória do projeto, Fluxo de fases, Ao compactar), as regras do `.gitignore` e o bloco do git hook. Uma mudança no formato ou no fluxo só chega aos projetos em uso se alguém levar essas cópias adiante.
+
+`.dev/builderdev.json`, versionado, guarda a versão do plugin e o hash do que ele entregou na última sincronização. Com três hashes (plugin, registrado, disco), cada item fica num de cinco estados: atual, desatualizado (o projeto não mexeu, o plugin mudou), editado (só o projeto mexeu), conflito (os dois mexeram) ou ausente. É a regra dos arquivos de configuração dos gerenciadores de pacote: **só se substitui sozinho o que o projeto não tocou.**
+
+- `builderdev sync` é mecânica: compara, substitui os desatualizados, reinstala hook e `.gitignore` e registra os hashes. `--check` só compara.
+- `/sync` é julgamento: para cada conflito, mostra as duas versões, propõe a fusão e grava só com aprovação.
+- O `SessionStart` só **avisa** quando a versão do projeto difere da do plugin, numa linha e sem calcular hash. Nunca sincroniza sozinho: reescrever o `.dev/CLAUDE.md` na abertura quebraria a regra de arquivo auto-carregado imutável (§5, item 4) e mudaria arquivos versionados sem ninguém pedir.
+
+A versão não fica no `CLAUDE.md`: ele é lido a cada turno, e o número não serve à IA durante o trabalho. Consequência para o release: **toda versão que muda um arquivo copiado sobe o `version` do `plugin.json`**, senão o aviso não aparece.
 
 ---
 
@@ -236,6 +308,8 @@ Em ordem de impacto, para o caso medido na seção 1:
 ### 6.1 O que ele é
 
 Não é um Trello para desenvolvimento. **O board é uma projeção do estado do repositório.** Planos, memória, erros e git já são o banco de dados — hoje ilegíveis porque estão em arquivos de 185 KB. A plataforma é a camada de leitura humana da mesma estrutura que o plugin escreve.
+
+O funil da §3.5 é a resposta a "e o gerenciamento de tarefas?": parece um kanban, mas é uma projeção. Nenhum card é arrastado, porque nenhuma coluna é estado escrito *(rev. 2)*.
 
 Consequência de projeto: a UI define o formato. Cada seção fixa do plano (§3.2) existe porque tem um componente correspondente. Os dois projetos são um só contrato.
 
@@ -279,6 +353,8 @@ Multiusuário acontece pelo git: cada dev roda a sua instância local apontando 
 
 **Mapa do projeto.** A única com risco real de virar diagrama bonito e mentiroso. Blindagem: **nós e arestas saem do código** (grafo de imports/dependências, determinístico); a IA escreve apenas o rótulo de intenção de cada módulo. A topologia nunca é inventada pelo modelo.
 
+**Ideias e funil** *(rev. 2, fora da v1)*. Lista de ideias com busca por `tags` e `module`, e o funil da §3.5 como colunas derivadas. O campo "nova ideia" é a primeira ação de escrita da UI: grava `.dev/ideas/<slug>.md`, como prevê a §6.2.
+
 ### 6.4 Concorrência
 
 Mapeada a partir da awesome-list (detalhes em `referencias/concorrentes.md`): **feature-track** cobre boa parte da metade "memória no repo"; **plannotator** revisa planos no navegador, mas sem grafo nem status; **plasma-ai/wiki** gera índices de markdown de forma determinística. O que ninguém faz junto: plano como grafo com status derivado do git + memória com critério de durabilidade + hooks.
@@ -292,6 +368,8 @@ Mapeada a partir da awesome-list (detalhes em `referencias/concorrentes.md`): **
 3. **Hooks + `/wrap`.** `SessionStart` (com reinjeção após compactação), `Stop` rodando `verify`, `prepare-commit-msg` com trailer. Fecha o ciclo: o sistema passa a se manter sozinho.
 4. **`builderdev watch` + view de fluxo.** Só depois de existirem planos reais, com commits reais, para renderizar.
 5. **`/refresh`.** Quando o corpus migrado tiver algumas semanas de uso.
+6. **Ideias + funil derivado** *(rev. 2)*. Primeiro `.dev/ideas/`, `/idea`, `from_idea` e a view de ideias com escrita; depois o trailer `Closes-Idea` e o funil. Entra depois da view de fluxo, que é só leitura.
+7. **Prioridade, meta e previsão** *(rev. 3)*. Primeiro o `sync` (§4.5), porque as fases seguintes mudam o template e o `.dev/CLAUDE.md` dos projetos em uso; depois `priority` e `target` no formato, ritmo e previsão do git, próximo passo e alertas, depois as notas da IA (§3.6). Não depende das ideias; o `priority` das ideias usa o mesmo enum quando elas chegarem.
 
 O passo 2 é o teste da hipótese inteira e pode ser feito imediatamente.
 
@@ -313,6 +391,8 @@ O passo 2 é o teste da hipótese inteira e pode ser feito imediatamente.
 - Títulos do template em português: fixar o idioma ou aceitar sinônimos no parser?
 - Como tratar planos que mudam no meio da execução: fases novas recebem o próximo id livre e ids nunca são renumerados (regra do compound) — falta decidir como a UI mostra fases removidas.
 - Coexistência com a memória nativa do Claude Code: orientar, detectar duplicata ou ignorar?
+- "Quem está fazendo o quê" entre devs: a fase ativa é local. Derivar das branches remotas com commits do plano, ou aceitar que o funil só mostra o estado global? *(rev. 2)*
+- O `/recall` busca também em `.dev/ideas/`, ou ideias ficam só para o `/plan`? *(rev. 2)*
 
 ---
 
