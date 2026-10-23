@@ -7463,17 +7463,62 @@ function hasCommits(cwd) {
     return false;
   }
 }
-var LOG_FORMAT = `--format=%H%x1f%(trailers:key=${TRAILER_KEY},valueonly,separator=%x1e)%x1e`;
-function readPlanSteps(cwd, { all = false } = {}) {
+var HASHES_PER_CALL = 200;
+function noWalkRecords(cwd, hashes, format) {
+  const unique = [...new Set(hashes)];
+  const records = [];
+  for (let i = 0; i < unique.length; i += HASHES_PER_CALL) {
+    const batch = unique.slice(i, i + HASHES_PER_CALL);
+    let text;
+    try {
+      text = git(["log", "--no-walk=unsorted", `--format=${format}`, ...batch, "--"], cwd);
+    } catch {
+      text = batch.map((hash) => {
+        try {
+          return git(["log", "-1", `--format=${format}`, hash, "--"], cwd);
+        } catch {
+          return "";
+        }
+      }).join("");
+    }
+    for (const record of text.split("")) {
+      const fields = record.trim().split("");
+      if (fields[0]) records.push(fields);
+    }
+  }
+  return records;
+}
+function commitInfo(cwd, hashes) {
+  const out = /* @__PURE__ */ new Map();
+  for (const [hash, short, subject, date] of noWalkRecords(cwd, hashes, "%H%x1f%h%x1f%s%x1f%cI%x1e")) {
+    if (hash && short) out.set(hash, { hash, short, subject: subject ?? "", date: date ?? "" });
+  }
+  return out;
+}
+function commitDates(cwd, hashes) {
+  const out = /* @__PURE__ */ new Map();
+  for (const [hash, date] of noWalkRecords(cwd, hashes, "%H%x1f%cI%x1e")) {
+    if (hash && date) out.set(hash, date);
+  }
+  return out;
+}
+var LOG_FORMAT = `--format=%H%x1f%cI%x1f%(trailers:key=${TRAILER_KEY},valueonly,separator=%x1e)%x1e`;
+function readPlanSteps(cwd, options = {}) {
+  return readPlanStepLog(cwd, options).steps;
+}
+function readPlanStepLog(cwd, { all = false } = {}) {
   const steps = /* @__PURE__ */ new Map();
-  if (!all && !hasCommits(cwd)) return steps;
+  const dates = /* @__PURE__ */ new Map();
+  if (!all && !hasCommits(cwd)) return { steps, dates };
   const args = ["log", LOG_FORMAT, "--regexp-ignore-case", `--grep=${TRAILER_KEY}`];
   if (all) args.push("--all");
   for (const record of git(args, cwd).split("\n")) {
-    const sep6 = record.indexOf("");
-    if (sep6 < 0) continue;
-    const hash = record.slice(0, sep6).trim();
-    for (const value of record.slice(sep6 + 1).split("")) {
+    const first = record.indexOf("");
+    const second = record.indexOf("", first + 1);
+    if (first < 0 || second < 0) continue;
+    const hash = record.slice(0, first).trim();
+    dates.set(hash, record.slice(first + 1, second).trim());
+    for (const value of record.slice(second + 1).split("")) {
       const ref = value.replace(/\s+/g, " ").trim();
       if (!ref) continue;
       const commits = steps.get(ref) ?? [];
@@ -7481,7 +7526,7 @@ function readPlanSteps(cwd, { all = false } = {}) {
       steps.set(ref, commits);
     }
   }
-  return steps;
+  return { steps, dates };
 }
 
 // src/plan/find.ts
@@ -7903,6 +7948,112 @@ function sameTitle(a, b) {
   return a.trim().toLowerCase() === b.toLowerCase();
 }
 
+// src/plan/pace.ts
+var DAY_MS = 24 * 60 * 60 * 1e3;
+var PACE_SAMPLE = 10;
+var PACE_MIN = 3;
+var DEADLINE_LABEL = {
+  concluido: "conclu\xEDdo",
+  "sem-meta": "sem meta",
+  "no-prazo": "no prazo",
+  "em-risco": "em risco",
+  atrasado: "atrasado",
+  "sem-historico": "sem hist\xF3rico"
+};
+function dayStart(day) {
+  return day === null ? Number.NaN : Date.parse(`${day}T00:00:00Z`);
+}
+function phaseDurations(plans, dates) {
+  const out = [];
+  for (const plan of plans) {
+    const ends = /* @__PURE__ */ new Map();
+    for (const phase of plan.phases) {
+      if (phase.status !== "concluida") continue;
+      const times = phase.commits.map((hash) => Date.parse(dates.get(hash) ?? "")).filter(Number.isFinite);
+      if (times.length) ends.set(phase.id, Math.min(...times));
+    }
+    for (const phase of plan.phases) {
+      const end = ends.get(phase.id);
+      if (end === void 0) continue;
+      const starts = phase.dependsOn.length ? phase.dependsOn.map((dep) => ends.get(dep) ?? Number.NaN) : [dayStart(plan.created)];
+      const start = Math.max(...starts);
+      if (!Number.isFinite(start) || start > end) continue;
+      out.push({ plan: plan.id, phase: phase.id, end: new Date(end).toISOString(), days: (end - start) / DAY_MS });
+    }
+  }
+  return out;
+}
+function projectPace(durations) {
+  const recent = [...durations].sort((a, b) => Date.parse(b.end) - Date.parse(a.end)).slice(0, PACE_SAMPLE);
+  if (recent.length < PACE_MIN) return null;
+  const days = recent.map((d) => d.days).sort((a, b) => a - b);
+  const middle = days.length >> 1;
+  return days.length % 2 ? days[middle] : (days[middle - 1] + days[middle]) / 2;
+}
+function forecast(plan, pace, active, now) {
+  if (pace === null) return null;
+  let days = 0;
+  let pending = 0;
+  for (const phase of plan.phases) {
+    if (phase.status === "concluida") continue;
+    pending++;
+    if (phase.status === "ativa" && active?.plan === plan.id && active.phase === phase.id) {
+      const started = Date.parse(active.startedAt);
+      const elapsed = Number.isFinite(started) ? Math.max(0, (now.getTime() - started) / DAY_MS) : 0;
+      days += Math.max(0, pace - elapsed);
+    } else {
+      days += pace;
+    }
+  }
+  return pending ? new Date(now.getTime() + days * DAY_MS).toISOString() : null;
+}
+function localDay(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+function deadlineStatus(plan, forecastAt, now) {
+  if (plan.phases.length && plan.phases.every((p) => p.status === "concluida")) return "concluido";
+  if (plan.target === null) return "sem-meta";
+  if (localDay(now) > plan.target) return "atrasado";
+  if (forecastAt === null) return "sem-historico";
+  return localDay(new Date(forecastAt)) > plan.target ? "em-risco" : "no-prazo";
+}
+function outlook(plan, pace, active, now) {
+  const at = forecast(plan, pace, active, now);
+  return { forecast: at, deadline: deadlineStatus(plan, at, now) };
+}
+function shortDate(day, now) {
+  const [year, month, date] = day.split("-");
+  return year === String(now.getFullYear()) ? `${date}/${month}` : `${date}/${month}/${year}`;
+}
+function formatDuration(days) {
+  const hours = Math.round(days * 24);
+  if (hours < 24) return hours < 1 ? "menos de 1 h" : `${hours} h`;
+  const rounded = Math.round(days * 10) / 10;
+  return rounded === 1 ? "1 dia" : `${rounded.toFixed(1).replace(".", ",")} dias`;
+}
+var formatPace = (days) => `${formatDuration(days)}/fase`;
+function deadlineText(plan, now) {
+  const { deadline, target, forecast: at } = plan;
+  if (target === null || deadline === "concluido" || deadline === "sem-meta") return null;
+  const goal = `meta ${shortDate(target, now)}`;
+  if (deadline === "sem-historico") return `${goal} \xB7 previs\xE3o depois de ${PACE_MIN} fases conclu\xEDdas`;
+  const parts = [...at ? [`previs\xE3o ${shortDate(localDay(new Date(at)), now)}`] : [], goal];
+  return `${DEADLINE_LABEL[deadline]}: ${parts.join(", ")}`;
+}
+function formatOutlookLine(plan, result, pace, now) {
+  const parts = [];
+  if (result.forecast) parts.push(`previs\xE3o ${shortDate(localDay(new Date(result.forecast)), now)}`);
+  if (plan.target !== null && result.deadline !== "concluido" && result.deadline !== "sem-meta") {
+    const goal = `meta ${shortDate(plan.target, now)}`;
+    parts.push(
+      result.deadline === "sem-historico" ? `previs\xE3o depois de ${PACE_MIN} fases conclu\xEDdas (${goal})` : `${DEADLINE_LABEL[result.deadline]} (${goal})`
+    );
+  }
+  if (pace !== null) parts.push(`ritmo ${formatPace(pace)}`);
+  return parts.length ? parts.join(" \xB7 ") : null;
+}
+
 // src/plan/status.ts
 var STATUS_LABEL = {
   concluida: "conclu\xEDda",
@@ -7943,7 +8094,25 @@ function planStatus(entry, steps, active) {
     })
   };
 }
-function formatPlanStatus(status) {
+function planStatusSafe(entry, steps, active) {
+  try {
+    return planStatus(entry, steps, active);
+  } catch (err) {
+    return { id: entry.id, title: "", path: entry.path, priority: null, target: null, phases: [], error: err.message };
+  }
+}
+function pacePlan(entry, status) {
+  const created = entry.plan ? planDate(entry.plan.frontmatter.created) : null;
+  return { id: status.id, created, target: status.target, phases: status.phases };
+}
+function readPace(cwd, plans, known = /* @__PURE__ */ new Map()) {
+  const hashes = plans.flatMap((plan) => plan.phases.filter((p) => p.status === "concluida").flatMap((p) => p.commits));
+  const missing = hashes.filter((hash) => !known.has(hash));
+  const dates = missing.length ? new Map([...known, ...commitDates(cwd, missing)]) : known;
+  const durations = phaseDurations(plans, dates);
+  return { pace: projectPace(durations), durations };
+}
+function formatPlanStatus(status, outlook2 = null) {
   const header = [
     status.title ? `${status.id} \xB7 ${status.title}` : status.id,
     ...status.priority ? [PRIORITY_LABEL[status.priority]] : [],
@@ -7962,7 +8131,7 @@ function formatPlanStatus(status) {
     if (detail) cells.push(detail);
     return `  ${cells.join("  ")}`;
   });
-  return [header, ...rows].join("\n");
+  return [header, ...outlook2 ? [`  ${outlook2}`] : [], ...rows].join("\n");
 }
 function phaseDetail(p) {
   if (p.commits.length) {
@@ -8681,18 +8850,18 @@ function noteOf(item, hasRecord) {
 
 // src/dashboard/builderdev.ts
 var METRICS_TAIL_BYTES = 64 * 1024;
-function builderdevInfo(dir) {
-  const steps = readPlanSteps(dir);
+function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
+  const { steps, dates } = readPlanStepLog(dir);
   const state = readState(dir);
-  const plans = listPlans(dir).map((entry) => {
+  const entries = listPlans(dir);
+  const statuses = entries.map((entry) => planStatusSafe(entry, steps, state));
+  const pacePlans = entries.map((entry, i) => pacePlan(entry, statuses[i]));
+  const { pace } = readPace(dir, pacePlans, dates);
+  const plans = entries.map((entry, i) => {
     const lintErrors = countLintErrors(join9(dir, entry.path));
     const created = createdOf(entry.plan?.frontmatter.created);
-    let status;
-    try {
-      status = planStatus(entry, steps, state);
-    } catch (err) {
-      status = { title: "", phases: [], error: err.message };
-    }
+    const status = statuses[i];
+    const { forecast: forecast2, deadline } = outlook(pacePlans[i], pace, state, now);
     const phases = status.phases.map((p) => ({ id: p.id, title: p.title, status: p.status, blockedBy: p.blockedBy }));
     const counts = { concluida: 0, ativa: 0, bloqueada: 0, pendente: 0 };
     for (const p of phases) counts[p.status]++;
@@ -8700,6 +8869,10 @@ function builderdevInfo(dir) {
       id: entry.id,
       title: status.title,
       created,
+      priority: status.priority,
+      target: status.target,
+      forecast: forecast2,
+      deadline,
       phases,
       done: counts.concluida,
       total: phases.length,
@@ -8719,7 +8892,8 @@ function builderdevInfo(dir) {
     next: nextPhase && current ? { plan: current.id, phase: nextPhase.id, title: nextPhase.title } : null,
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
-    sync: syncVersions(dir)
+    sync: syncVersions(dir),
+    pace
   };
 }
 function syncVersions(dir) {
@@ -8809,19 +8983,24 @@ function memoryCounts(dir) {
 }
 
 // src/dashboard/plan-view.ts
-var HASHES_PER_CALL = 200;
-function planView(dir, planId) {
-  const entry = findPlan(dir, planId);
+function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
+  const plans = listPlans(dir);
+  const entry = findPlan(dir, planId, plans);
   const { plan } = entry;
-  const steps = readPlanSteps(dir);
+  const { steps, dates } = readPlanStepLog(dir);
   const state = readState(dir);
-  const status = planStatus(entry, steps, state);
+  const statuses = plans.map((p) => planStatusSafe(p, steps, state));
+  const pacePlans = plans.map((p, i) => pacePlan(p, statuses[i]));
+  const { pace, durations } = readPace(dir, pacePlans, dates);
+  const status = statuses[plans.indexOf(entry)];
+  const { forecast: forecast2, deadline } = outlook(pacePlans[plans.indexOf(entry)], pace, state, now);
+  const durationOf = new Map(durations.filter((d) => d.plan === entry.id).map((d) => [d.phase, d.days]));
   const yaml = new Map(planPhases(plan).map((p) => [p.id, p.yaml.data]));
   const resolve11 = (md) => md === null ? null : resolveLinks(md, posix.dirname(entry.path));
   const known = new Set(status.phases.map((p) => p.id));
   const orphanRefs = [...steps.keys()].filter((ref) => ref.startsWith(`${entry.id}/`) && !known.has(ref.slice(entry.id.length + 1))).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
   const hashes = [...status.phases.flatMap((p) => p.commits), ...orphanRefs.flatMap((ref) => steps.get(ref))];
-  const commits = describeCommits(dir, hashes);
+  const commits = commitInfo(dir, hashes);
   const refs = (list) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: "", date: "" });
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
   const planSection = (name) => resolve11(sectionText2(plan, level2.find((s) => sameTitle2(s.title, name))));
@@ -8848,6 +9027,7 @@ function planView(dir, planId) {
       extraSections: extras.map((x) => ({ title: x.title, markdown: resolve11(x.markdown) })),
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
+      durationDays: p.status === "concluida" ? durationOf.get(p.id) ?? null : null,
       commits: refs(p.commits)
     };
   });
@@ -8857,6 +9037,10 @@ function planView(dir, planId) {
     path: entry.path,
     branch: stringField(plan.frontmatter.branch),
     created: dateField(plan.frontmatter.created),
+    priority: status.priority,
+    target: status.target,
+    forecast: forecast2,
+    deadline,
     context: planSection("Contexto"),
     outOfScope: planSection("Fora do escopo"),
     constraints: planSection("Restri\xE7\xF5es herdadas"),
@@ -8931,30 +9115,6 @@ function resolveTarget(target, base) {
   if (joined === ".." || joined.startsWith("../")) return null;
   return `${joined}${hash}`;
 }
-function describeCommits(dir, hashes) {
-  const unique = [...new Set(hashes)];
-  const out = /* @__PURE__ */ new Map();
-  for (let i = 0; i < unique.length; i += HASHES_PER_CALL) {
-    const batch = unique.slice(i, i + HASHES_PER_CALL);
-    let text;
-    try {
-      text = git(["log", "--no-walk=unsorted", "--format=%H%x1f%h%x1f%s%x1f%cI%x1e", ...batch, "--"], dir);
-    } catch {
-      text = batch.map((h) => {
-        try {
-          return git(["log", "-1", "--format=%H%x1f%h%x1f%s%x1f%cI%x1e", h, "--"], dir);
-        } catch {
-          return "";
-        }
-      }).join("");
-    }
-    for (const record of text.split("")) {
-      const [hash, short, subject, date] = record.trim().split("");
-      if (hash && short) out.set(hash, { hash, short, subject: subject ?? "", date: date ?? "" });
-    }
-  }
-  return out;
-}
 function stringField(value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
@@ -8970,9 +9130,9 @@ import { join as join11, resolve as resolve5 } from "node:path";
 
 // src/dashboard/alerts.ts
 var MINUTE_MS = 6e4;
-var DAY_MS = 24 * 60 * MINUTE_MS;
-var STALE_CHANGES_MS = 2 * DAY_MS;
-var IDLE_MS = 30 * DAY_MS;
+var DAY_MS2 = 24 * 60 * MINUTE_MS;
+var STALE_CHANGES_MS = 2 * DAY_MS2;
+var IDLE_MS = 30 * DAY_MS2;
 function alertsFor(project, now) {
   const alerts = [];
   const age = (iso) => iso === null ? null : now.getTime() - Date.parse(iso);
@@ -8993,14 +9153,14 @@ function alertsFor(project, now) {
       alerts.push({ code: "sem-push", severity: "info", message: `${plural(git2.ahead, "commit", "commits")} sem push` });
     }
   }
-  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev));
+  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev, now));
   const idle = age(project.lastActivity);
   if (idle !== null && idle > IDLE_MS) {
     alerts.push({ code: "parado", severity: "info", message: `sem atividade h\xE1 ${formatAge(idle)}` });
   }
   return alerts.sort((a, b) => Number(b.severity === "atencao") - Number(a.severity === "atencao"));
 }
-function builderdevAlerts(bd) {
+function builderdevAlerts(bd, now) {
   const alerts = [];
   const { active, lastVerify: lastVerify2 } = bd;
   if (active && lastVerify2?.result === "falhou") {
@@ -9019,6 +9179,11 @@ function builderdevAlerts(bd) {
     const which = invalid.length === 1 ? `plano ${invalid[0].id}` : `planos ${invalid.map((p) => p.id).join(", ")}`;
     alerts.push({ code: "plano-invalido", severity: "atencao", message: `${which} com ${errors} ${errors === 1 ? "erro" : "erros"} no lint` });
   }
+  for (const plan of bd.plans) {
+    if (plan.deadline !== "atrasado" && plan.deadline !== "em-risco") continue;
+    const code = plan.deadline === "atrasado" ? "plano-atrasado" : "plano-em-risco";
+    alerts.push({ code, severity: "atencao", message: `plano ${plan.id} ${deadlineText(plan, now)}` });
+  }
   if (bd.memory.repeated > 0) {
     const n = bd.memory.repeated;
     alerts.push({ code: "erro-repetido", severity: "info", message: `${n} ${n === 1 ? "erro registrado voltou" : "erros registrados voltaram"} a acontecer` });
@@ -9032,8 +9197,8 @@ function builderdevAlerts(bd) {
 }
 function formatAge(ms) {
   if (ms < 60 * MINUTE_MS) return `${Math.max(1, Math.floor(ms / MINUTE_MS))} min`;
-  if (ms < DAY_MS) return `${Math.floor(ms / (60 * MINUTE_MS))} h`;
-  const days = Math.floor(ms / DAY_MS);
+  if (ms < DAY_MS2) return `${Math.floor(ms / (60 * MINUTE_MS))} h`;
+  const days = Math.floor(ms / DAY_MS2);
   if (days < 60) return `${days} ${days === 1 ? "dia" : "dias"}`;
   const months = Math.floor(days / 30);
   if (months < 24) return `${months} meses`;
@@ -9157,7 +9322,7 @@ async function readProject(path, name, now) {
   try {
     const [git2, builderdev] = await Promise.all([
       kind === "sem-git" ? null : gitInfo(path),
-      kind === "builderdev" ? Promise.resolve().then(() => builderdevInfo(path)) : null
+      kind === "builderdev" ? Promise.resolve().then(() => builderdevInfo(path, now)) : null
     ]);
     const lastActivity = git2 ? git2.lastActivity : await newestEntry(path);
     return { ...base, git: git2, builderdev, lastActivity, alerts: alertsFor({ kind, git: git2, builderdev, lastActivity }, now), error: null };
@@ -10369,7 +10534,7 @@ function formatNumber(value, decimals = 0) {
   const grouped = (int ?? "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return `${value < 0 ? "-" : ""}${grouped}${frac ? `,${frac}` : ""}`;
 }
-function formatDuration(ms) {
+function formatDuration2(ms) {
   const minutes = Math.round(ms / 6e4);
   if (minutes < 1) return "<1min";
   if (minutes < 60) return `${minutes}min`;
@@ -10387,7 +10552,7 @@ function formatReport2(report) {
   const rows = report.sessions.map((s) => [
     s.date,
     s.id.slice(0, 8),
-    formatDuration(s.durationMs),
+    formatDuration2(s.durationMs),
     formatNumber(s.openingTokens),
     s.toolCallsBeforeEdit === null ? "-" : formatNumber(s.toolCallsBeforeEdit),
     formatNumber(s.toolCalls),
@@ -10436,7 +10601,8 @@ comandos:
                               cria a entrada em .dev/memory/ ou .dev/errors/, pronta para preencher
   reindex                     gera .dev/memory/index.md e .dev/errors/index.md a partir do frontmatter
   recall <termos...> [--full] busca entradas pelo frontmatter; --full imprime as 3 primeiras inteiras
-  status [plano] [--json]     status de cada fase, derivado dos commits com o trailer Plan-Step
+  status [plano] [--json]     status de cada fase, derivado dos commits com o trailer Plan-Step,
+                              com a previs\xE3o de entrega pelo ritmo das fases conclu\xEDdas
          [--all]              considera commits de todas as branches, n\xE3o s\xF3 de HEAD
   start <plano>/<fase>        grava a fase ativa em .dev/.local/state.json
         [--force]             ativa mesmo com depend\xEAncias pendentes
@@ -10538,25 +10704,32 @@ var commands = {
     const plans = listPlans(root);
     const selected = positionals[0] ? [findPlan(root, positionals[0], plans)] : plans;
     const active = readState(root);
-    const steps = readPlanSteps(root, { all: values.all });
-    const statuses = selected.map((entry) => planStatus(entry, steps, active));
+    const { steps, dates } = readPlanStepLog(root, { all: values.all });
+    const allStatuses = plans.map((entry) => planStatusSafe(entry, steps, active));
+    const { pace } = readPace(root, plans.map((entry, i) => pacePlan(entry, allStatuses[i])), dates);
+    const now = /* @__PURE__ */ new Date();
+    const views = selected.map((entry) => {
+      const status = allStatuses[plans.indexOf(entry)];
+      const result = outlook(pacePlan(entry, status), pace, active, now);
+      return { status, outlook: result, line: formatOutlookLine(status, result, pace, now) };
+    });
     if (values.json) {
-      console.log(JSON.stringify({ active, plans: statuses }, null, 2));
-    } else if (!statuses.length) {
+      const entries = views.map(({ status, outlook: o }) => ({ ...status, forecast: o.forecast, deadline: o.deadline }));
+      console.log(JSON.stringify({ active, pace, plans: entries }, null, 2));
+    } else if (!views.length) {
       console.log(`nenhum plano em ${PLANS_DIR}/`);
     } else {
-      console.log(statuses.map(formatPlanStatus).join("\n\n"));
+      console.log(views.map((v) => formatPlanStatus(v.status, v.line)).join("\n\n"));
       if (active) {
         const ref = `${active.plan}/${active.phase}`;
-        const activePlan = plans.find((p) => p.id === active.plan);
-        const phase = activePlan && planStatus(activePlan, steps, active).phases.find((p) => p.id === active.phase);
+        const phase = allStatuses.find((s) => s.id === active.plan)?.phases.find((p) => p.id === active.phase);
         if (!phase) console.log(`
 A fase ativa ${ref} n\xE3o existe mais nos planos: builderdev stop para limpar.`);
         else if (phase.status === "concluida") console.log(`
 A fase ativa ${ref} j\xE1 est\xE1 conclu\xEDda: builderdev start <plano>/<pr\xF3xima fase>.`);
       }
     }
-    return statuses.some((s) => s.error) ? 1 : 0;
+    return views.some((v) => v.status.error) ? 1 : 0;
   },
   start(args) {
     const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { force: { type: "boolean" } } });

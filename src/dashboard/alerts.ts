@@ -1,3 +1,4 @@
+import { deadlineText } from '../plan/pace';
 import type { BuilderdevInfo } from './builderdev';
 import type { Project } from './scan';
 
@@ -20,6 +21,8 @@ export type AlertCode =
   | 'fase-ativa-concluida'
   | 'plano-invalido'
   | 'erro-repetido'
+  | 'plano-atrasado'
+  | 'plano-em-risco'
   | 'builderdev-desatualizado';
 
 export interface Alert {
@@ -54,7 +57,7 @@ export function alertsFor(project: AlertInput, now: Date): Alert[] {
     }
   }
 
-  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev));
+  if (project.builderdev) alerts.push(...builderdevAlerts(project.builderdev, now));
 
   const idle = age(project.lastActivity);
   if (idle !== null && idle > IDLE_MS) {
@@ -64,7 +67,7 @@ export function alertsFor(project: AlertInput, now: Date): Alert[] {
   return alerts.sort((a, b) => Number(b.severity === 'atencao') - Number(a.severity === 'atencao'));
 }
 
-function builderdevAlerts(bd: BuilderdevInfo): Alert[] {
+function builderdevAlerts(bd: BuilderdevInfo, now: Date): Alert[] {
   const alerts: Alert[] = [];
   const { active, lastVerify } = bd;
 
@@ -85,6 +88,12 @@ function builderdevAlerts(bd: BuilderdevInfo): Alert[] {
     const errors = invalid.reduce((sum, p) => sum + p.lintErrors, 0);
     const which = invalid.length === 1 ? `plano ${invalid[0]!.id}` : `planos ${invalid.map((p) => p.id).join(', ')}`;
     alerts.push({ code: 'plano-invalido', severity: 'atencao', message: `${which} com ${errors} ${errors === 1 ? 'erro' : 'erros'} no lint` });
+  }
+
+  for (const plan of bd.plans) {
+    if (plan.deadline !== 'atrasado' && plan.deadline !== 'em-risco') continue;
+    const code = plan.deadline === 'atrasado' ? 'plano-atrasado' : 'plano-em-risco';
+    alerts.push({ code, severity: 'atencao', message: `plano ${plan.id} ${deadlineText(plan, now)}` });
   }
 
   if (bd.memory.repeated > 0) {

@@ -272,6 +272,84 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
     expect(runCli(cli, root, 'status', 'a').stdout.split('\n')[0]).toBe('a · Plano a · alta · meta 15/11/2026');
   });
 
+  describe('previsão pelo ritmo', () => {
+    const FIVE = [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }, { id: 'f5' }];
+
+    function commitAt(date: string, subject: string, ref: string) {
+      process.env.GIT_COMMITTER_DATE = date;
+      try {
+        commit(root, subject, ref);
+      } finally {
+        delete process.env.GIT_COMMITTER_DATE;
+      }
+    }
+
+    /** Plano `id` com `created` e a meta dada; f1 a f3 concluídas em 2 dias cada, o que dá o ritmo de 2 dias por fase. */
+    function pacedPlan(id: string, target?: string) {
+      const fields = `created: 2026-10-01\n${target ? `target: ${target}\n` : ''}`;
+      writePlan(root, id, planSource(id, FIVE).replace(`title: Plano ${id}\n`, `title: Plano ${id}\n${fields}`));
+      commitAt('2026-10-03T00:00:00Z', 'feat: f1', `${id}/f1`);
+      commitAt('2026-10-05T00:00:00Z', 'feat: f2', `${id}/f2`);
+      commitAt('2026-10-07T00:00:00Z', 'feat: f3', `${id}/f3`);
+    }
+
+    it('meta distante: a linha traz previsão, no prazo e o ritmo', () => {
+      pacedPlan('a', '2099-12-31');
+
+      const lines = runCli(cli, root, 'status', 'a').stdout.split('\n');
+
+      expect(lines[0]).toBe('a · Plano a · meta 31/12/2099');
+      expect(lines[1]).toMatch(/^ {2}previsão \d{2}\/\d{2}(\/\d{4})? · no prazo \(meta 31\/12\/2099\) · ritmo 2,0 dias\/fase$/);
+      expect(lines[2]).toMatch(/^ {2}f1 {2}concluída/);
+    });
+
+    it('meta no passado: atrasado', () => {
+      pacedPlan('a', '2000-01-01');
+      expect(runCli(cli, root, 'status', 'a').stdout.split('\n')[1]).toMatch(/· atrasado \(meta 01\/01\/2000\) · ritmo 2,0 dias\/fase$/);
+    });
+
+    it('sem meta: previsão e ritmo; o ritmo vale para todos os planos, também quando só um é pedido', () => {
+      pacedPlan('a');
+      writePlan(root, 'b', planSource('b', [{ id: 'f1' }]));
+
+      const line = runCli(cli, root, 'status', 'b').stdout.split('\n')[1];
+
+      expect(line).toMatch(/^ {2}previsão \d{2}\/\d{2}(\/\d{4})? · ritmo 2,0 dias\/fase$/);
+    });
+
+    it('menos de 3 fases concluídas: sem número inventado', () => {
+      writePlan(root, 'a', planSource('a', FIVE).replace('title: Plano a\n', 'title: Plano a\ncreated: 2026-10-01\ntarget: 2099-12-31\n'));
+      commitAt('2026-10-03T00:00:00Z', 'feat: f1', 'a/f1');
+
+      const out = runCli(cli, root, 'status', 'a').stdout.split('\n');
+
+      expect(out[1]).toBe('  previsão depois de 3 fases concluídas (meta 31/12/2099)');
+      const data = JSON.parse(runCli(cli, root, 'status', 'a', '--json').stdout);
+      expect(data.pace).toBeNull();
+      expect(data.plans[0]).toMatchObject({ forecast: null, deadline: 'sem-historico' });
+    });
+
+    it('--json inclui o ritmo e, por plano, previsão e situação da meta', () => {
+      pacedPlan('a', '2099-12-31');
+      pacedPlan('c');
+
+      const data = JSON.parse(runCli(cli, root, 'status', '--json').stdout);
+
+      expect(data.pace).toBe(2);
+      expect(data.plans.map((p: { id: string; deadline: string }) => [p.id, p.deadline])).toEqual([
+        ['a', 'no-prazo'],
+        ['c', 'sem-meta'],
+      ]);
+      expect(Date.parse(data.plans[0].forecast)).toBeGreaterThan(Date.now());
+    });
+
+    it('sem meta e sem ritmo, o plano não ganha linha nova', () => {
+      writePlan(root, 'done', planSource('done', [{ id: 'f1' }]));
+      git(root, 'commit', '-q', '--allow-empty', '-m', 'chore: base');
+      expect(runCli(cli, root, 'status').stdout).toBe('done · Plano done\n  f1  pendente  Fase f1\n');
+    });
+  });
+
   it('sem argumento mostra todos os planos, também a partir de uma subpasta', () => {
     writePlan(root, 'a', planSource('a', [{ id: 'f1' }]));
     writePlan(root, 'b', planSource('b', [{ id: 'f1' }]));

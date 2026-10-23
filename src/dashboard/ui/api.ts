@@ -5,6 +5,8 @@ import type { ProjectPage } from '../server';
 export type { Alert } from '../alerts';
 export type { BuilderdevInfo, PlanSummary, VerifyRecord } from '../builderdev';
 export type { CommitRef, OrphanPhase, PhaseView, PlanView } from '../plan-view';
+export type { Priority } from '../../plan/lint';
+export type { DeadlineStatus } from '../../plan/pace';
 export type { PhaseStatus } from '../../plan/status';
 export type { Project, Scan } from '../scan';
 export type { ProjectPage } from '../server';

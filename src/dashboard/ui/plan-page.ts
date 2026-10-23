@@ -1,5 +1,5 @@
 import type { PhaseView, PlanView } from './api';
-import { STATUS_LABEL } from './cards';
+import { STATUS_LABEL, outlookLine } from './cards';
 import { formatDate, h, markdown, plural } from './dom';
 import { type GraphView, renderGraph } from './graph';
 import { plainInline } from './markdown';
@@ -52,6 +52,7 @@ export function renderPlanPage(project: string, view: PlanView, requested: strin
       { class: 'page__head plan-head' },
       h('h1', { class: 'page__title' }, view.title || view.id),
       h('p', { class: 'page__sub' }, h('span', { class: 'mono' }, view.id), ` · ${meta}`),
+      outlookLine(view, now, 'page__sub plan-head__outlook'),
     ),
   );
 

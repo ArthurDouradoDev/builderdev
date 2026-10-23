@@ -1,3 +1,4 @@
+import { formatDuration } from '../../plan/pace';
 import type { CommitRef, PhaseView, VerifyRecord } from './api';
 import { STATUS_LABEL, ago } from './cards';
 import { h, markdown } from './dom';
@@ -21,6 +22,7 @@ export function renderPhasePanel(plan: string, phase: PhaseView, now: number): H
   const titleId = `phase-title-${phase.id}`;
   const deps = phase.dependsOn.length ? `depende de ${phase.dependsOn.join(', ')}` : 'sem dependências';
   const waiting = phase.status !== 'concluida' && phase.blockedBy.length ? ` · aguarda ${phase.blockedBy.join(', ')}` : '';
+  const took = phase.status === 'concluida' && phase.durationDays !== null ? ` · levou ${formatDuration(phase.durationDays)}` : '';
 
   const panel = h(
     'aside',
@@ -32,7 +34,7 @@ export function renderPhasePanel(plan: string, phase: PhaseView, now: number): H
         'p',
         { class: 'phase__meta' },
         h('span', { class: `status status--${phase.status}` }, h('span', { class: 'status__icon', 'aria-hidden': 'true' }, STATUS_ICON[phase.status]), STATUS_LABEL[phase.status]),
-        h('span', { class: 'phase__deps' }, `${deps}${waiting}`),
+        h('span', { class: 'phase__deps' }, `${deps}${waiting}${took}`),
       ),
       h('h2', { class: 'phase__title', id: titleId }, h('span', { class: 'phase__id' }, phase.id), ` · ${phase.title || 'sem título'}`),
     ),

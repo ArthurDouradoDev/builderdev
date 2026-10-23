@@ -1,5 +1,5 @@
 import type { PlanSummary, ProjectPage } from './api';
-import { ago, renderAlerts, renderBar, renderChanges } from './cards';
+import { ago, outlookLine, renderAlerts, renderBar, renderChanges } from './cards';
 import { formatDate, h, plural } from './dom';
 import { routeHash } from './router';
 
@@ -39,7 +39,7 @@ export function renderProjectPage({ project: p, plans }: ProjectPage, now: numbe
   }
 
   const activePlan = p.builderdev?.active?.plan ?? null;
-  const list = h('ul', { class: 'plans' }, ...plans.map((plan) => planRow(p.name, plan, plan.id === activePlan ? p.builderdev!.active!.phase : null)));
+  const list = h('ul', { class: 'plans' }, ...plans.map((plan) => planRow(p.name, plan, plan.id === activePlan ? p.builderdev!.active!.phase : null, now)));
   page.append(
     h(
       'section',
@@ -51,7 +51,7 @@ export function renderProjectPage({ project: p, plans }: ProjectPage, now: numbe
   return page;
 }
 
-function planRow(project: string, plan: PlanSummary, activePhase: string | null): HTMLElement {
+function planRow(project: string, plan: PlanSummary, activePhase: string | null, now: number): HTMLElement {
   const href = routeHash({ view: 'plan', name: project, plan: plan.id, phase: null });
   const meta = h('p', { class: 'plan-row__meta' }, h('span', { class: 'mono' }, plan.id));
   if (plan.created) meta.append(` · criado em ${formatDate(plan.created)}`);
@@ -78,6 +78,9 @@ function planRow(project: string, plan: PlanSummary, activePhase: string | null)
       h('span', { class: 'bd__count' }, plan.total ? `${plan.done}/${plural(plan.total, 'fase', 'fases')}` : 'nenhuma fase no YAML'),
     ),
   );
+
+  const outlook = outlookLine(plan, now, 'plan-row__outlook');
+  if (outlook) row.append(outlook);
 
   const notes = h('p', { class: 'plan-row__notes' });
   if (activePhase) {

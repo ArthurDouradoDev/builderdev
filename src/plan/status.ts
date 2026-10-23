@@ -1,6 +1,8 @@
+import { commitDates } from '../git/log';
+import type { ActiveState } from '../state';
 import { planPhases, type PlanEntry } from './find';
 import { planDate, planPriority, type Priority } from './lint';
-import type { ActiveState } from '../state';
+import { phaseDurations, projectPace, type PacePlan, type PhaseDuration } from './pace';
 
 /** Valores estáveis, sem acento, para o JSON; `STATUS_LABEL` tem a forma exibida. */
 export type PhaseStatus = 'concluida' | 'ativa' | 'bloqueada' | 'pendente';
@@ -87,8 +89,43 @@ export function planStatus(entry: PlanEntry, steps: Map<string, string[]>, activ
   };
 }
 
-/** Tabela de um plano, no formato do `builderdev status`. */
-export function formatPlanStatus(status: PlanStatus): string {
+/** Como `planStatus`, mas um plano que quebra a leitura vira um status com `error`, sem derrubar os demais. */
+export function planStatusSafe(entry: PlanEntry, steps: Map<string, string[]>, active: ActiveState | null): PlanStatus {
+  try {
+    return planStatus(entry, steps, active);
+  } catch (err) {
+    return { id: entry.id, title: '', path: entry.path, priority: null, target: null, phases: [], error: (err as Error).message };
+  }
+}
+
+/** O plano com o que o ritmo e a previsão precisam além do status: o `created` do frontmatter. */
+export function pacePlan(entry: PlanEntry, status: PlanStatus): PacePlan {
+  const created = entry.plan ? planDate(entry.plan.frontmatter.created) : null;
+  return { id: status.id, created, target: status.target, phases: status.phases };
+}
+
+/**
+ * Ritmo do projeto, lido do git: a data de cada commit das fases concluídas de `plans` (todos os planos do
+ * projeto, não só o consultado) e a mediana das últimas fases. É o único ponto da previsão que chama o git.
+ * `known` são as datas que o `readPlanStepLog` já trouxe; só o que falta nelas custa outra chamada ao git.
+ */
+export function readPace(
+  cwd: string,
+  plans: PacePlan[],
+  known: Map<string, string> = new Map(),
+): { pace: number | null; durations: PhaseDuration[] } {
+  const hashes = plans.flatMap((plan) => plan.phases.filter((p) => p.status === 'concluida').flatMap((p) => p.commits));
+  const missing = hashes.filter((hash) => !known.has(hash));
+  const dates = missing.length ? new Map([...known, ...commitDates(cwd, missing)]) : known;
+  const durations = phaseDurations(plans, dates);
+  return { pace: projectPace(durations), durations };
+}
+
+/**
+ * Tabela de um plano, no formato do `builderdev status`. `outlook` é a linha de previsão (ver `formatOutlookLine`),
+ * logo abaixo do cabeçalho; sem ela, a tabela é a de sempre.
+ */
+export function formatPlanStatus(status: PlanStatus, outlook: string | null = null): string {
   const header = [
     status.title ? `${status.id} · ${status.title}` : status.id,
     ...(status.priority ? [PRIORITY_LABEL[status.priority]] : []),
@@ -106,7 +143,7 @@ export function formatPlanStatus(status: PlanStatus): string {
     if (detail) cells.push(detail);
     return `  ${cells.join('  ')}`;
   });
-  return [header, ...rows].join('\n');
+  return [header, ...(outlook ? [`  ${outlook}`] : []), ...rows].join('\n');
 }
 
 function phaseDetail(p: PhaseState): string {

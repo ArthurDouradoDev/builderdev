@@ -82,6 +82,10 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
         id: 'v2',
         title: 'Plano',
         created: '2026-10-01',
+        priority: null,
+        target: null,
+        forecast: null,
+        deadline: 'sem-meta',
         phases: [
           { id: 'f1', title: 'Um', status: 'concluida', blockedBy: [] },
           { id: 'f2', title: 'Dois', status: 'ativa', blockedBy: [] },
@@ -99,6 +103,7 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
     lastVerify: { result: 'aprovado', at: before(5 * MINUTE), command: null, durationMs: 1000, log: null },
     memory: { knowledge: 3, bugs: 1, repeated: 0 },
     sync: { project: '0.3.0', plugin: '0.3.0', recorded: true },
+    pace: null,
     ...over,
   };
 }
@@ -145,6 +150,37 @@ describe('alertsFor com BuilderDev', () => {
   it('erro-repetido: há entrada de bug com occurrences > 1', () => {
     expect(alertsFor(withBd(bdWith({ memory: { knowledge: 0, bugs: 2, repeated: 1 } })), NOW)).toEqual([
       { code: 'erro-repetido', severity: 'info', message: '1 erro registrado voltou a acontecer' },
+    ]);
+  });
+
+  it('plano-atrasado e plano-em-risco: de atenção, só para esses dois estados da meta', () => {
+    const plan = (over: Partial<BuilderdevInfo['plans'][number]>): BuilderdevInfo => {
+      const bd = bdWith();
+      bd.plans[0] = { ...bd.plans[0]!, ...over };
+      return bd;
+    };
+    // NOW é 2026-10-09 (UTC), meio-dia: o mesmo dia local em qualquer fuso do Brasil à Europa.
+    expect(alertsFor(withBd(plan({ target: '2026-10-05', deadline: 'atrasado', forecast: '2026-10-12T12:00:00.000Z' })), NOW)).toEqual([
+      { code: 'plano-atrasado', severity: 'atencao', message: 'plano v2 atrasado: previsão 12/10, meta 05/10' },
+    ]);
+    expect(alertsFor(withBd(plan({ target: '2026-10-11', deadline: 'em-risco', forecast: '2026-10-12T12:00:00.000Z' })), NOW)).toEqual([
+      { code: 'plano-em-risco', severity: 'atencao', message: 'plano v2 em risco: previsão 12/10, meta 11/10' },
+    ]);
+    // Atrasado sem ritmo: não há previsão a citar.
+    expect(alertsFor(withBd(plan({ target: '2026-10-05', deadline: 'atrasado' })), NOW)[0]!.message).toBe('plano v2 atrasado: meta 05/10');
+    // Os outros estados não alertam.
+    for (const deadline of ['concluido', 'sem-meta', 'no-prazo', 'sem-historico'] as const) {
+      expect(codes(withBd(plan({ target: '2026-10-20', deadline })))).toEqual([]);
+    }
+  });
+
+  it('plano-em-risco: um alerta por plano, e a meta em outro ano mostra o ano', () => {
+    const bd = bdWith();
+    bd.plans.push({ ...bd.plans[0]!, id: 'v3', target: '2027-01-10', deadline: 'em-risco', forecast: '2027-01-12T12:00:00.000Z' });
+    bd.plans.push({ ...bd.plans[0]!, id: 'v4', target: '2026-10-11', deadline: 'em-risco', forecast: '2026-10-12T12:00:00.000Z' });
+    expect(alertsFor(withBd(bd), NOW).map((a) => a.message)).toEqual([
+      'plano v3 em risco: previsão 12/01/2027, meta 10/01/2027',
+      'plano v4 em risco: previsão 12/10, meta 11/10',
     ]);
   });
 

@@ -1,6 +1,7 @@
 import { formatAge } from '../alerts';
-import type { Alert, BuilderdevInfo, PhaseStatus, PlanSummary, Project } from './api';
-import { formatDate, plural } from './dom';
+import { DEADLINE_LABEL, PACE_MIN, deadlineText, formatPace, localDay, shortDate } from '../../plan/pace';
+import type { Alert, BuilderdevInfo, DeadlineStatus, PhaseStatus, PlanSummary, Priority, Project } from './api';
+import { formatDate, h, plural } from './dom';
 import { routeHash } from './router';
 
 // Tudo que vem do projeto entra por textContent ou atributos; nunca por innerHTML.
@@ -12,6 +13,70 @@ export const STATUS_LABEL: Record<PhaseStatus, string> = {
   bloqueada: 'bloqueada',
   pendente: 'pendente',
 };
+
+/** Forma exibida da prioridade (PRIORITY_LABEL em src/plan/status.ts). */
+export const PRIORITY_LABEL: Record<Priority, string> = { alta: 'alta', media: 'média', baixa: 'baixa' };
+
+type Tone = 'atencao' | 'ok' | 'neutro';
+type Outlook = Pick<PlanSummary, 'deadline' | 'target' | 'forecast'>;
+
+const TONE: Record<DeadlineStatus, Tone> = {
+  concluido: 'neutro',
+  'sem-meta': 'neutro',
+  'no-prazo': 'ok',
+  'em-risco': 'atencao',
+  atrasado: 'atencao',
+  'sem-historico': 'neutro',
+};
+
+/** Selo da prioridade: o texto diz o valor, a cor só reforça. */
+export function priorityBadge(priority: Priority): HTMLElement {
+  return h(
+    'span',
+    { class: `prio prio--${priority}`, title: `prioridade ${PRIORITY_LABEL[priority]}` },
+    h('span', { class: 'sr-only' }, 'prioridade '),
+    PRIORITY_LABEL[priority],
+  );
+}
+
+/** Estado da meta com ícone e texto ("▲ em risco: previsão 18/11, meta 15/11"); `null` sem meta ou com o plano concluído. */
+export function deadlineLine(plan: Outlook, now: number, extra = ''): HTMLElement | null {
+  const text = deadlineText(plan, new Date(now));
+  if (!text) return null;
+  const tone = TONE[plan.deadline];
+  return h(
+    'p',
+    { class: `card__line deadline deadline--${tone}${extra ? ` ${extra}` : ''}` },
+    h('span', { class: 'deadline__icon', 'aria-hidden': 'true' }, tone === 'atencao' ? '▲' : '●'),
+    text,
+  );
+}
+
+/**
+ * Prioridade, meta e previsão do plano em uma linha ("alta · meta 15/11 · previsão 18/11 · ▲ em risco"), para as
+ * páginas do projeto e do plano. `null` quando o plano não tem nada disso.
+ */
+export function outlookLine(plan: Outlook & { priority: Priority | null }, now: number, className: string): HTMLElement | null {
+  const date = new Date(now);
+  const parts: Array<Node | string> = [];
+  if (plan.priority) parts.push(priorityBadge(plan.priority));
+  if (plan.target) parts.push(`meta ${shortDate(plan.target, date)}`);
+  if (plan.deadline === 'sem-historico') {
+    parts.push(`previsão depois de ${PACE_MIN} fases concluídas`);
+  } else if (plan.forecast) {
+    parts.push(`previsão ${shortDate(localDay(new Date(plan.forecast)), date)}`);
+  }
+  if (plan.deadline === 'atrasado' || plan.deadline === 'em-risco' || plan.deadline === 'no-prazo') {
+    const tone = TONE[plan.deadline];
+    parts.push(
+      h('span', { class: `deadline deadline--${tone}` }, h('span', { class: 'deadline__icon', 'aria-hidden': 'true' }, tone === 'atencao' ? '▲' : '●'), DEADLINE_LABEL[plan.deadline]),
+    );
+  }
+  if (!parts.length) return null;
+  const line = h('p', { class: className });
+  parts.forEach((part, i) => line.append(...(i ? [' · ', part] : [part])));
+  return line;
+}
 
 /** "agora" ou "há 3 h", relativo a `now`. */
 export function ago(iso: string, now: number): string {
@@ -163,12 +228,18 @@ function renderBuilderdev(el: HTMLElement, bd: BuilderdevInfo, now: number, proj
     name.textContent = current.id;
     link.append(name, current.title ? ` · ${current.title}` : '');
     planLine.append(link);
+    if (current.priority) planLine.append(priorityBadge(current.priority));
     link.title = [`ver o fluxo de ${current.title || current.id}`, current.created ? `criado em ${formatDate(current.created)}` : '']
       .filter(Boolean)
       .join('\n');
 
     renderBar($('.bar'), current);
     $('.bd__count').textContent = `${current.done}/${plural(current.total, 'fase', 'fases')}`;
+    const deadline = deadlineLine(current, now, 'bd__deadline');
+    if (deadline) {
+      if (bd.pace !== null) deadline.title = `ritmo do projeto: ${formatPace(bd.pace)}`;
+      $('.bd__active').before(deadline);
+    }
   } else {
     planLine.textContent = bd.plans.length ? 'nenhum plano legível em .dev/plans' : 'nenhum plano em .dev/plans';
     planLine.classList.add('bd__none');

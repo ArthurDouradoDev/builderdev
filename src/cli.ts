@@ -8,7 +8,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { prepareCommitMsg } from './commit-msg';
 import { DEFAULT_PORT, startServer } from './dashboard/server';
 import { installHook, uninstallHook } from './git/hooks-install';
-import { GitError, readPlanSteps } from './git/log';
+import { GitError, readPlanStepLog } from './git/log';
 import { hookProjectRoot, parseHookInput, type HookInput } from './hooks/common';
 import { postCompact } from './hooks/post-compact';
 import { sessionStart } from './hooks/session-start';
@@ -22,7 +22,8 @@ import { formatSplit, splitFiles } from './migrate/split';
 import { brief } from './plan/brief';
 import { PLANS_DIR, ProjectError, findPlan, findProjectRoot, listPlans, parsePhaseRef } from './plan/find';
 import { formatReport, lintPlanFile, type FileReport } from './plan/lint';
-import { formatPlanStatus, planStatus } from './plan/status';
+import { formatOutlookLine, outlook } from './plan/pace';
+import { formatPlanStatus, pacePlan, planStatusSafe, readPace } from './plan/status';
 import { clearState, readState, startPhase } from './state';
 import { buildReport, formatReport as formatStats, isIsoDate } from './stats/report';
 import { applySync, checkSync, formatCheck } from './sync';
@@ -42,7 +43,8 @@ comandos:
                               cria a entrada em .dev/memory/ ou .dev/errors/, pronta para preencher
   reindex                     gera .dev/memory/index.md e .dev/errors/index.md a partir do frontmatter
   recall <termos...> [--full] busca entradas pelo frontmatter; --full imprime as 3 primeiras inteiras
-  status [plano] [--json]     status de cada fase, derivado dos commits com o trailer Plan-Step
+  status [plano] [--json]     status de cada fase, derivado dos commits com o trailer Plan-Step,
+                              com a previsão de entrega pelo ritmo das fases concluídas
          [--all]              considera commits de todas as branches, não só de HEAD
   start <plano>/<fase>        grava a fase ativa em .dev/.local/state.json
         [--force]             ativa mesmo com dependências pendentes
@@ -154,24 +156,32 @@ const commands: Record<string, Command> = {
     const plans = listPlans(root);
     const selected = positionals[0] ? [findPlan(root, positionals[0], plans)] : plans;
     const active = readState(root);
-    const steps = readPlanSteps(root, { all: values.all });
-    const statuses = selected.map((entry) => planStatus(entry, steps, active));
+    const { steps, dates } = readPlanStepLog(root, { all: values.all });
+    // O ritmo é do projeto: sai de todos os planos, mesmo quando só um é pedido.
+    const allStatuses = plans.map((entry) => planStatusSafe(entry, steps, active));
+    const { pace } = readPace(root, plans.map((entry, i) => pacePlan(entry, allStatuses[i]!)), dates);
+    const now = new Date();
+    const views = selected.map((entry) => {
+      const status = allStatuses[plans.indexOf(entry)]!;
+      const result = outlook(pacePlan(entry, status), pace, active, now);
+      return { status, outlook: result, line: formatOutlookLine(status, result, pace, now) };
+    });
 
     if (values.json) {
-      console.log(JSON.stringify({ active, plans: statuses }, null, 2));
-    } else if (!statuses.length) {
+      const entries = views.map(({ status, outlook: o }) => ({ ...status, forecast: o.forecast, deadline: o.deadline }));
+      console.log(JSON.stringify({ active, pace, plans: entries }, null, 2));
+    } else if (!views.length) {
       console.log(`nenhum plano em ${PLANS_DIR}/`);
     } else {
-      console.log(statuses.map(formatPlanStatus).join('\n\n'));
+      console.log(views.map((v) => formatPlanStatus(v.status, v.line)).join('\n\n'));
       if (active) {
         const ref = `${active.plan}/${active.phase}`;
-        const activePlan = plans.find((p) => p.id === active.plan);
-        const phase = activePlan && planStatus(activePlan, steps, active).phases.find((p) => p.id === active.phase);
+        const phase = allStatuses.find((s) => s.id === active.plan)?.phases.find((p) => p.id === active.phase);
         if (!phase) console.log(`\nA fase ativa ${ref} não existe mais nos planos: builderdev stop para limpar.`);
         else if (phase.status === 'concluida') console.log(`\nA fase ativa ${ref} já está concluída: builderdev start <plano>/<próxima fase>.`);
       }
     }
-    return statuses.some((s) => s.error) ? 1 : 0;
+    return views.some((v) => v.status.error) ? 1 : 0;
   },
 
   start(args) {

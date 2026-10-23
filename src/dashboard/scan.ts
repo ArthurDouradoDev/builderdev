@@ -85,7 +85,7 @@ async function readProject(path: string, name: string, now: Date): Promise<Proje
   try {
     const [git, builderdev] = await Promise.all([
       kind === 'sem-git' ? null : gitInfo(path),
-      kind === 'builderdev' ? Promise.resolve().then(() => builderdevInfo(path)) : null,
+      kind === 'builderdev' ? Promise.resolve().then(() => builderdevInfo(path, now)) : null,
     ]);
     const lastActivity = git ? git.lastActivity : await newestEntry(path);
     return { ...base, git, builderdev, lastActivity, alerts: alertsFor({ kind, git, builderdev, lastActivity }, now), error: null };

@@ -1,8 +1,9 @@
-import { appendFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { alertsFor } from '../../src/dashboard/alerts';
 import { METRICS_TAIL_BYTES, builderdevInfo, lastVerify } from '../../src/dashboard/builderdev';
 import { clearState, writeState } from '../../src/state';
 import { commit, git, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
@@ -23,10 +24,21 @@ beforeAll(() => {
   git(template, 'init', '-q', '-b', 'main');
   git(template, 'add', '.dev/plans', '.dev/memory', '.dev/errors');
   git(template, 'commit', '-q', '-m', 'docs: planos');
-  commit(template, 'feat: leitura do CSV', 'importacao/f1');
-  commit(template, 'feat: validação das linhas importadas', 'importacao/f2');
-  commit(template, 'feat: coleta dos dados do relatório', 'relatorios/f1');
+  // Datas fixas para o ritmo: importacao (created 15/09) f1 em 2 dias e f2 em mais 3; relatorios (created 01/09) f1 em 3.
+  // Mediana de 2, 3 e 3 dias: ritmo de 3 dias por fase.
+  commitAt('2026-09-17T00:00:00Z', 'feat: leitura do CSV', 'importacao/f1');
+  commitAt('2026-09-20T00:00:00Z', 'feat: validação das linhas importadas', 'importacao/f2');
+  commitAt('2026-09-04T00:00:00Z', 'feat: coleta dos dados do relatório', 'relatorios/f1');
 }, 60_000);
+
+function commitAt(date: string, subject: string, ref: string): string {
+  process.env.GIT_COMMITTER_DATE = date;
+  try {
+    return commit(template, subject, ref);
+  } finally {
+    delete process.env.GIT_COMMITTER_DATE;
+  }
+}
 
 afterAll(() => {
   removeRepo(template);
@@ -167,6 +179,57 @@ describe('builderdevInfo', { timeout: 30_000 }, () => {
     expect(byId.incompleto!.lintErrors).toBeGreaterThan(1);
     expect(byId.relatorios!.error).toBeNull();
     expect(info.currentPlan).toBe('relatorios');
+  });
+
+  describe('ritmo e previsão', () => {
+    // A f2 do relatorios começou em 08/10 09:00 UTC: com `now` um dia depois, faltam 2 dias dos 3 do ritmo,
+    // mais 3 da f3 e 3 da f4, ou seja, previsão para 17/10 09:00 UTC em qualquer fuso.
+    const NOW = new Date('2026-10-09T09:00:00Z');
+    const FORECAST = '2026-10-17T09:00:00.000Z';
+    const summary = (id: string, now = NOW) => builderdevInfo(dir, now).plans.find((p) => p.id === id)!;
+
+    /** Acrescenta prioridade e meta ao frontmatter do relatorios, depois do `created`. */
+    function setTarget(target: string, priority = 'alta') {
+      const file = join(dir, '.dev/plans/relatorios.md');
+      const source = readFileSync(file, 'utf8').replace(/^(priority|target):.*\n/gm, '');
+      writeFileSync(file, source.replace('created: 2026-09-01\n', `created: 2026-09-01\npriority: ${priority}\ntarget: ${target}\n`));
+    }
+
+    it('o ritmo é a mediana das fases concluídas do projeto, de todos os planos', () => {
+      expect(builderdevInfo(dir, NOW).pace).toBe(3);
+    });
+
+    it('plano sem meta tem previsão e fica sem-meta; o concluído não tem previsão', () => {
+      expect(summary('relatorios')).toMatchObject({ priority: null, target: null, forecast: FORECAST, deadline: 'sem-meta' });
+      expect(summary('importacao')).toMatchObject({ forecast: null, deadline: 'concluido' });
+    });
+
+    it('meta depois da previsão: no-prazo; antes dela: em-risco; já passada: atrasado', () => {
+      setTarget('2026-10-30');
+      expect(summary('relatorios')).toMatchObject({ priority: 'alta', target: '2026-10-30', forecast: FORECAST, deadline: 'no-prazo' });
+
+      setTarget('2026-10-12', 'media');
+      expect(summary('relatorios')).toMatchObject({ priority: 'media', target: '2026-10-12', forecast: FORECAST, deadline: 'em-risco' });
+
+      setTarget('2026-10-01');
+      expect(summary('relatorios')).toMatchObject({ target: '2026-10-01', deadline: 'atrasado' });
+    });
+
+    it('sem fases concluídas suficientes não há ritmo: sem previsão, e a meta futura fica sem-historico', () => {
+      git(dir, 'reset', '-q', '--hard', 'HEAD~1'); // tira a relatorios/f1: sobram 2 fases concluídas
+      setTarget('2026-10-30');
+      const info = builderdevInfo(dir, NOW);
+
+      expect(info.pace).toBeNull();
+      expect(info.plans.find((p) => p.id === 'relatorios')).toMatchObject({ forecast: null, deadline: 'sem-historico' });
+    });
+
+    it('alertas do plano em risco chegam ao projeto', () => {
+      setTarget('2026-10-12');
+      const bd = builderdevInfo(dir, NOW);
+      const alerts = alertsFor({ kind: 'builderdev', git: null, lastActivity: null, builderdev: bd }, NOW);
+      expect(alerts.map((a) => [a.code, a.severity])).toContainEqual(['plano-em-risco', 'atencao']);
+    });
   });
 
   it('conta as entradas de memória e de erro, e os erros repetidos', () => {

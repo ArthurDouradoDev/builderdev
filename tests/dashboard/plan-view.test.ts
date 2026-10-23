@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -225,5 +225,75 @@ describe('planView', { timeout: 30_000 }, () => {
     } finally {
       removeRepo(copy);
     }
+  });
+});
+
+describe('planView: duração das fases e previsão', { timeout: 60_000 }, () => {
+  // Cópia da fixture com datas de commit fixas: importacao (created 15/09) f1 em 2 dias e f2 em mais 3;
+  // relatorios (created 01/09) f1 em 3 dias. Ritmo de 3 dias por fase (mediana de 2, 3 e 3).
+  let dated: string;
+  // A f2 do relatorios começou em 08/10 09:00 UTC: um dia depois, faltam 2 dos 3 dias, mais 3 da f3 e 3 da f4.
+  const NOW = new Date('2026-10-09T09:00:00Z');
+  const FORECAST = '2026-10-17T09:00:00.000Z';
+
+  function commitAt(date: string, subject: string, ref: string) {
+    process.env.GIT_COMMITTER_DATE = date;
+    try {
+      commit(dated, subject, ref);
+    } finally {
+      delete process.env.GIT_COMMITTER_DATE;
+    }
+  }
+
+  beforeAll(() => {
+    dated = mkdtempSync(join(tmpdir(), 'builderdev plan view datas '));
+    cpSync(FIXTURE, dated, { recursive: true });
+    git(dated, 'init', '-q', '-b', 'main');
+    git(dated, 'add', '.dev/plans');
+    git(dated, 'commit', '-q', '-m', 'docs: planos');
+    commitAt('2026-09-17T00:00:00Z', 'feat: leitura do CSV', 'importacao/f1');
+    commitAt('2026-09-20T00:00:00Z', 'feat: validação das linhas importadas', 'importacao/f2');
+    commitAt('2026-09-04T00:00:00Z', 'feat: coleta dos dados do relatório', 'relatorios/f1');
+  }, 60_000);
+
+  afterAll(() => {
+    removeRepo(dated);
+  });
+
+  it('a fase concluída traz quanto levou; as demais, null', () => {
+    expect(planView(dated, 'importacao', NOW).phases.map((p) => [p.id, p.durationDays])).toEqual([
+      ['f1', 2],
+      ['f2', 3],
+    ]);
+    expect(planView(dated, 'relatorios', NOW).phases.map((p) => [p.id, p.status, p.durationDays])).toEqual([
+      ['f1', 'concluida', 3],
+      ['f2', 'ativa', null],
+      ['f3', 'bloqueada', null],
+      ['f4', 'pendente', null],
+    ]);
+  });
+
+  it('plano sem meta tem previsão; plano concluído não; sem prioridade nem meta, tudo null', () => {
+    expect(planView(dated, 'relatorios', NOW)).toMatchObject({ priority: null, target: null, forecast: FORECAST, deadline: 'sem-meta' });
+    expect(planView(dated, 'importacao', NOW)).toMatchObject({ priority: null, target: null, forecast: null, deadline: 'concluido' });
+  });
+
+  it('prioridade e meta do frontmatter chegam com a situação da meta', () => {
+    const file = join(dated, '.dev/plans/relatorios.md');
+    const original = readFileSync(file, 'utf8');
+    try {
+      writeFileSync(file, original.replace('created: 2026-09-01\n', 'created: 2026-09-01\npriority: alta\ntarget: 2026-10-12\n'));
+      expect(planView(dated, 'relatorios', NOW)).toMatchObject({ priority: 'alta', target: '2026-10-12', forecast: FORECAST, deadline: 'em-risco' });
+
+      writeFileSync(file, original.replace('created: 2026-09-01\n', 'created: 2026-09-01\ntarget: 2026-10-30\n'));
+      expect(planView(dated, 'relatorios', NOW)).toMatchObject({ priority: null, target: '2026-10-30', deadline: 'no-prazo' });
+    } finally {
+      writeFileSync(file, original);
+    }
+  });
+
+  it('o ritmo vem do projeto inteiro: sem fases concluídas suficientes, não há previsão', () => {
+    // Com os dois planos do repositório da suíte (2 fases concluídas), o ritmo não existe.
+    expect(planView(dir, 'relatorios', NOW)).toMatchObject({ forecast: null, deadline: 'sem-meta' });
   });
 });

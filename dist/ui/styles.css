@@ -469,10 +469,68 @@ code {
 }
 
 .bd__plan {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* O título cede espaço e ganha reticências; o selo de prioridade nunca some. */
+.bd__plan-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Selo de prioridade: o texto diz o valor, a cor só reforça. */
+.prio {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.prio--alta {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.prio--media {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+/* Estado da meta: ícone + texto; atenção usa a cor de atenção, e a cor nunca é o único sinal. */
+.deadline {
+  font-weight: 550;
+}
+
+.deadline__icon {
+  margin-right: 5px;
+  font-size: 0.9em;
+}
+
+.deadline--atencao {
+  color: var(--atencao);
+}
+
+.deadline--ok {
+  color: var(--ok);
+}
+
+.deadline--neutro {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .bd__plan-id {
@@ -763,6 +821,7 @@ code {
 }
 
 .plan-row__meta,
+.plan-row__outlook,
 .plan-row__notes {
   color: var(--muted);
   font-size: var(--text-sm);

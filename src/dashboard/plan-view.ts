@@ -1,14 +1,13 @@
 import { posix } from 'node:path';
-import { git, readPlanSteps } from '../git/log';
+import { commitInfo, readPlanStepLog } from '../git/log';
 import { textList } from '../hooks/common';
-import { findPlan, planPhases } from '../plan/find';
+import { findPlan, listPlans, planPhases } from '../plan/find';
+import type { Priority } from '../plan/lint';
+import { type DeadlineStatus, outlook } from '../plan/pace';
 import { flattenSections, type Plan, type Section } from '../plan/parse';
-import { planStatus, type PhaseStatus } from '../plan/status';
+import { pacePlan, planStatusSafe, readPace, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
 import { type VerifyRecord, lastVerify } from './builderdev';
-
-/** Hashes por chamada do `git log --no-walk`, para não estourar o limite da linha de comando do Windows. */
-const HASHES_PER_CALL = 200;
 
 export interface CommitRef {
   hash: string;
@@ -42,6 +41,8 @@ export interface PhaseView {
   /** Falta o bloco `## fN · ...` no corpo do plano. */
   missingBody: boolean;
   lastVerify: VerifyRecord | null;
+  /** Dias corridos que a fase levou, com fração; `null` em fase não concluída ou sem início conhecido. */
+  durationDays: number | null;
   /** Do mais recente ao mais antigo. */
   commits: CommitRef[];
 }
@@ -59,6 +60,12 @@ export interface PlanView {
   path: string;
   branch: string | null;
   created: string | null;
+  priority: Priority | null;
+  /** Meta de entrega (AAAA-MM-DD); `null` quando ausente ou inválida. */
+  target: string | null;
+  /** Quando o plano termina no ritmo do projeto (ISO); `null` sem ritmo ou sem fase por fazer. */
+  forecast: string | null;
+  deadline: DeadlineStatus;
   /** Markdown cru das seções do plano, com links relativos já resolvidos para a raiz do projeto. */
   context: string | null;
   outOfScope: string | null;
@@ -73,14 +80,21 @@ export interface PlanView {
 
 /**
  * Dados da view de fluxo do plano `planId` em `dir`, lidos do arquivo, do git e do `metrics.jsonl` no momento.
- * Plano inexistente ou ilegível lança `ProjectError`.
+ * Plano inexistente ou ilegível lança `ProjectError`. `now` é o instante da previsão de entrega.
  */
-export function planView(dir: string, planId: string): PlanView {
-  const entry = findPlan(dir, planId);
+export function planView(dir: string, planId: string, now: Date = new Date()): PlanView {
+  const plans = listPlans(dir);
+  const entry = findPlan(dir, planId, plans);
   const { plan } = entry;
-  const steps = readPlanSteps(dir);
+  const { steps, dates } = readPlanStepLog(dir);
   const state = readState(dir);
-  const status = planStatus(entry, steps, state);
+  // O ritmo é do projeto inteiro, não só deste plano.
+  const statuses = plans.map((p) => planStatusSafe(p, steps, state));
+  const pacePlans = plans.map((p, i) => pacePlan(p, statuses[i]!));
+  const { pace, durations } = readPace(dir, pacePlans, dates);
+  const status = statuses[plans.indexOf(entry)]!;
+  const { forecast, deadline } = outlook(pacePlans[plans.indexOf(entry)]!, pace, state, now);
+  const durationOf = new Map(durations.filter((d) => d.plan === entry.id).map((d) => [d.phase, d.days]));
   const yaml = new Map(planPhases(plan).map((p) => [p.id, p.yaml.data]));
   const resolve = (md: string | null) => (md === null ? null : resolveLinks(md, posix.dirname(entry.path)));
 
@@ -90,7 +104,7 @@ export function planView(dir: string, planId: string): PlanView {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   const hashes = [...status.phases.flatMap((p) => p.commits), ...orphanRefs.flatMap((ref) => steps.get(ref)!)];
-  const commits = describeCommits(dir, hashes);
+  const commits = commitInfo(dir, hashes);
   const refs = (list: string[]) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: '', date: '' });
 
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
@@ -119,6 +133,7 @@ export function planView(dir: string, planId: string): PlanView {
       extraSections: extras.map((x) => ({ title: x.title, markdown: resolve(x.markdown)! })),
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
+      durationDays: p.status === 'concluida' ? (durationOf.get(p.id) ?? null) : null,
       commits: refs(p.commits),
     };
   });
@@ -129,6 +144,10 @@ export function planView(dir: string, planId: string): PlanView {
     path: entry.path,
     branch: stringField(plan.frontmatter.branch),
     created: dateField(plan.frontmatter.created),
+    priority: status.priority,
+    target: status.target,
+    forecast,
+    deadline,
     context: planSection('Contexto'),
     outOfScope: planSection('Fora do escopo'),
     constraints: planSection('Restrições herdadas'),
@@ -233,35 +252,6 @@ function resolveTarget(target: string, base: string): string | null {
   const joined = posix.normalize(posix.join(base, path));
   if (joined === '..' || joined.startsWith('../')) return null;
   return `${joined}${hash}`;
-}
-
-/** Hash curto, assunto e data de cada commit, com um `git log --no-walk` por lote. Hash sumido fica de fora. */
-function describeCommits(dir: string, hashes: string[]): Map<string, CommitRef> {
-  const unique = [...new Set(hashes)];
-  const out = new Map<string, CommitRef>();
-  for (let i = 0; i < unique.length; i += HASHES_PER_CALL) {
-    const batch = unique.slice(i, i + HASHES_PER_CALL);
-    let text: string;
-    try {
-      text = git(['log', '--no-walk=unsorted', '--format=%H%x1f%h%x1f%s%x1f%cI%x1e', ...batch, '--'], dir);
-    } catch {
-      // Algum hash sumiu (rebase, gc): um por vez, para salvar os que existem.
-      text = batch
-        .map((h) => {
-          try {
-            return git(['log', '-1', '--format=%H%x1f%h%x1f%s%x1f%cI%x1e', h, '--'], dir);
-          } catch {
-            return '';
-          }
-        })
-        .join('');
-    }
-    for (const record of text.split('\x1e')) {
-      const [hash, short, subject, date] = record.trim().split('\x1f');
-      if (hash && short) out.set(hash, { hash, short, subject: subject ?? '', date: date ?? '' });
-    }
-  }
-  return out;
 }
 
 function stringField(value: unknown): string | null {

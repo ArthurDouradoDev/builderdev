@@ -1,11 +1,12 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { readPlanSteps } from '../git/log';
+import { readPlanStepLog } from '../git/log';
 import { METRICS_FILE } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
 import { listPlans } from '../plan/find';
-import { lintPlanFile } from '../plan/lint';
-import { planStatus, type PhaseStatus, type PlanStatus } from '../plan/status';
+import { lintPlanFile, type Priority } from '../plan/lint';
+import { outlook, type DeadlineStatus } from '../plan/pace';
+import { pacePlan, planStatusSafe, readPace, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
 
@@ -24,6 +25,13 @@ export interface PlanSummary {
   title: string;
   /** `created` do frontmatter (AAAA-MM-DD), ou `null` quando ausente. */
   created: string | null;
+  /** Do frontmatter; ausente ou inválida vira `null`. */
+  priority: Priority | null;
+  /** Meta de entrega (AAAA-MM-DD); `null` quando ausente ou inválida. */
+  target: string | null;
+  /** Quando o plano termina no ritmo do projeto (ISO); `null` sem ritmo ou sem fase por fazer. */
+  forecast: string | null;
+  deadline: DeadlineStatus;
   phases: PhaseSummary[];
   done: number;
   total: number;
@@ -83,6 +91,8 @@ export interface BuilderdevInfo {
   lastVerify: VerifyRecord | null;
   memory: MemoryCounts;
   sync: SyncVersions;
+  /** Dias por fase: mediana das últimas fases concluídas do projeto; `null` com menos de `PACE_MIN`. */
+  pace: number | null;
 }
 
 export interface SyncVersions {
@@ -97,20 +107,22 @@ export interface SyncVersions {
 /**
  * Dados do BuilderDev de `dir` (raiz do projeto, com `.dev/plans`), lidos dos arquivos e do git no momento.
  * Plano ilegível vira um item com `error`; lança só quando o próprio git falha (o card já mostra o erro dele).
+ * `now` é o instante da previsão de entrega.
  */
-export function builderdevInfo(dir: string): BuilderdevInfo {
-  const steps = readPlanSteps(dir);
+export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevInfo {
+  const { steps, dates } = readPlanStepLog(dir);
   const state = readState(dir);
 
-  const plans = listPlans(dir).map((entry): PlanSummary => {
+  const entries = listPlans(dir);
+  const statuses = entries.map((entry) => planStatusSafe(entry, steps, state));
+  const pacePlans = entries.map((entry, i) => pacePlan(entry, statuses[i]!));
+  const { pace } = readPace(dir, pacePlans, dates);
+
+  const plans = entries.map((entry, i): PlanSummary => {
     const lintErrors = countLintErrors(join(dir, entry.path));
     const created = createdOf(entry.plan?.frontmatter.created);
-    let status: Pick<PlanStatus, 'title' | 'phases' | 'error'>;
-    try {
-      status = planStatus(entry, steps, state);
-    } catch (err) {
-      status = { title: '', phases: [], error: (err as Error).message };
-    }
+    const status = statuses[i]!;
+    const { forecast, deadline } = outlook(pacePlans[i]!, pace, state, now);
     const phases = status.phases.map((p) => ({ id: p.id, title: p.title, status: p.status, blockedBy: p.blockedBy }));
     const counts: Record<PhaseStatus, number> = { concluida: 0, ativa: 0, bloqueada: 0, pendente: 0 };
     for (const p of phases) counts[p.status]++;
@@ -118,6 +130,10 @@ export function builderdevInfo(dir: string): BuilderdevInfo {
       id: entry.id,
       title: status.title,
       created,
+      priority: status.priority,
+      target: status.target,
+      forecast,
+      deadline,
       phases,
       done: counts.concluida,
       total: phases.length,
@@ -140,6 +156,7 @@ export function builderdevInfo(dir: string): BuilderdevInfo {
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
     sync: syncVersions(dir),
+    pace,
   };
 }
 

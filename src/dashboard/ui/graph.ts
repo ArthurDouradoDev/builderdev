@@ -1,3 +1,4 @@
+import { formatDuration } from '../../plan/pace';
 import { type LayoutNode, layoutGraph } from '../layout';
 import type { PhaseStatus, PhaseView } from './api';
 import { STATUS_LABEL } from './cards';
@@ -110,20 +111,28 @@ export function renderGraph(phases: PhaseView[], selected: string, onSelect: (id
 function nodeButton(phase: PhaseView): HTMLButtonElement {
   const label = STATUS_LABEL[phase.status];
   const waiting = phase.status !== 'concluida' && phase.blockedBy.length ? `aguarda ${phase.blockedBy.join(', ')}` : '';
+  // Fase concluída com início conhecido mostra quanto levou no lugar do rótulo (o ícone ✓ já diz que terminou).
+  const took = phase.status === 'concluida' && phase.durationDays !== null ? `levou ${formatDuration(phase.durationDays)}` : '';
+  const extra = waiting || took;
   return h(
     'button',
     {
       type: 'button',
       class: `node node--${phase.status}`,
       'data-phase': phase.id,
-      'aria-label': `${phase.id} · ${phase.title || 'sem título'} — ${label}${waiting ? `, ${waiting}` : ''}`,
-      title: `${phase.id} · ${phase.title}${waiting ? `\n${waiting}` : ''}`,
+      'aria-label': `${phase.id} · ${phase.title || 'sem título'} — ${label}${extra ? `, ${extra}` : ''}`,
+      title: `${phase.id} · ${phase.title}${extra ? `\n${extra}` : ''}`,
     },
     h(
       'span',
       { class: 'node__head', 'aria-hidden': 'true' },
       h('span', { class: 'node__id' }, phase.id),
-      h('span', { class: 'node__status' }, h('span', { class: 'node__icon' }, STATUS_ICON[phase.status]), label),
+      h(
+        'span',
+        { class: 'node__status' },
+        h('span', { class: 'node__icon' }, STATUS_ICON[phase.status]),
+        phase.status === 'concluida' && phase.durationDays !== null ? formatDuration(phase.durationDays) : label,
+      ),
     ),
     h('span', { class: 'node__title', 'aria-hidden': 'true' }, phase.title || 'sem título'),
   );
