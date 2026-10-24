@@ -38,6 +38,9 @@ afterEach(() => {
   removeRepo(root);
 });
 
+/** As três linhas de nota que a mensagem vazia recebe, como comentário do git. */
+const NOTE_COMMENTS = '# Feito: <o que foi feito>\n# Desvios: <o que mudou em relação ao plano>\n# Pendente: <o que ficou para depois>\n';
+
 const trailerCount = (text: string) => text.match(/^Plan-Step: /gim)?.length ?? 0;
 
 describe('prepareCommitMsg', { timeout: 30_000 }, () => {
@@ -48,12 +51,20 @@ describe('prepareCommitMsg', { timeout: 30_000 }, () => {
     expect(readFileSync(msg, 'utf8')).toBe(GIT_TEMPLATE);
   });
 
-  it('mensagem vazia recebe o commit_msg da fase e o trailer, antes dos comentários do git', () => {
+  it('mensagem vazia recebe o commit_msg da fase, o trailer e as três linhas de nota comentadas, antes dos comentários do git', () => {
     startPhase(root, 'demo/f1');
     writeFileSync(msg, GIT_TEMPLATE);
 
     expect(prepareCommitMsg(msg, undefined, root).action).toBe('preenchido');
-    expect(readFileSync(msg, 'utf8')).toBe(`feat: primeira entrega\n\nPlan-Step: demo/f1\n${GIT_TEMPLATE}`);
+    expect(readFileSync(msg, 'utf8')).toBe(`feat: primeira entrega\n\nPlan-Step: demo/f1\n\n${NOTE_COMMENTS}${GIT_TEMPLATE}`);
+  });
+
+  it('mensagem vazia sem nenhum comentário do git também recebe as notas comentadas', () => {
+    startPhase(root, 'demo/f1');
+    writeFileSync(msg, '');
+
+    expect(prepareCommitMsg(msg, undefined, root).action).toBe('preenchido');
+    expect(readFileSync(msg, 'utf8')).toBe(`feat: primeira entrega\n\nPlan-Step: demo/f1\n\n${NOTE_COMMENTS}`);
   });
 
   it('mensagem vazia do commit -v: o diff depois da tesoura não conta como texto', () => {
@@ -73,6 +84,15 @@ describe('prepareCommitMsg', { timeout: 30_000 }, () => {
 
     expect(prepareCommitMsg(msg, 'message', root).action).toBe('trailer');
     expect(readFileSync(msg, 'utf8')).toBe('fix: corrige a borda\n\nDetalhe do corpo.\n\nPlan-Step: demo/f1\n');
+  });
+
+  it('mensagem já escrita não ganha as linhas de nota, nem com comentários do git depois', () => {
+    startPhase(root, 'demo/f1');
+    writeFileSync(msg, `fix: corrige a borda\n${GIT_TEMPLATE}`);
+
+    prepareCommitMsg(msg, 'message', root);
+
+    expect(readFileSync(msg, 'utf8')).not.toContain('# Feito:');
   });
 
   it('não duplica o trailer, nem troca o de outra fase', () => {
@@ -111,6 +131,7 @@ describe('prepareCommitMsg', { timeout: 30_000 }, () => {
     writeFileSync(msg, '\n; Please enter the commit message\n;\n');
 
     expect(prepareCommitMsg(msg, undefined, root).action).toBe('preenchido');
+    expect(readFileSync(msg, 'utf8')).toContain('\n; Feito: <o que foi feito>\n; Desvios: ');
   });
 
   it('fase ativa que não existe mais gera erro, que o CLI transforma em aviso', () => {
@@ -157,12 +178,21 @@ describe('prepare-commit-msg com git de verdade', { timeout: 60_000 }, () => {
       process.env.GIT_EDITOR = `cp "$1" "${seen}" #`;
       run('commit', '--allow-empty');
       const opened = readFileSync(seen, 'utf8');
-      expect(opened.startsWith('feat: primeira entrega\n\nPlan-Step: demo/f1\n\n#')).toBe(true);
+      expect(opened.startsWith(`feat: primeira entrega\n\nPlan-Step: demo/f1\n\n${NOTE_COMMENTS}`)).toBe(true);
     } finally {
       process.env.GIT_EDITOR = editor;
       rmSync(editorDir, { recursive: true, force: true });
     }
+    // As linhas de nota eram comentário: o commit final não as tem.
     expect(message()).toBe('feat: primeira entrega\n\nPlan-Step: demo/f1');
+  });
+
+  it('notas escritas à mão ficam no corpo, antes do trailer, e o git as reconhece', () => {
+    startPhase(root, 'demo/f1');
+    run('commit', '-q', '--allow-empty', '-m', 'feat: primeira entrega', '-m', 'Feito: a parte principal\nPendente: o tema escuro');
+
+    expect(message()).toBe('feat: primeira entrega\n\nFeito: a parte principal\nPendente: o tema escuro\nPlan-Step: demo/f1');
+    expect(git(root, 'log', '-1', '--format=%(trailers:key=Plan-Step,valueonly)').trim()).toBe('demo/f1');
   });
 
   it('commit -m: mantém a mensagem e acrescenta o trailer', () => {

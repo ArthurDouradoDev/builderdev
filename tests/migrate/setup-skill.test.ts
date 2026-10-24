@@ -183,4 +183,15 @@ describe('templates/CLAUDE.md', () => {
     expect(template).toContain('Plan-Step: <plano>/<fase>');
     expect(template).toContain('Closes-Idea: <slug>');
   });
+
+  it('ensina as três linhas de nota do commit da fase, antes do trailer', () => {
+    const flow = template.slice(template.indexOf('## Fluxo de fases'), template.indexOf('## Ao compactar'));
+
+    expect(flow).toContain('`Feito:`');
+    expect(flow).toContain('`Desvios:`');
+    expect(flow).toContain('`Pendente:`');
+    expect(flow).toContain('200 caracteres');
+    expect(flow).toContain('checklist de `### Validação visual`, junto com as notas do commit');
+    expect(flow.indexOf('as linhas de nota')).toBeLessThan(flow.indexOf('O trailer `Plan-Step` entra pelo git hook, depois delas'));
+  });
 });

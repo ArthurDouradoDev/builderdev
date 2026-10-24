@@ -6,6 +6,7 @@ import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
 import { listPlans, planPhases, type PlanEntry } from '../plan/find';
 import { lintPlanFile, type Priority } from '../plan/lint';
 import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
+import { noteHeadline, readResumeNote, type Confidence } from '../plan/notes';
 import { outlook, type DeadlineStatus } from '../plan/pace';
 import { changedFiles, outOfScope } from '../plan/scope';
 import { pacePlan, planStatusSafe, readPace, type PhaseStatus } from '../plan/status';
@@ -98,12 +99,20 @@ export interface BuilderdevInfo {
   next: NextPhase[];
   /** Com fase ativa: arquivos com mudança sem commit fora dos `files` dela (ver `outOfScope`). */
   outOfScope: string[];
+  /** Última nota de retomada da fase ativa (`/wrap`); `null` sem fase ativa ou sem nota. */
+  note: ActiveNote | null;
   /** Último `verify` da fase ativa; `null` sem fase ativa ou sem registro. */
   lastVerify: VerifyRecord | null;
   memory: MemoryCounts;
   sync: SyncVersions;
   /** Dias por fase: mediana das últimas fases concluídas do projeto; `null` com menos de `PACE_MIN`. */
   pace: number | null;
+}
+
+/** O que o card mostra da nota de retomada: a linha que diz onde parou e a confiança. */
+export interface ActiveNote {
+  headline: string;
+  confidence: Confidence | null;
 }
 
 export interface SyncVersions {
@@ -169,6 +178,7 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     active,
     next,
     outOfScope: active?.status === 'ativa' ? changesOutsideScope(dir, entries, active) : [],
+    note: active?.status === 'ativa' ? activeNote(dir, active) : null,
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
     sync: syncVersions(dir),
@@ -182,6 +192,13 @@ function changesOutsideScope(dir: string, entries: PlanEntry[], active: Pick<Act
   const phase = entry?.plan && planPhases(entry.plan).find((p) => p.id === active.phase);
   const files = phase ? textList(phase.yaml.data.files) : [];
   return files.length ? outOfScope(files, changedFiles(dir)) : [];
+}
+
+/** A nota de retomada da fase ativa, em resumo; `null` sem nota ou sem nada que dizer nela. */
+function activeNote(dir: string, active: Pick<ActivePhase, 'plan' | 'phase'>): ActiveNote | null {
+  const note = readResumeNote(dir, active.plan, active.phase);
+  const headline = note && noteHeadline(note);
+  return note && headline ? { headline, confidence: note.confidence } : null;
 }
 
 function syncVersions(dir: string): SyncVersions {

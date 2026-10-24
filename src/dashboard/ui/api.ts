@@ -3,8 +3,9 @@ import type { Scan } from '../scan';
 import type { ProjectPage } from '../server';
 
 export type { Alert } from '../alerts';
-export type { BuilderdevInfo, PlanSummary, VerifyRecord } from '../builderdev';
-export type { CommitRef, OrphanPhase, PhaseView, PlanView } from '../plan-view';
+export type { ActiveNote, BuilderdevInfo, PlanSummary, VerifyRecord } from '../builderdev';
+export type { CommitRef, LaterItem, OrphanPhase, PhaseView, PlanView } from '../plan-view';
+export type { Confidence, PhaseNotes } from '../../plan/notes';
 export type { Priority } from '../../plan/lint';
 export type { DeadlineStatus } from '../../plan/pace';
 export type { PhaseStatus } from '../../plan/status';

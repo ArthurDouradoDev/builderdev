@@ -22,8 +22,10 @@ import { formatSplit, splitFiles } from './migrate/split';
 import { brief } from './plan/brief';
 import { PLANS_DIR, ProjectError, findPlan, findProjectRoot, listPlans, parsePhaseRef } from './plan/find';
 import { formatReport, lintPlanFile, type FileReport } from './plan/lint';
+import { isNotePath, lintNote, lintNotes } from './plan/notes';
 import { formatOutlookLine, outlook } from './plan/pace';
 import { formatPlanStatus, pacePlan, planStatusSafe, readPace } from './plan/status';
+import { buildProjectReport, formatProjectReport } from './report';
 import { clearState, readState, startPhase } from './state';
 import { buildReport, formatReport as formatStats, isIsoDate } from './stats/report';
 import { applySync, checkSync, formatCheck } from './sync';
@@ -32,7 +34,7 @@ import { defaultProjectsDir } from './stats/transcripts';
 const USAGE = `uso: builderdev <comando> [opções]
 
 comandos:
-  lint [caminhos...]          valida planos, entradas de memory/ e errors/ e o .dev/CLAUDE.md
+  lint [caminhos...]          valida planos, entradas de memory/ e errors/, o .dev/CLAUDE.md e as notas de retomada
                               (padrão: o projeto inteiro); sai com 1 se houver erro
   init [pasta]                cria a estrutura .dev/ no projeto (padrão: pasta atual)
   sync [--check] [--json]     compara com o plugin instalado o que ele copiou para o projeto e atualiza
@@ -50,6 +52,8 @@ comandos:
         [--force]             ativa mesmo com dependências pendentes
   stop                        limpa a fase ativa
   brief [plano/fase]          imprime só a fase ativa (ou a indicada), com Contexto e Fora do escopo
+  report [--json]             estado do projeto em até 4000 caracteres, para o /panorama: planos e previsão,
+                              próximo passo, alertas, nota de retomada, notas dos últimos commits de fase
   stats [--project <caminho>] [--split-at <AAAA-MM-DD>] [--json]
                               métricas por sessão dos históricos do Claude Code e medianas antes e depois da data
   migrate split <arquivos...> divide MEMORY.md, ERRORS.md etc. pelos títulos em candidatos em .dev/.local/migration/
@@ -75,10 +79,11 @@ const commands: Record<string, Command> = {
     const root = findProjectRoot(cwd);
     const mdFiles = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.md')).sort().map((f) => join(dir, f));
 
-    // Sem argumentos: planos, entradas de memória, orçamento dos índices e .dev/CLAUDE.md do projeto.
+    // Sem argumentos: planos, entradas de memória, orçamento dos índices, .dev/CLAUDE.md e notas de retomada do projeto.
     const plans: string[] = [];
     const entries: string[] = [];
     const claudeMds: string[] = [];
+    const notes: string[] = [];
     let missing = 0;
     if (!positionals.length && existsSync(join(root, PLANS_DIR))) plans.push(...mdFiles(join(root, PLANS_DIR)));
     for (const target of positionals) {
@@ -90,6 +95,7 @@ const commands: Record<string, Command> = {
       }
       for (const file of statSync(abs).isDirectory() ? mdFiles(abs) : [abs]) {
         if (isEntryPath(file)) entries.push(file);
+        else if (isNotePath(file)) notes.push(file);
         else if (trackOfPath(file)) continue; // index.md gerado
         else if (basename(file) === 'CLAUDE.md') claudeMds.push(file);
         else plans.push(file);
@@ -100,6 +106,7 @@ const commands: Record<string, Command> = {
       ...plans.map((file) => ({ file, problems: lintPlanFile(file) })),
       ...(positionals.length ? (entries.length ? lintMemory(root, entries) : []) : lintMemory(root)),
       ...claudeMds.map((file) => ({ file, problems: lintClaudeMd(file) })),
+      ...(positionals.length ? notes.map((file) => ({ file, problems: lintNote(readFileSync(file, 'utf8')) })) : lintNotes(root)),
     ].map((r) => ({ ...r, file: relative(cwd, r.file).split(sep).join('/') }));
     if (!reports.length) {
       if (!missing) console.log('nada a validar: nenhum plano nem entrada de memória encontrado');
@@ -246,6 +253,16 @@ const commands: Record<string, Command> = {
     const root = findProjectRoot();
     const hits = recall(root, terms);
     console.log(hits.length ? formatRecall(root, hits, { full: values.full }) : `nenhuma entrada coincide com: ${terms.join(' ')}`);
+    return 0;
+  },
+
+  async report(args) {
+    const { values } = parseArgs({ args, allowPositionals: false, options: { json: { type: 'boolean' } } });
+    const root = findProjectRoot();
+    if (!existsSync(join(root, '.dev'))) throw new ProjectError('nenhuma pasta .dev/ encontrada: rode builderdev init antes');
+    const now = new Date();
+    const report = await buildProjectReport(root, now);
+    console.log(values.json ? JSON.stringify(report, null, 2) : formatProjectReport(report, now));
     return 0;
   },
 

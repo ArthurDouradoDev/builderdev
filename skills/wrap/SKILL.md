@@ -1,15 +1,15 @@
 ---
 name: wrap
-description: Fim de sessão. Decide se algo desta sessão merece virar entrada em .dev/memory ou .dev/errors pelo critério de durabilidade e registra no máximo uma entrada, validada por builderdev lint. "Nada a registrar" é um resultado válido.
+description: Fim de sessão. Decide se algo desta sessão merece virar entrada em .dev/memory ou .dev/errors pelo critério de durabilidade e registra no máximo uma entrada, validada por builderdev lint. "Nada a registrar" é um resultado válido. Com fase ativa, deixa também a nota local de retomada.
 disable-model-invocation: true
 argument-hint: "[aprendizado a considerar]"
 ---
 
 # Wrap
 
-Feche a sessão registrando o aprendizado que vale guardar, se houver um. Indicação do usuário (pode estar vazia): $ARGUMENTS
+Feche a sessão registrando o aprendizado que vale guardar, se houver um, e, com fase ativa, a nota de retomada. Indicação do usuário (pode estar vazia): $ARGUMENTS
 
-Siga os cinco passos abaixo, nesta ordem. A decisão e a redação são suas; formato, tamanho e índices são validados por script.
+Siga os seis passos abaixo, nesta ordem. A decisão e a redação são suas; formato, tamanho e índices são validados por script.
 
 ## 1. Aplique o critério de durabilidade
 
@@ -25,7 +25,7 @@ Passa no critério:
 
 Não passa, nunca: narrativa da sessão, lista do que foi mudado (o git já registra), o que o próprio código ou um comentário nele já deixa claro, e passos de rotina.
 
-Se nada passa, responda "nada a registrar" com o motivo em uma linha e termine aqui. Esse é um resultado válido, não uma falha.
+Se nada passa, anote "nada a registrar" com o motivo em uma linha e vá direto ao passo 5. Esse é um resultado válido, não uma falha.
 
 ## 2. Procure se já existe
 
@@ -64,6 +64,21 @@ builderdev reindex
 
 Corrija o que o `lint` apontar na entrada e rode de novo até sair sem erro. Avisos de `corpus-module` ou `corpus-tag` sugerem um valor já usado: troque por ele.
 
-## 5. Reporte em 2 a 3 linhas
+## 5. Deixe a nota de retomada
 
-Escreva o que foi registrado (criado ou atualizado), o caminho da entrada e por que passou no critério de durabilidade. Se nada foi registrado, a resposta do passo 1 já é o relatório.
+Só com fase ativa: leia `plan` e `phase` em `.dev/.local/state.json`. Sem esse arquivo, não há fase ativa: pule este passo.
+
+Sobrescreva `.dev/.local/notes/<plano>--<fase>.md` (crie a pasta se faltar) com **no máximo 8 linhas**, uma por rótulo, para quem retomar a fase, inclusive você numa sessão nova:
+
+```
+Parou: onde o trabalho parou, em uma frase
+Próximo: o primeiro passo ao retomar
+Trava: o que impede de avançar, ou "nada"
+Confiança: alta | média | baixa
+```
+
+`Confiança` é a chance de a fase fechar como está no plano: `alta` se os arquivos e o `verify` do plano bastam, `baixa` se o plano precisa mudar. É retomada, não registro: a nota fica fora do git e não passa pelo critério de durabilidade. Escreva sempre que houver fase ativa, ainda que o passo 1 tenha dado "nada a registrar". O `builderdev lint` avisa de nota com mais de 8 linhas.
+
+## 6. Reporte em 2 a 4 linhas
+
+Escreva o que foi registrado (criado ou atualizado), o caminho da entrada e por que passou no critério de durabilidade; se nada foi registrado, o motivo do passo 1. Com fase ativa, acrescente o caminho da nota de retomada e a confiança que você deu.

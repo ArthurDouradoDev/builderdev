@@ -1,6 +1,6 @@
 import { formatAge } from '../alerts';
 import { DEADLINE_LABEL, PACE_MIN, deadlineText, formatPace, localDay, shortDate } from '../../plan/pace';
-import type { Alert, BuilderdevInfo, DeadlineStatus, PhaseStatus, PlanSummary, Priority, Project } from './api';
+import type { Alert, BuilderdevInfo, Confidence, DeadlineStatus, PhaseStatus, PlanSummary, Priority, Project } from './api';
 import { formatDate, h, plural } from './dom';
 import { routeHash } from './router';
 
@@ -16,6 +16,9 @@ export const STATUS_LABEL: Record<PhaseStatus, string> = {
 
 /** Forma exibida da prioridade (PRIORITY_LABEL em src/plan/status.ts). */
 export const PRIORITY_LABEL: Record<Priority, string> = { alta: 'alta', media: 'média', baixa: 'baixa' };
+
+/** Forma exibida da confiança da nota de retomada (CONFIDENCE_LABEL em src/plan/notes.ts, que lê arquivos). */
+export const CONFIDENCE_LABEL: Record<Confidence, string> = { alta: 'alta', media: 'média', baixa: 'baixa' };
 
 type Tone = 'atencao' | 'ok' | 'neutro';
 type Outlook = Pick<PlanSummary, 'deadline' | 'target' | 'forecast'>;
@@ -247,6 +250,7 @@ function renderBuilderdev(el: HTMLElement, bd: BuilderdevInfo, now: number, proj
   }
 
   $('.bd__active').append(...activeLine(bd, current));
+  renderNote($('.bd__note'), bd);
 
   const verify = $('.bd__verify');
   if (!bd.active) {
@@ -274,6 +278,23 @@ function renderBuilderdev(el: HTMLElement, bd: BuilderdevInfo, now: number, proj
 
   const { knowledge, bugs, repeated } = bd.memory;
   $('.bd__memory').textContent = `memória ${knowledge} · erros ${bugs}${repeated ? ` (${plural(repeated, 'repetido', 'repetidos')})` : ''}`;
+}
+
+/** "✎ parou no cálculo de folga · conf. média": a nota de retomada da fase ativa; o texto inteiro fica no `title`. */
+function renderNote(el: HTMLElement, bd: BuilderdevInfo): void {
+  if (!bd.note) {
+    el.remove();
+    return;
+  }
+  const { headline, confidence } = bd.note;
+  el.hidden = false;
+  el.title = `nota de retomada (${bd.active?.plan}/${bd.active?.phase})`;
+  el.append(
+    h('span', { class: 'bd__note-icon', 'aria-hidden': 'true' }, '✎'),
+    h('span', { class: 'sr-only' }, 'nota de retomada: '),
+    h('span', { class: 'bd__note-text' }, headline),
+    ...(confidence ? [` · conf. ${CONFIDENCE_LABEL[confidence]}`] : []),
+  );
 }
 
 function activeLine(bd: BuilderdevInfo, current: PlanSummary | undefined): Array<string | Node> {

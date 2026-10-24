@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { hooksDir, installHook, uninstallHook } from '../../src/git/hooks-install';
 import { CONTEXT_MAX, buildContext, sessionStart } from '../../src/hooks/session-start';
 import { init } from '../../src/init';
+import { NOTES_DIR } from '../../src/plan/notes';
 import { startPhase } from '../../src/state';
 import { SYNC_FILE, currentPlugin } from '../../src/sync';
 import { buildCli, runHook, type BuiltCli } from '../helpers/cli';
@@ -151,6 +152,69 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
 
     rmSync(join(root, SYNC_FILE));
     expect(versionLine()).toBe(`Aviso: projeto sem registro de versão, plugin ${plugin}; /builderdev:sync compara e atualiza`);
+  });
+
+  describe('nota de retomada', () => {
+    const PREFIX = 'Nota de retomada: ';
+    const writeNote = (text: string, name = 'demo--f2.md') => {
+      mkdirSync(join(root, NOTES_DIR), { recursive: true });
+      writeFileSync(join(root, NOTES_DIR, name), text);
+    };
+
+    it('com fase ativa, a nota entra numa linha, logo depois da verificação', () => {
+      writeNote('Parou: no cálculo de folga\nPróximo: tratar plano sem meta\nTrava: nada\nConfiança: média\n');
+
+      const lines = buildContext(root).split('\n');
+
+      expect(lines.slice(3, 6)).toEqual([
+        'Verificação: npm run typecheck · npx vitest run tests/f2',
+        `${PREFIX}Parou: no cálculo de folga · Próximo: tratar plano sem meta · Trava: nada · Confiança: média`,
+        'Detalhes da fase: builderdev brief',
+      ]);
+    });
+
+    it('nota de 2000 caracteres é cortada em 600, com o marcador do arquivo', () => {
+      writeNote(`Parou: ${'x'.repeat(2000)}\n`);
+
+      const line = buildContext(root).split('\n').find((l) => l.startsWith(PREFIX))!;
+      const note = line.slice(PREFIX.length);
+
+      expect(note).toHaveLength(600);
+      expect(note.endsWith(' [cortado: .dev/.local/notes/demo--f2.md]')).toBe(true);
+    });
+
+    it('sem fase ativa a nota é ignorada, e a de outra fase também', () => {
+      writeNote('Parou: na f1\n', 'demo--f1.md');
+      expect(buildContext(root)).not.toContain(PREFIX);
+
+      writeNote('Parou: na f2\n');
+      rmSync(join(root, '.dev/.local/state.json'));
+      expect(buildContext(root)).not.toContain(PREFIX);
+    });
+
+    it('nota vazia não deixa linha', () => {
+      writeNote('\n  \n');
+
+      expect(buildContext(root)).not.toContain(PREFIX);
+    });
+
+    it('com índice enorme, a nota sobrevive ao corte e o total cabe no teto', () => {
+      writeNote(`Parou: ${'y'.repeat(2000)}\n`);
+      for (let i = 0; i < 80; i++) {
+        const slug = 'entrada-' + String(i).padStart(3, '0');
+        writeFileSync(
+          join(root, '.dev/memory/' + slug + '.md'),
+          ['---', 'track: conhecimento', 'type: padrao', 'module: modulo-' + (i % 4), 'summary: ' + 'Resumo longo da entrada para encher o índice '.repeat(2).trim() + ' ' + i, 'tags: [enchimento]', 'created: 2026-01-01', '---', '', '# ' + slug, ''].join('\n'),
+        );
+      }
+      sessionStart(root, { source: 'startup' }); // regenera os índices
+
+      const context = buildContext(root);
+
+      expect(context.length).toBeLessThanOrEqual(CONTEXT_MAX);
+      expect(context.split('\n').filter((l) => l.startsWith(PREFIX))).toHaveLength(1);
+      expect(context.split('\n').some((l) => /^ {2}\[\+\d+ linhas: builderdev reindex\]$/.test(l))).toBe(true);
+    });
   });
 
   describe('próximo passo e alertas de planejamento', () => {

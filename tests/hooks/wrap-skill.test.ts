@@ -26,6 +26,28 @@ describe('skills/wrap/SKILL.md', () => {
     expect(text.indexOf('nada a registrar')).toBeLessThan(limit);
   });
 
+  it('"nada a registrar" não encerra o wrap: segue para a nota de retomada', () => {
+    expect(text).toContain('vá direto ao passo 5');
+    expect(text).not.toContain('termine aqui');
+  });
+
+  it('deixa a nota de retomada depois do registro da memória, só com fase ativa', () => {
+    const memory = text.indexOf('## 4. Valide');
+    const note = text.indexOf('## 5. Deixe a nota de retomada');
+    const report = text.indexOf('## 6. Reporte');
+
+    expect(memory).toBeGreaterThan(0);
+    expect(note).toBeGreaterThan(memory);
+    expect(report).toBeGreaterThan(note);
+    const step = text.slice(note, report);
+    expect(step).toContain('.dev/.local/state.json');
+    expect(step).toContain('Sem esse arquivo, não há fase ativa: pule este passo.');
+    expect(step).toContain('.dev/.local/notes/<plano>--<fase>.md');
+    expect(step).toContain('no máximo 8 linhas');
+    for (const label of ['Parou:', 'Próximo:', 'Trava:', 'Confiança: alta | média | baixa']) expect(step).toContain(label);
+    expect(step).toContain('fora do git');
+  });
+
   it('valida e reindexa pelo script', () => {
     expect(text).toContain('builderdev entry new');
     expect(text).toContain('builderdev lint');

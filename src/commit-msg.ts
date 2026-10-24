@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { TRAILER_KEY, git } from './git/log';
 import { findPhase, findPlan, findProjectRoot } from './plan/find';
+import { NOTE_PREFIXES } from './plan/notes';
 import { readState } from './state';
 
 export interface CommitMsgResult {
@@ -14,8 +15,9 @@ const REPLAY_STATE = ['rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVER
 
 /**
  * `builderdev commit-msg <arquivo> [origem]`, chamado pelo `prepare-commit-msg`.
- * Sem fase ativa, em merge ou squash, não faz nada. Mensagem vazia recebe o `commit_msg` da fase;
- * em todos os casos tratados, o trailer `Plan-Step: <plano>/<fase>` entra uma vez só.
+ * Sem fase ativa, em merge ou squash, não faz nada. Mensagem vazia recebe o `commit_msg` da fase, seguido das linhas
+ * `Feito:`, `Desvios:` e `Pendente:` como comentário; em todos os casos tratados, o trailer
+ * `Plan-Step: <plano>/<fase>` entra uma vez só.
  */
 export function prepareCommitMsg(file: string, source?: string, cwd = process.cwd()): CommitMsgResult {
   if (source === 'merge' || source === 'squash') return { action: 'ignorado', reason: source };
@@ -35,9 +37,12 @@ export function prepareCommitMsg(file: string, source?: string, cwd = process.cw
 
   let filled = false;
   const commitMsg = phase.yaml.data.commit_msg;
-  if (typeof commitMsg === 'string' && commitMsg.trim() && isEmptyMessage(original, commentPrefix(cwd))) {
+  const comment = commentPrefix(cwd);
+  if (typeof commitMsg === 'string' && commitMsg.trim() && isEmptyMessage(original, comment)) {
     const rest = original.startsWith('\n') || original === '' ? original : `\n${original}`;
-    writeFileSync(path, `${commitMsg.trim()}\n${rest}`);
+    // As notas vão como comentário: quem as quer tira o prefixo, e as que sobrarem somem do commit.
+    const notes = NOTE_PREFIXES.map(({ label, hint }) => `${comment} ${label}: <${hint}>\n`).join('');
+    writeFileSync(path, `${commitMsg.trim()}\n\n${notes}${rest}`);
     filled = true;
   }
 

@@ -1,5 +1,5 @@
 import { formatDuration } from '../../plan/pace';
-import type { CommitRef, PhaseView, VerifyRecord } from './api';
+import type { CommitRef, PhaseNotes, PhaseView, VerifyRecord } from './api';
 import { STATUS_LABEL, ago } from './cards';
 import { h, markdown } from './dom';
 import { STATUS_ICON } from './graph';
@@ -164,9 +164,27 @@ function verifyResult(phase: PhaseView, now: number): HTMLElement {
   return h('div', {}, el, h('p', { class: 'verify__details' }, details.join(' · ')));
 }
 
+/** Rótulos das notas do commit (NOTE_PREFIXES em src/plan/notes.ts, que lê arquivos e não entra no bundle). */
+const NOTE_LABELS: Array<{ key: keyof PhaseNotes; label: string }> = [
+  { key: 'done', label: 'Feito' },
+  { key: 'deviations', label: 'Desvios' },
+  { key: 'pending', label: 'Pendente' },
+];
+
+/** Feito, Desvios e Pendente do commit que fechou a fase; `null` quando o commit não traz nenhum. */
+function notesList(notes: PhaseNotes): HTMLElement | null {
+  const rows = NOTE_LABELS.filter(({ key }) => notes[key]);
+  if (!rows.length) return null;
+  return h(
+    'dl',
+    { class: 'notes' },
+    ...rows.flatMap(({ key, label }) => [h('dt', { class: `notes__label notes__label--${key}` }, label), h('dd', { class: 'notes__text' }, notes[key])]),
+  );
+}
+
 function commitBlock(plan: string, phase: PhaseView, now: number): HTMLElement {
   if (phase.commits.length) {
-    return h('ul', { class: 'commits' }, ...phase.commits.map((c) => commitItem(c, now)));
+    return h('div', {}, notesList(phase.notes), h('ul', { class: 'commits' }, ...phase.commits.map((c) => commitItem(c, now))));
   }
   const message = `${phase.commitMsg ?? '(sem commit_msg no YAML)'}\n\nPlan-Step: ${plan}/${phase.id}`;
   return h('div', {}, h('p', { class: 'phase__hint' }, 'Mensagem sugerida'), h('pre', { class: 'commit-msg' }, h('code', {}, message)));

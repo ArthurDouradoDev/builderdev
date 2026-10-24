@@ -56,6 +56,8 @@ export function renderPlanPage(project: string, view: PlanView, requested: strin
     ),
   );
 
+  if (view.later.length) page.querySelector('.plan-head')!.append(laterList(project, view));
+
   if (view.context !== null) {
     page.append(h('section', { class: 'context', 'aria-label': 'Contexto' }, h('h2', { class: 'context__label' }, 'Contexto'), markdown(view.context, '', 3)));
   }
@@ -112,6 +114,27 @@ export function renderPlanPage(project: string, view: PlanView, requested: strin
     phase: selected,
     focusPhase: (id) => graph.el.querySelector<HTMLButtonElement>(`[data-phase="${CSS.escape(id)}"]`)?.focus(),
   };
+}
+
+/** "Ficou para depois": o `Pendente:` dos commits das fases concluídas; cada item leva à fase que o deixou. */
+function laterList(project: string, view: PlanView): HTMLElement {
+  return h(
+    'section',
+    { class: 'later', 'aria-labelledby': 'later-title' },
+    h('h2', { class: 'later__label', id: 'later-title' }, 'Ficou para depois'),
+    h(
+      'ul',
+      { class: 'later__list' },
+      ...view.later.map((item) =>
+        h(
+          'li',
+          { class: 'later__item' },
+          h('a', { class: 'later__phase mono', href: routeHash({ view: 'plan', name: project, plan: view.id, phase: item.phase }), title: item.title }, item.phase),
+          ` ${item.text}`,
+        ),
+      ),
+    ),
+  );
 }
 
 /** Faixa de uma linha com o essencial de cada item; "ver tudo" abre a lista completa. */

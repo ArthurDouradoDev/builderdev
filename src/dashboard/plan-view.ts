@@ -3,6 +3,7 @@ import { commitInfo, git, readPlanStepLog } from '../git/log';
 import { textList } from '../hooks/common';
 import { findPlan, listPlans, planPhases } from '../plan/find';
 import type { Priority } from '../plan/lint';
+import { type PhaseNotes, mergeNotes, notesFor } from '../plan/notes';
 import { type DeadlineStatus, outlook } from '../plan/pace';
 import { outOfScope } from '../plan/scope';
 import { flattenSections, type Plan, type Section } from '../plan/parse';
@@ -46,8 +47,17 @@ export interface PhaseView {
   durationDays: number | null;
   /** Fase concluída: arquivos dos commits dela fora dos `files` declarados (`.dev/` e `dist/` não contam). */
   outOfScope: string[];
+  /** Fase concluída: as linhas `Feito:`, `Desvios:` e `Pendente:` dos commits dela; vazio sem nenhuma. */
+  notes: PhaseNotes;
   /** Do mais recente ao mais antigo. */
   commits: CommitRef[];
+}
+
+/** O que uma fase concluída deixou pendente, segundo o commit dela. */
+export interface LaterItem {
+  phase: string;
+  title: string;
+  text: string;
 }
 
 export interface OrphanPhase {
@@ -75,6 +85,8 @@ export interface PlanView {
   constraints: string | null;
   /** Fase ativa deste clone, quando é deste plano. */
   activePhase: string | null;
+  /** "Ficou para depois": o `Pendente:` de cada fase concluída que tem um, na ordem das fases. */
+  later: LaterItem[];
   done: number;
   total: number;
   phases: PhaseView[];
@@ -109,6 +121,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
   const hashes = [...status.phases.flatMap((p) => p.commits), ...orphanRefs.flatMap((ref) => steps.get(ref)!)];
   const commits = commitInfo(dir, hashes);
   const refs = (list: string[]) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: '', date: '' });
+  const notes = notesFor(dir, status.phases.filter((p) => p.status === 'concluida').flatMap((p) => p.commits));
 
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
   const planSection = (name: string) => resolve(sectionText(plan, level2.find((s) => sameTitle(s.title, name))));
@@ -139,6 +152,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
       durationDays: p.status === 'concluida' ? (durationOf.get(p.id) ?? null) : null,
       outOfScope: p.status === 'concluida' ? outOfScope(files, commitFiles(dir, p.commits)) : [],
+      notes: p.status === 'concluida' ? mergeNotes(p.commits.map((hash) => notes.get(hash) ?? {})) : {},
       commits: refs(p.commits),
     };
   });
@@ -157,6 +171,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     outOfScope: planSection('Fora do escopo'),
     constraints: planSection('Restrições herdadas'),
     activePhase: state?.plan === entry.id && known.has(state.phase) ? state.phase : null,
+    later: phases.flatMap((p) => (p.notes.pending ? [{ phase: p.id, title: p.title, text: p.notes.pending }] : [])),
     done: phases.filter((p) => p.status === 'concluida').length,
     total: phases.length,
     phases,

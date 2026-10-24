@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { alertsFor } from '../../src/dashboard/alerts';
 import { METRICS_TAIL_BYTES, builderdevInfo, lastVerify } from '../../src/dashboard/builderdev';
+import { NOTES_DIR, notePath } from '../../src/plan/notes';
 import { clearState, writeState } from '../../src/state';
 import { commit, git, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
 
@@ -100,6 +101,19 @@ describe('builderdevInfo', { timeout: 30_000 }, () => {
     expect(info.next).toEqual([
       expect.objectContaining({ plan: 'relatorios', phase: 'f2', title: 'Geração do PDF', active: true, deadline: 'sem-meta' }),
     ]);
+  });
+
+  it('note: a nota de retomada da fase ativa chega com a linha de onde parou e a confiança', () => {
+    expect(builderdevInfo(dir).note).toBeNull();
+
+    mkdirSync(join(dir, NOTES_DIR), { recursive: true });
+    writeFileSync(join(dir, notePath('relatorios', 'f2')), 'Parou: no layout do PDF\nPróximo: paginar a tabela\nConfiança: média\n');
+    writeFileSync(join(dir, notePath('relatorios', 'f3')), 'Parou: na f3\n');
+    expect(builderdevInfo(dir).note).toEqual({ headline: 'no layout do PDF', confidence: 'media' });
+
+    // Sem fase ativa, a nota de uma fase não aparece.
+    clearState(dir);
+    expect(builderdevInfo(dir).note).toBeNull();
   });
 
   it('currentPlan: sem fase ativa, o mais recente com fase não concluída, mesmo que outro seja mais novo', () => {

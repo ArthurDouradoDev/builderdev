@@ -372,3 +372,46 @@ describe('planView: duração das fases e previsão', { timeout: 60_000 }, () =>
     expect(planView(dir, 'relatorios', NOW)).toMatchObject({ forecast: null, deadline: 'sem-meta' });
   });
 });
+
+describe('planView: notas dos commits e "Ficou para depois"', { timeout: 60_000 }, () => {
+  let repo: string;
+
+  /** Commit vazio da fase, com o corpo (as linhas de nota) entre o assunto e o trailer. */
+  function commitPhase(subject: string, ref: string, body?: string) {
+    git(repo, 'commit', '-q', '--allow-empty', '-m', subject, ...(body ? ['-m', body] : []), '--trailer', 'Plan-Step: ' + ref);
+  }
+
+  beforeAll(() => {
+    repo = makeRepo('builderdev notas do commit ');
+    writePlan(repo, 'n', planSource('n', [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }]));
+    commitPhase('feat: f1', 'n/f1', 'Feito: varredura e cards\nDesvios: gitAsync ganhou env\nPendente: tema escuro do grafo');
+    commitPhase('feat: f2', 'n/f2');
+    commitPhase('fix: f2, ajuste', 'n/f2', 'Feito: ajuste da f2\nPendente: documentar a f2');
+    commitPhase('feat: f3', 'n/f3', 'Feito: só isto');
+  }, 60_000);
+
+  afterAll(() => {
+    removeRepo(repo);
+  });
+
+  it('a fase concluída traz as notas do commit; de vários commits, vale a mais recente de cada tipo', () => {
+    const [f1, f2, f3, f4] = planView(repo, 'n').phases;
+
+    expect(f1!.notes).toEqual({ done: 'varredura e cards', deviations: 'gitAsync ganhou env', pending: 'tema escuro do grafo' });
+    expect(f2!.notes).toEqual({ done: 'ajuste da f2', pending: 'documentar a f2' });
+    expect(f3!.notes).toEqual({ done: 'só isto' });
+    expect(f4!.notes).toEqual({});
+  });
+
+  it('"Ficou para depois" junta o Pendente das fases, na ordem delas, e deixa de fora quem não tem', () => {
+    expect(planView(repo, 'n').later).toEqual([
+      { phase: 'f1', title: 'Fase f1', text: 'tema escuro do grafo' },
+      { phase: 'f2', title: 'Fase f2', text: 'documentar a f2' },
+    ]);
+  });
+
+  it('fase que não foi concluída não tem notas, e plano sem notas nos commits tem a lista vazia', () => {
+    expect(planView(dir, 'completo').later).toEqual([]);
+    expect(planView(dir, 'completo').phases.map((p) => p.notes)).toEqual([{}, {}]);
+  });
+});

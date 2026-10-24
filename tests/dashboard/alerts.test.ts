@@ -102,6 +102,7 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
     active: { plan: 'v2', phase: 'f2', title: 'Dois', startedAt: before(60 * MINUTE), status: 'ativa', blockedBy: [] },
     next: [],
     outOfScope: [],
+    note: null,
     lastVerify: { result: 'aprovado', at: before(5 * MINUTE), command: null, durationMs: 1000, log: null },
     memory: { knowledge: 3, bugs: 1, repeated: 0 },
     sync: { project: '0.3.0', plugin: '0.3.0', recorded: true },

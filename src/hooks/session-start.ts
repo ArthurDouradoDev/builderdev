@@ -8,6 +8,7 @@ import { reindex } from '../memory/reindex';
 import { INDEX_FILE, TRACKS, TRACK_DIRS, type Track } from '../memory/schema';
 import { findPhase, findPlan, listPlans } from '../plan/find';
 import { nextPhases, nextPlans, nextState } from '../plan/next';
+import { injectableNote, notePath, readResumeNote } from '../plan/notes';
 import { outlook, deadlineText } from '../plan/pace';
 import type { Plan } from '../plan/parse';
 import { changedFiles } from '../plan/scope';
@@ -52,7 +53,7 @@ interface CuttableBlock {
 }
 
 /**
- * Branch, fase ativa, próximo passo e alertas, últimos commits, `git diff --stat` e os dois índices, em até `CONTEXT_MAX`
+ * Branch, fase ativa (com a nota de retomada), próximo passo e alertas, últimos commits, `git diff --stat` e os dois índices, em até `CONTEXT_MAX`
  * caracteres. Ao passar do teto, corta primeiro o diff e depois o índice mais longo, linha a linha a partir do fim; o
  * cabeçalho (fase, próximo passo, avisos) só perde caracteres se ele sozinho passar do teto.
  */
@@ -110,11 +111,21 @@ function phaseLines(root: string): string[] {
     if (files.length) lines.push(`Arquivos: ${files.join(', ')}`);
     const verify = textList(phase.yaml.data.verify);
     if (verify.length) lines.push(`Verificação: ${verify.join(' · ')}`);
+    lines.push(...resumeNoteLines(root, state.plan, state.phase));
     lines.push('Detalhes da fase: builderdev brief');
     return lines;
   } catch (err) {
     return [`${prefix}fase ativa ${ref} não pôde ser lida: ${(err as Error).message} (builderdev stop limpa)`];
   }
+}
+
+/**
+ * A nota de retomada que o `/wrap` deixou para a fase ativa, numa linha e com até `NOTE_INJECT_MAX` caracteres. Sem
+ * nota (ou sem conseguir lê-la), nada.
+ */
+function resumeNoteLines(root: string, plan: string, phase: string): string[] {
+  const note = readResumeNote(root, plan, phase);
+  return note ? [`Nota de retomada: ${injectableNote(note, notePath(plan, phase))}`] : [];
 }
 
 /** Alertas de planejamento que a sessão mostra, no máximo. */

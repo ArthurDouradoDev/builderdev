@@ -29,8 +29,9 @@
 
 - Ao começar uma fase do plano: `builderdev start <plano>/<fase>`; `builderdev status` lista as fases e o que está liberado.
 - Uma fase termina em um commit só, e esse commit a marca como concluída. Commit de outra coisa com fase ativa: `builderdev stop` antes.
-- Antes de commitar, rode o `verify` da fase e apresente o checklist de `### Validação visual`; commite depois da confirmação.
-- Mensagem do commit: o `commit_msg` da fase. O trailer `Plan-Step` entra pelo git hook; sem o hook instalado (`builderdev hooks install`), acrescente `Plan-Step: <plano>/<fase>` à mão.
+- Antes de commitar, rode o `verify` da fase e apresente o checklist de `### Validação visual`, junto com as notas do commit; commite depois da confirmação.
+- Notas do commit da fase: até três linhas de até 200 caracteres, escritas por você a partir da sessão: `Feito:` (o que foi feito), `Desvios:` (o que mudou em relação ao plano) e `Pendente:` (o que ficou para depois). Omita a que não se aplica.
+- Mensagem do commit: o `commit_msg` da fase e, em outro `-m`, as linhas de nota, uma por linha. O trailer `Plan-Step` entra pelo git hook, depois delas; sem o hook instalado (`builderdev hooks install`), acrescente `Plan-Step: <plano>/<fase>` à mão.
 - Mudança pequena que fecha uma ideia sem plano: trailer `Closes-Idea: <slug>`.
 
 ## Ao compactar
