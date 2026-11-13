@@ -118,11 +118,13 @@ export interface ResumeNote {
   blocker: string | null;
   /** Confiança de que a fase fecha como está no plano (`Confiança:`). */
   confidence: Confidence | null;
+  /** Motivo da rejeição (`Rejeitada:`), que o `builderdev reject` põe no topo da nota; `null` sem rejeição. */
+  rejected: string | null;
   /** O texto inteiro, como está no arquivo. */
   text: string;
 }
 
-const RESUME_LINE = /^\s*(parou|pr[óo]ximo|trava|confian[çc]a)\s*:[ \t]*(.*?)\s*$/i;
+const RESUME_LINE = /^\s*(parou|pr[óo]ximo|trava|confian[çc]a|rejeitada)\s*:[ \t]*(.*?)\s*$/i;
 const NOTHING = /^(nada|nenhum[a]?|n\/a|-|—|não há|sem [a-z]+)\.?$/i;
 
 /** Caminho da nota de retomada da fase, relativo à raiz do projeto. */
@@ -148,14 +150,15 @@ export function parseResumeNote(source: string): ResumeNote | null {
     stopped,
     next: labeled.proximo ? clip(labeled.proximo) : null,
     blocker,
+    rejected: labeled.rejeitada ? clip(labeled.rejeitada) : null,
     confidence: level ? (level === 'alta' ? 'alta' : level === 'baixa' ? 'baixa' : 'media') : null,
     text,
   };
 }
 
-/** A linha que resume a nota: onde parou ou, sem isso, o próximo passo. */
-export function noteHeadline(note: Pick<ResumeNote, 'stopped' | 'next'>): string {
-  return note.stopped || note.next || '';
+/** A linha que resume a nota: a rejeição, onde parou ou, sem isso, o próximo passo. */
+export function noteHeadline(note: Pick<ResumeNote, 'stopped' | 'next'> & { rejected?: string | null }): string {
+  return note.rejected ? `rejeitada: ${note.rejected}` : note.stopped || note.next || '';
 }
 
 /** Nota de retomada da fase, ou `null` sem o arquivo, ilegível ou vazio. */

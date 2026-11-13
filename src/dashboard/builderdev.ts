@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { readPlanStepLog } from '../git/log';
+import { lostTrailers, type LostTrailer } from '../git/log';
 import { METRICS_FILE, textList } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
 import { listPlans, planPhases, type PlanEntry } from '../plan/find';
@@ -9,7 +9,7 @@ import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
 import { noteHeadline, readResumeNote, type Confidence } from '../plan/notes';
 import { outlook, type DeadlineStatus } from '../plan/pace';
 import { changedFiles, outOfScope } from '../plan/scope';
-import { pacePlan, planStatusSafe, readPace, type PhaseStatus } from '../plan/status';
+import { pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
 
@@ -23,6 +23,15 @@ export interface PhaseSummary {
   title: string;
   status: PhaseStatus;
   blockedBy: string[];
+}
+
+/** Fase entregue pela IA esperando a validação humana. */
+export interface AwaitingPhase {
+  plan: string;
+  phase: string;
+  title: string;
+  /** Data (ISO) do commit de entrega mais recente; vazio quando desconhecida. */
+  deliveredAt: string;
 }
 
 export interface PlanSummary {
@@ -57,7 +66,7 @@ export interface ActivePhase {
   startedAt: string;
   /**
    * Status calculado pelo `planStatus`; `null` quando o estado aponta para plano ou fase que não existe.
-   * `concluida` quer dizer estado desatualizado: a fase já tem commit.
+   * `concluida` ou `entregue` quer dizer estado desatualizado: a fase já tem commit de entrega.
    */
   status: PhaseStatus | null;
   /** Dependências pendentes; não vazio só quando a fase foi ativada com `start --force`. */
@@ -105,8 +114,12 @@ export interface BuilderdevInfo {
   lastVerify: VerifyRecord | null;
   memory: MemoryCounts;
   sync: SyncVersions;
-  /** Dias por fase: mediana das últimas fases concluídas do projeto; `null` com menos de `PACE_MIN`. */
+  /** Dias por fase: mediana das últimas fases entregues do projeto; `null` com menos de `PACE_MIN`. */
   pace: number | null;
+  /** Fases entregues esperando validação, de todos os planos, da entrega mais antiga para a mais nova. */
+  awaiting: AwaitingPhase[];
+  /** Trailers `Plan-Step`/`Plan-Approve` que um squash ou uma reescrita tirou do lugar (ver `lostTrailers`). */
+  lostTrailers: LostTrailer[];
 }
 
 /** O que o card mostra da nota de retomada: a linha que diz onde parou e a confiança. */
@@ -130,11 +143,12 @@ export interface SyncVersions {
  * `now` é o instante da previsão de entrega.
  */
 export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevInfo {
-  const { steps, dates } = readPlanStepLog(dir);
+  const log = readPlanLog(dir);
+  const { steps, dates } = log;
   const state = readState(dir);
 
   const entries = listPlans(dir);
-  const statuses = entries.map((entry) => planStatusSafe(entry, steps, state));
+  const statuses = entries.map((entry) => planStatusSafe(entry, log, state));
   const pacePlans = entries.map((entry, i) => pacePlan(entry, statuses[i]!));
   const { pace } = readPace(dir, pacePlans, dates);
 
@@ -148,7 +162,7 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
       .filter(([ref]) => ref.startsWith(`${entry.id}/`))
       .flatMap(([, hashes]) => hashes.map((hash) => Date.parse(dates.get(hash) ?? '')))
       .filter(Number.isFinite);
-    const counts: Record<PhaseStatus, number> = { concluida: 0, ativa: 0, bloqueada: 0, pendente: 0 };
+    const counts: Record<PhaseStatus, number> = { concluida: 0, ativa: 0, entregue: 0, bloqueada: 0, pendente: 0 };
     for (const p of phases) counts[p.status]++;
     return {
       id: entry.id,
@@ -171,6 +185,9 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
   const active = state ? activePhase(state, plans) : null;
   const currentPlan = pickCurrentPlan(plans, active);
   const next = nextPhases(nextPlans(pacePlans, statuses), pace, state, now).slice(0, NEXT_PER_PROJECT);
+  const awaiting = statuses
+    .flatMap((s) => s.phases.filter((p) => p.status === 'entregue').map((p) => ({ plan: s.id, phase: p.id, title: p.title, deliveredAt: p.deliveredAt ?? '' })))
+    .sort((a, b) => (Date.parse(a.deliveredAt) || 0) - (Date.parse(b.deliveredAt) || 0));
 
   return {
     plans,
@@ -183,6 +200,8 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     memory: memoryCounts(dir),
     sync: syncVersions(dir),
     pace,
+    awaiting,
+    lostTrailers: lostTrailers(dir, log),
   };
 }
 
@@ -227,7 +246,7 @@ function activePhase(state: { plan: string; phase: string; startedAt: string }, 
     title: phase?.title ?? '',
     startedAt: state.startedAt,
     status: phase?.status ?? null,
-    blockedBy: phase && phase.status !== 'concluida' ? phase.blockedBy : [],
+    blockedBy: phase && phase.status !== 'concluida' && phase.status !== 'entregue' ? phase.blockedBy : [],
   };
 }
 

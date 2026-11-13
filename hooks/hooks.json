@@ -1,5 +1,5 @@
 {
-  "description": "BuilderDev: injeta o estado do projeto na sessão, roda o verify da fase ativa no fim do turno e conta compactações. Inerte fora de projetos com .dev/.",
+  "description": "BuilderDev: injeta o estado do projeto na sessão, roda o verify da fase ativa no fim do turno, conta compactações e impede a IA de aprovar ou rejeitar fases. Inerte fora de projetos com .dev/.",
   "hooks": {
     "SessionStart": [
       {
@@ -10,6 +10,19 @@
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/dist/cli.js", "hook", "session-start"],
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/cli.js", "hook", "guard"],
+            "timeout": 10
           }
         ]
       }

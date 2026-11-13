@@ -8,6 +8,7 @@ import { h, svg } from './dom';
 export const STATUS_ICON: Record<PhaseStatus, string> = {
   concluida: '✓',
   ativa: '●',
+  entregue: '◐',
   bloqueada: '⊘',
   pendente: '○',
 };
@@ -110,10 +111,13 @@ export function renderGraph(phases: PhaseView[], selected: string, onSelect: (id
 
 function nodeButton(phase: PhaseView): HTMLButtonElement {
   const label = STATUS_LABEL[phase.status];
-  const waiting = phase.status !== 'concluida' && phase.blockedBy.length ? `aguarda ${phase.blockedBy.join(', ')}` : '';
-  // Fase concluída com início conhecido mostra quanto levou no lugar do rótulo (o ícone ✓ já diz que terminou).
+  const waiting = phase.status !== 'concluida' && phase.status !== 'entregue' && phase.blockedBy.length ? `aguarda ${phase.blockedBy.join(', ')}` : '';
+  // Fase concluída com início conhecido mostra quanto levou no lugar do rótulo (o ícone ✓ já diz que terminou). A
+  // entregue mantém o rótulo: é pelo texto, não só pela cor, que ela se distingue da concluída.
   const took = phase.status === 'concluida' && phase.durationDays !== null ? `levou ${formatDuration(phase.durationDays)}` : '';
-  const extra = waiting || took;
+  const awaiting = phase.status === 'entregue' ? 'aguarda validação' : '';
+  const branch = phase.elsewhere ? `entregue na branch ${phase.elsewhere}` : '';
+  const extra = [awaiting || waiting || took, branch].filter(Boolean).join(', ');
   return h(
     'button',
     {

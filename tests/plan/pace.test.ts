@@ -41,6 +41,9 @@ function plan(phases: PhaseSpec[], over: Partial<PacePlan> = {}): PacePlan {
       dependsOn: p.dependsOn ?? [],
       blockedBy: [],
       commits: p.commits ?? [],
+      approvals: [],
+      deliveredAt: null,
+      elsewhere: null,
     })),
     ...over,
   };
@@ -286,5 +289,27 @@ describe('formatadores', () => {
     );
     expect(formatOutlookLine({ target: '2026-11-15' }, { forecast: null, deadline: 'concluido' }, 1, now)).toBe('ritmo 1 dia/fase');
     expect(formatOutlookLine({ target: null }, { forecast: null, deadline: 'sem-meta' }, null, now)).toBeNull();
+  });
+});
+
+describe('fase entregue esperando validação', () => {
+  const now = new Date(2026, 9, 15, 12);
+
+  it('a duração termina na entrega: a fase entregue entra no ritmo', () => {
+    const p = plan([{ id: 'f1', status: 'entregue', commits: ['a'] }]);
+    expect(daysOf(phaseDurations([p], dates({ a: '2026-10-03T12:00:00Z' })))).toEqual([['p', 'f1', 2.5]]);
+  });
+
+  it('não conta como restante na previsão', () => {
+    const p = plan([{ id: 'f1', status: 'entregue', commits: ['a'] }, { id: 'f2' }]);
+    expect(forecast(p, 2, null, new Date('2026-10-10T12:00:00Z'))).toBe('2026-10-12T12:00:00.000Z');
+  });
+
+  it('plano com fase entregue não é concluido; tudo entregue fica no prazo, sem previsão', () => {
+    const delivered = plan([{ id: 'f1', commits: ['a'] }, { id: 'f2', status: 'entregue', commits: ['b'] }], { target: '2026-10-20' });
+    expect(forecast(delivered, 2, null, now)).toBeNull();
+    expect(deadlineStatus(delivered, null, now)).toBe('no-prazo');
+    // Meta vencida continua atrasada até a aprovação.
+    expect(deadlineStatus({ ...delivered, target: '2026-10-01' }, null, now)).toBe('atrasado');
   });
 });

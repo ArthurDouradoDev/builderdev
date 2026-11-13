@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IDLE_MS, IDLE_PLAN_MS, STALE_CHANGES_MS, STALLED_PHASE_MS, alertsFor, formatAge, stalledFor } from '../../src/dashboard/alerts';
+import { AWAITING_MS, IDLE_MS, IDLE_PLAN_MS, STALE_CHANGES_MS, STALLED_PHASE_MS, alertsFor, formatAge, stalledFor } from '../../src/dashboard/alerts';
 import type { BuilderdevInfo } from '../../src/dashboard/builderdev';
 import type { GitInfo } from '../../src/dashboard/git-info';
 import type { Project } from '../../src/dashboard/scan';
@@ -93,7 +93,7 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
         ],
         done: 1,
         total: 2,
-        counts: { concluida: 1, ativa: 1, bloqueada: 0, pendente: 0 },
+        counts: { concluida: 1, ativa: 1, entregue: 0, bloqueada: 0, pendente: 0 },
         lintErrors: 0,
         error: null,
       },
@@ -107,6 +107,8 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
     memory: { knowledge: 3, bugs: 1, repeated: 0 },
     sync: { project: '0.3.0', plugin: '0.3.0', recorded: true },
     pace: null,
+    awaiting: [],
+    lostTrailers: [],
     ...over,
   };
 }
@@ -222,7 +224,7 @@ describe('alertsFor com BuilderDev', () => {
       bd.plans[0] = {
         ...bd.plans[0]!,
         lastStep: before(ago),
-        counts: { concluida: 1, ativa: 0, bloqueada: 0, pendente: 1 },
+        counts: { concluida: 1, ativa: 0, entregue: 0, bloqueada: 0, pendente: 1 },
         phases: bd.plans[0]!.phases.map((p) => ({ ...p, status: p.id === 'f1' ? 'concluida' : 'pendente' })),
         ...over,
       };
@@ -232,15 +234,15 @@ describe('alertsFor com BuilderDev', () => {
     // 14 dias exatos não alerta.
     expect(idle(IDLE_PLAN_MS)).toEqual([]);
     // Plano concluído, com fase ativa, ilegível ou sem fases não conta como parado.
-    expect(idle(IDLE_PLAN_MS * 3, { done: 2, counts: { concluida: 2, ativa: 0, bloqueada: 0, pendente: 0 } })).toEqual([]);
-    expect(idle(IDLE_PLAN_MS * 3, { counts: { concluida: 1, ativa: 1, bloqueada: 0, pendente: 0 } })).toEqual([]);
+    expect(idle(IDLE_PLAN_MS * 3, { done: 2, counts: { concluida: 2, ativa: 0, entregue: 0, bloqueada: 0, pendente: 0 } })).toEqual([]);
+    expect(idle(IDLE_PLAN_MS * 3, { counts: { concluida: 1, ativa: 1, entregue: 0, bloqueada: 0, pendente: 0 } })).toEqual([]);
     expect(idle(IDLE_PLAN_MS * 3, { error: 'quebrado', lintErrors: 0 })).toEqual([]);
     expect(idle(IDLE_PLAN_MS * 3, { total: 0, done: 0 })).toEqual([]);
   });
 
   it('plano-parado: sem nenhum commit de fase, conta a partir da criação do plano', () => {
     const bd = bdWith({ active: null, lastVerify: null });
-    bd.plans[0] = { ...bd.plans[0]!, lastStep: null, created: '2026-09-01', counts: { concluida: 0, ativa: 0, bloqueada: 1, pendente: 1 }, done: 0 };
+    bd.plans[0] = { ...bd.plans[0]!, lastStep: null, created: '2026-09-01', counts: { concluida: 0, ativa: 0, entregue: 0, bloqueada: 1, pendente: 1 }, done: 0 };
     expect(alertsFor(withBd(bd), NOW).map((a) => a.message)).toEqual(['plano v2 parado: sem commit de fase há 38 dias']);
     // Criado há 13 dias e meio: não alerta; sem data de criação, não há o que medir.
     bd.plans[0]!.created = '2026-09-26';
@@ -279,5 +281,44 @@ describe('formatAge', () => {
     expect(formatAge(45 * 24 * 60 * MINUTE)).toBe('45 dias');
     expect(formatAge(90 * 24 * 60 * MINUTE)).toBe('3 meses');
     expect(formatAge(800 * 24 * 60 * MINUTE)).toBe('2 anos');
+  });
+});
+
+describe('aprovação humana', () => {
+  const DAY = 24 * 60 * MINUTE;
+  const awaiting = (deliveredAt: string, extra: BuilderdevInfo['awaiting'] = []) =>
+    bdWith({ awaiting: [{ plan: 'v2', phase: 'f1', title: 'Um', deliveredAt }, ...extra] });
+
+  it('aguardando-validacao: informação até 3 dias, atenção depois', () => {
+    expect(alertsFor(withBd(awaiting(before(AWAITING_MS))), NOW)).toEqual([
+      { code: 'aguardando-validacao', severity: 'info', message: '1 fase aguardando validação: v2/f1 (a mais antiga há 3 dias)' },
+    ]);
+    const late = alertsFor(withBd(awaiting(before(AWAITING_MS + MINUTE), [{ plan: 'v2', phase: 'f3', title: 'Três', deliveredAt: before(DAY) }])), NOW);
+    expect(late).toEqual([
+      { code: 'aguardando-validacao', severity: 'atencao', message: '2 fases aguardando validação: v2/f1, v2/f3 (a mais antiga há 3 dias)' },
+    ]);
+  });
+
+  it('trailer-perdido: atenção, com o record pronto para copiar', () => {
+    const bd = bdWith({
+      lostTrailers: [
+        { hash: 'a'.repeat(40), short: 'aaaaaaa', subject: 'Squashed', key: 'Plan-Step', ref: 'v2/f1' },
+        { hash: 'a'.repeat(40), short: 'aaaaaaa', subject: 'Squashed', key: 'Plan-Approve', ref: 'v2/f1' },
+      ],
+    });
+    expect(alertsFor(withBd(bd), NOW)).toEqual([
+      { code: 'trailer-perdido', severity: 'atencao', message: 'trailer Plan-Step: v2/f1 perdido em aaaaaaa: builderdev record v2/f1' },
+      { code: 'trailer-perdido', severity: 'atencao', message: 'trailer Plan-Approve: v2/f1 perdido em aaaaaaa: builderdev record v2/f1 --approve' },
+    ]);
+  });
+
+  it('a fase ativa já entregue vira informação; plano com tudo entregue não está parado', () => {
+    const bd = bdWith();
+    bd.active = { ...bd.active!, status: 'entregue' };
+    expect(alertsFor(withBd(bd), NOW)).toContainEqual({ code: 'fase-ativa-concluida', severity: 'info', message: 'a fase ativa f2 já foi entregue' });
+
+    const idle = bdWith({ active: null });
+    idle.plans[0] = { ...idle.plans[0]!, lastStep: before(IDLE_PLAN_MS * 2), counts: { concluida: 1, ativa: 0, entregue: 1, bloqueada: 0, pendente: 0 } };
+    expect(codes(withBd(idle))).not.toContain('plano-parado');
   });
 });

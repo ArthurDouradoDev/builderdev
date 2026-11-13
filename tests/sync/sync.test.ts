@@ -251,6 +251,29 @@ describe('applySync', { timeout: 30_000 }, () => {
     expect(actions).toEqual([`criado      ${TEMPLATE_FILE}`, 'atualizado  .gitignore (.dev/memory/index.md, .dev/errors/index.md)']);
     expect(readFileSync(join(root, TEMPLATE_FILE), 'utf8')).toBe('template v1\n');
   });
+
+  it('projeto sem approval_since passa a exigir aprovação a partir do dia do sync, e avisa uma vez', () => {
+    const v1 = projectOnV1();
+    // Projeto de antes da aprovação: o registro não tem o campo.
+    const old = readSyncRecord(root)!;
+    writeFileSync(join(root, SYNC_FILE), JSON.stringify({ version: old.version, synced: '2026-10-01', managed: old.managed }));
+    expect(readSyncRecord(root)?.approval_since).toBeUndefined();
+
+    const later = new Date(2026, 10, 13, 12);
+    const { actions } = applySync(root, v1, { now: later });
+
+    expect(actions).toEqual(['aprovação   fases entregues a partir de 13/11/2026 só ficam concluídas com builderdev approve (approval_since)']);
+    // Só o campo novo: a versão e a data da última sincronização ficam como estavam.
+    expect(JSON.parse(readFileSync(join(root, SYNC_FILE), 'utf8'))).toEqual({ version: '0.2.0', synced: '2026-10-01', approval_since: '2026-11-13', managed: old.managed });
+    expect(applySync(root, v1, { now: new Date(2026, 10, 20, 12) }).actions).toEqual([]);
+    expect(readSyncRecord(root)?.approval_since).toBe('2026-11-13');
+  });
+
+  it('o init já grava o approval_since: projeto novo exige aprovação desde o começo', () => {
+    const v1 = writePlugin('0.2.0');
+    init(root, v1.templatesDir);
+    expect(readSyncRecord(root)?.approval_since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
 });
 
 describe('applySync com git', { timeout: 30_000 }, () => {

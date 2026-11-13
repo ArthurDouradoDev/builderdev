@@ -28,6 +28,9 @@ function plan(id: string, phases: PhaseSpec[], over: Partial<NextPlan> = {}): Ne
       dependsOn: [],
       blockedBy: p.blockedBy ?? [],
       commits: p.status === 'concluida' ? [`${id}${p.id}`] : [],
+      approvals: [],
+      deliveredAt: null,
+      elsewhere: null,
     })),
     ...over,
   };
@@ -175,5 +178,19 @@ describe('targetIn e nextState', () => {
     expect(nextState({ deadline: 'no-prazo', target: '2026-10-19' }, NOW)).toBe('meta em 9 dias');
     expect(nextState({ deadline: 'sem-historico', target: '2026-10-19' }, NOW)).toBe('meta em 9 dias');
     expect(nextState({ deadline: 'sem-meta', target: null }, NOW)).toBeNull();
+  });
+});
+
+describe('nextPhases: fase entregue', () => {
+  it('a entregue não entra: o próximo passo é a fase que ela liberou', () => {
+    const p = plan('a', [
+      { id: 'f1', status: 'entregue' },
+      { id: 'f2', status: 'pendente' },
+    ]);
+    expect(refs([p])).toEqual(['a/f2']);
+  });
+
+  it('plano só com fases entregues fica de fora', () => {
+    expect(refs([plan('a', [{ id: 'f1', status: 'entregue' }])])).toEqual([]);
   });
 });

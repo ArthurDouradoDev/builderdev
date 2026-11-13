@@ -21,8 +21,10 @@ let lastTab: TabKey = 'code';
 export function renderPhasePanel(plan: string, phase: PhaseView, now: number): HTMLElement {
   const titleId = `phase-title-${phase.id}`;
   const deps = phase.dependsOn.length ? `depende de ${phase.dependsOn.join(', ')}` : 'sem dependências';
-  const waiting = phase.status !== 'concluida' && phase.blockedBy.length ? ` · aguarda ${phase.blockedBy.join(', ')}` : '';
-  const took = phase.status === 'concluida' && phase.durationDays !== null ? ` · levou ${formatDuration(phase.durationDays)}` : '';
+  const waiting = phase.status !== 'concluida' && phase.status !== 'entregue' && phase.blockedBy.length ? ` · aguarda ${phase.blockedBy.join(', ')}` : '';
+  const delivered = phase.status === 'concluida' || phase.status === 'entregue';
+  const took = delivered && phase.durationDays !== null ? ` · levou ${formatDuration(phase.durationDays)}` : '';
+  const branch = phase.elsewhere ? ` · entregue na branch ${phase.elsewhere}` : '';
 
   const panel = h(
     'aside',
@@ -34,11 +36,24 @@ export function renderPhasePanel(plan: string, phase: PhaseView, now: number): H
         'p',
         { class: 'phase__meta' },
         h('span', { class: `status status--${phase.status}` }, h('span', { class: 'status__icon', 'aria-hidden': 'true' }, STATUS_ICON[phase.status]), STATUS_LABEL[phase.status]),
-        h('span', { class: 'phase__deps' }, `${deps}${waiting}${took}`),
+        h('span', { class: 'phase__deps' }, `${deps}${waiting}${took}${branch}`),
       ),
       h('h2', { class: 'phase__title', id: titleId }, h('span', { class: 'phase__id' }, phase.id), ` · ${phase.title || 'sem título'}`),
     ),
   );
+
+  if (phase.status === 'entregue') {
+    const when = phase.deliveredAt ? ` ${ago(phase.deliveredAt, now)}` : '';
+    panel.append(
+      h(
+        'p',
+        { class: 'phase__note phase__note--entregue' },
+        `Entregue${when}, aguardando validação. Confira a Validação visual e aprove no seu terminal: `,
+        h('code', {}, `builderdev approve ${plan}/${phase.id}`),
+        ' (ou reject com o motivo).',
+      ),
+    );
+  }
 
   if (phase.missingBody) {
     panel.append(h('p', { class: 'phase__note' }, `O plano não tem o bloco "## ${phase.id} · …" no corpo; só os campos do YAML aparecem aqui.`));
@@ -184,7 +199,10 @@ function notesList(notes: PhaseNotes): HTMLElement | null {
 
 function commitBlock(plan: string, phase: PhaseView, now: number): HTMLElement {
   if (phase.commits.length) {
-    return h('div', {}, notesList(phase.notes), h('ul', { class: 'commits' }, ...phase.commits.map((c) => commitItem(c, now))));
+    const approvals = phase.approvals.length
+      ? [h('p', { class: 'phase__hint' }, 'Aprovação'), h('ul', { class: 'commits' }, ...phase.approvals.map((c) => commitItem(c, now)))]
+      : [];
+    return h('div', {}, notesList(phase.notes), h('ul', { class: 'commits' }, ...phase.commits.map((c) => commitItem(c, now))), ...approvals);
   }
   const message = `${phase.commitMsg ?? '(sem commit_msg no YAML)'}\n\nPlan-Step: ${plan}/${phase.id}`;
   return h('div', {}, h('p', { class: 'phase__hint' }, 'Mensagem sugerida'), h('pre', { class: 'commit-msg' }, h('code', {}, message)));

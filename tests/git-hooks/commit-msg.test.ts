@@ -108,12 +108,40 @@ describe('prepareCommitMsg', { timeout: 30_000 }, () => {
     expect(readFileSync(msg, 'utf8')).toBe(otherPhase);
   });
 
-  it.each(['merge', 'squash'])('origem %s é ignorada', (source) => {
+  it('origem merge é ignorada; squash sem trailers agrupados também, sem o trailer da fase ativa', () => {
     startPhase(root, 'demo/f1');
     writeFileSync(msg, "Merge branch 'outra'\n");
 
-    expect(prepareCommitMsg(msg, source, root)).toEqual({ action: 'ignorado', reason: source });
+    expect(prepareCommitMsg(msg, 'merge', root)).toEqual({ action: 'ignorado', reason: 'merge' });
+    expect(prepareCommitMsg(msg, 'squash', root)).toEqual({ action: 'ignorado', reason: 'squash sem trailers' });
     expect(readFileSync(msg, 'utf8')).toBe("Merge branch 'outra'\n");
+  });
+
+  it('squash: os trailers indentados das mensagens agrupadas viram trailers no fim, sem repetir', () => {
+    startPhase(root, 'demo/f1');
+    const squashed = [
+      'Squashed commit of the following:',
+      '',
+      'commit 222',
+      '',
+      '    chore: aprova demo/f1',
+      '',
+      '    Plan-Approve: demo/f1',
+      '',
+      'commit 111',
+      '',
+      '    feat: primeira entrega',
+      '',
+      '    Plan-Step: demo/f1',
+      '    Plan-Step: demo/f1',
+      '',
+    ].join('\n');
+    writeFileSync(msg, squashed);
+
+    expect(prepareCommitMsg(msg, 'squash', root)).toEqual({ action: 'trailer', reason: 'squash' });
+    expect(readFileSync(msg, 'utf8')).toBe(`${squashed}\nPlan-Approve: demo/f1\nPlan-Step: demo/f1\n`);
+    // Rodar de novo não repete nada.
+    expect(prepareCommitMsg(msg, 'squash', root).action).toBe('inalterado');
   });
 
   it('rebase ou cherry-pick em andamento: commits reaproveitados não recebem o trailer', () => {
@@ -144,7 +172,8 @@ describe('prepareCommitMsg', { timeout: 30_000 }, () => {
   });
 });
 
-describe('prepare-commit-msg com git de verdade', { timeout: 60_000 }, () => {
+// Cada commit com o hook instalado sobe um node (cerca de 5 s no Windows): os casos de squash fazem vários.
+describe('prepare-commit-msg com git de verdade', { timeout: 180_000 }, () => {
   let cliDir: string;
   let cli: BuiltCli;
 
@@ -227,6 +256,34 @@ describe('prepare-commit-msg com git de verdade', { timeout: 60_000 }, () => {
 
     expect(git(root, 'rev-list', '--count', '--merges', 'HEAD').trim()).toBe('1');
     expect(trailerCount(message())).toBe(0);
+  });
+
+  it('squash de uma branch com duas fases e uma aprovação termina com os três trailers reconhecidos pelo git', () => {
+    commit(root, 'chore: base');
+    git(root, 'switch', '-q', '-c', 'feat/demo');
+    commit(root, 'feat: primeira entrega', 'demo/f1');
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'chore: aprova demo/f1', '--trailer', 'Plan-Approve: demo/f1');
+    commit(root, 'feat: segunda entrega', 'demo/f2');
+    git(root, 'switch', '-q', 'main');
+
+    run('merge', '--squash', 'feat/demo');
+    run('commit', '-q', '--allow-empty', '--no-edit');
+
+    const trailers = (key: string) => git(root, 'log', '-1', `--format=%(trailers:key=${key},valueonly)`).trim().split(/\r?\n/).filter(Boolean);
+    expect(trailers('Plan-Step').sort()).toEqual(['demo/f1', 'demo/f2']);
+    expect(trailers('Plan-Approve')).toEqual(['demo/f1']);
+  });
+
+  it('squash commitado com -m também recebe os trailers, lidos do SQUASH_MSG', () => {
+    commit(root, 'chore: base');
+    git(root, 'switch', '-q', '-c', 'feat/demo');
+    commit(root, 'feat: primeira entrega', 'demo/f1');
+    git(root, 'switch', '-q', 'main');
+
+    run('merge', '--squash', 'feat/demo');
+    run('commit', '-q', '--allow-empty', '-m', 'feat: demo');
+
+    expect(git(root, 'log', '-1', '--format=%(trailers:key=Plan-Step,valueonly)').trim()).toBe('demo/f1');
   });
 
   it('rebase não põe o trailer em commits antigos', () => {

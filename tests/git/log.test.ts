@@ -101,7 +101,7 @@ describe('readPlanStepLog', { timeout: 30_000 }, () => {
   it('repositório sem commits: vazio, sem erro', () => {
     const repo = makeRepo('builderdev-steplog-vazio-');
     try {
-      expect(readPlanStepLog(repo)).toEqual({ steps: new Map(), dates: new Map() });
+      expect(readPlanStepLog(repo)).toEqual({ steps: new Map(), approvals: new Map(), dates: new Map(), order: new Map() });
     } finally {
       removeRepo(repo);
     }

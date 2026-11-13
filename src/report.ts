@@ -78,7 +78,7 @@ export async function buildProjectReport(root: string, now: Date = new Date()): 
   const recent = views
     .flatMap((view) =>
       view.phases
-        .filter((p) => p.status === 'concluida' && p.commits.length)
+        .filter((p) => (p.status === 'concluida' || p.status === 'entregue') && p.commits.length)
         .map((p): ReportPhase => ({ plan: view.id, phase: p.id, title: p.title, date: p.commits[0]!.date, notes: p.notes })),
     )
     .sort((a, b) => time(b.date) - time(a.date))

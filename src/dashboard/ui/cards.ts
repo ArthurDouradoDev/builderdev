@@ -10,6 +10,7 @@ import { routeHash } from './router';
 export const STATUS_LABEL: Record<PhaseStatus, string> = {
   concluida: 'concluída',
   ativa: 'ativa',
+  entregue: 'entregue',
   bloqueada: 'bloqueada',
   pendente: 'pendente',
 };
@@ -208,9 +209,10 @@ export function renderBar(bar: HTMLElement, plan: Pick<PlanSummary, 'phases' | '
     seg.title = `${phase.id} · ${phase.title} — ${STATUS_LABEL[phase.status]}`;
     bar.append(seg);
   }
+  const awaiting = plan.phases.filter((ph) => ph.status === 'entregue').length;
   bar.setAttribute(
     'aria-label',
-    `${plan.done} de ${plan.total} fases concluídas: ${plan.phases.map((ph) => `${ph.id} ${STATUS_LABEL[ph.status]}`).join(', ')}`,
+    `${plan.done} de ${plan.total} fases concluídas${awaiting ? `, ${awaiting} aguardando validação` : ''}: ${plan.phases.map((ph) => `${ph.id} ${STATUS_LABEL[ph.status]}`).join(', ')}`,
   );
 }
 
@@ -250,6 +252,8 @@ function renderBuilderdev(el: HTMLElement, bd: BuilderdevInfo, now: number, proj
   }
 
   $('.bd__active').append(...activeLine(bd, current));
+  const awaiting = awaitingLine(bd);
+  if (awaiting) $('.bd__active').after(awaiting);
   renderNote($('.bd__note'), bd);
 
   const verify = $('.bd__verify');
@@ -280,6 +284,19 @@ function renderBuilderdev(el: HTMLElement, bd: BuilderdevInfo, now: number, proj
   $('.bd__memory').textContent = `memória ${knowledge} · erros ${bugs}${repeated ? ` (${plural(repeated, 'repetido', 'repetidos')})` : ''}`;
 }
 
+/** "◐ 2 aguardando validação": as fases entregues do projeto, com a lista no `title`. `null` sem nenhuma. */
+function awaitingLine(bd: BuilderdevInfo): HTMLElement | null {
+  const n = bd.awaiting.length;
+  if (!n) return null;
+  const el = h(
+    'p',
+    { class: 'bd__awaiting' },
+    h('span', { class: 'status status--entregue' }, h('span', { class: 'status__icon', 'aria-hidden': 'true' }, '◐'), `${n} aguardando validação`),
+  );
+  el.title = bd.awaiting.map((a) => `${a.plan}/${a.phase} · ${a.title}`).join('\n');
+  return el;
+}
+
 /** "✎ parou no cálculo de folga · conf. média": a nota de retomada da fase ativa; o texto inteiro fica no `title`. */
 function renderNote(el: HTMLElement, bd: BuilderdevInfo): void {
   if (!bd.note) {
@@ -303,13 +320,15 @@ function activeLine(bd: BuilderdevInfo, current: PlanSummary | undefined): Array
     // A faixa "Agora" ordena os projetos; aqui vale a primeira fase liberada do plano que o card mostra.
     const next = current?.phases.find((p) => p.status === 'pendente');
     const planDone = !!current && current.done === current.total;
-    return [`nenhuma fase ativa${next ? ` · próxima: ${next.id} · ${next.title}` : planDone ? ' · plano concluído' : ''}`];
+    const planDelivered = !!current && !planDone && current.done + current.counts.entregue === current.total;
+    const tail = next ? ` · próxima: ${next.id} · ${next.title}` : planDone ? ' · plano concluído' : planDelivered ? ' · plano entregue, aguardando validação' : '';
+    return [`nenhuma fase ativa${tail}`];
   }
   const label = document.createElement('span');
   label.className = 'bd__active-label';
   label.textContent = 'ativa:';
   if (a.status === null) return [label, ` ${a.plan}/${a.phase} (não existe mais no plano)`];
-  const note = a.status === 'concluida' ? ' (já concluída)' : a.blockedBy.length ? ` (bloqueada: aguarda ${a.blockedBy.join(', ')})` : '';
+  const note = a.status === 'concluida' ? ' (já concluída)' : a.status === 'entregue' ? ' (já entregue)' : a.blockedBy.length ? ` (bloqueada: aguarda ${a.blockedBy.join(', ')})` : '';
   return [label, ` ${a.phase}${a.title ? ` · ${a.title}` : ''}${note}`];
 }
 

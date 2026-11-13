@@ -1,7 +1,8 @@
 {
   "version": "0.2.0",
-  "synced": "2026-10-23",
+  "synced": "2026-11-13",
+  "approval_since": "2026-11-13",
   "managed": {
-    ".dev/templates/plan.md": "sha256:88b7a1515c879d96"
+    ".dev/templates/plan.md": "sha256:2d7614a444147599"
   }
 }

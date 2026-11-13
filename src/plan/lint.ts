@@ -15,6 +15,12 @@ const COMMIT_MSG = new RegExp(`^(${COMMIT_TYPES.join('|')}): \\S`);
 /** Valores de `priority` no frontmatter: sem acento, como os status no JSON. */
 export const PRIORITIES = ['alta', 'media', 'baixa'] as const;
 export type Priority = (typeof PRIORITIES)[number];
+/**
+ * Valores de `approval` no frontmatter. `otimista` (padrão): a fase seguinte começa com a dependência só entregue;
+ * `estrita`: só com a dependência concluída, isto é, aprovada.
+ */
+export const APPROVAL_MODES = ['otimista', 'estrita'] as const;
+export type ApprovalMode = (typeof APPROVAL_MODES)[number];
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PHASE_ID = /^f\d+$/;
 const OBJECTIVE_MAX_LINES = 3;
@@ -61,6 +67,10 @@ export function lintPlan(plan: Plan): Problem[] {
         warn(plan.frontmatterLines.target ?? 1, 'target-before-created', `target ${target} é anterior a created ${created}`);
       }
     }
+  }
+
+  if (fm.approval !== undefined && planApproval(fm.approval) === null) {
+    error(plan.frontmatterLines.approval ?? 1, 'approval-invalid', `approval ${show(fm.approval)} fora dos valores aceitos: use ${APPROVAL_MODES.join(' ou ')}`);
   }
 
   const topSections = flattenSections(plan.sections).filter((s) => s.level === 2);
@@ -239,6 +249,12 @@ export function formatReport(reports: FileReport[]): string {
 /** `priority` do frontmatter, ou `null` quando ausente ou fora de `PRIORITIES`. */
 export function planPriority(value: unknown): Priority | null {
   return PRIORITIES.find((p) => p === value) ?? null;
+}
+
+/** `approval` do frontmatter, ou `null` quando fora de `APPROVAL_MODES`; ausente vale `otimista`. */
+export function planApproval(value: unknown): ApprovalMode | null {
+  if (value === undefined) return 'otimista';
+  return APPROVAL_MODES.find((m) => m === value) ?? null;
 }
 
 /**

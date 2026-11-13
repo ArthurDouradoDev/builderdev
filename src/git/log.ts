@@ -129,14 +129,40 @@ export function commitDates(cwd: string, hashes: string[]): Map<string, string> 
   return out;
 }
 
-// Um registro por commit: hash, US, data, US, valores do trailer separados por RS, RS.
-const LOG_FORMAT = `--format=%H%x1f%cI%x1f%(trailers:key=${TRAILER_KEY},valueonly,separator=%x1e)%x1e`;
+export const APPROVE_KEY = 'Plan-Approve';
+
+/** Valores de um trailer separados por GS (o RS já separa os registros). */
+const trailerField = (key: string) => `%(trailers:key=${key},valueonly,separator=%x1d)`;
+
+// Um registro por commit: hash, US, data, US, valores de Plan-Step, US, valores de Plan-Approve, RS.
+const LOG_FORMAT = `--format=%H%x1f%cI%x1f${trailerField(TRAILER_KEY)}%x1f${trailerField(APPROVE_KEY)}%x1e`;
 
 export interface PlanStepLog {
-  /** Commits por `plano/fase`, do mais recente ao mais antigo. */
+  /** Commits de entrega por `plano/fase`, do mais recente ao mais antigo. */
   steps: Map<string, string[]>;
+  /** Commits de aprovação (`Plan-Approve`) por `plano/fase`, do mais recente ao mais antigo. */
+  approvals: Map<string, string[]>;
   /** Data (ISO) de cada commit achado, vinda da mesma chamada ao git (sem um processo a mais para o ritmo). */
   dates: Map<string, string>;
+  /**
+   * Posição de cada commit no `git log --date-order` (0 = o mais recente). Pai nunca vem antes do filho, então "mais
+   * recente" aqui não depende do relógio: é o que decide se uma aprovação veio depois da última entrega.
+   */
+  order: Map<string, number>;
+}
+
+/** Valores de um campo de trailers, normalizados para uma linha cada. */
+function trailerValues(field: string | undefined): string[] {
+  return (field ?? '')
+    .split('\x1d')
+    .map((value) => value.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+function pushUnique(map: Map<string, string[]>, ref: string, hash: string): void {
+  const commits = map.get(ref) ?? [];
+  if (!commits.includes(hash)) commits.push(hash);
+  map.set(ref, commits);
 }
 
 /**
@@ -147,29 +173,109 @@ export function readPlanSteps(cwd: string, options: { all?: boolean } = {}): Map
   return readPlanStepLog(cwd, options).steps;
 }
 
-/** Como `readPlanSteps`, com a data de cada commit lida na mesma chamada ao git. */
+/** Entregas e aprovações numa chamada só ao git, com a data e a ordem de cada commit. */
 export function readPlanStepLog(cwd: string, { all = false } = {}): PlanStepLog {
-  const steps = new Map<string, string[]>();
-  const dates = new Map<string, string>();
-  if (!all && !hasCommits(cwd)) return { steps, dates };
+  const log: PlanStepLog = { steps: new Map(), approvals: new Map(), dates: new Map(), order: new Map() };
+  if (!all && !hasCommits(cwd)) return log;
 
   // O --grep só poupa trabalho; quem decide é o parser de trailers do próprio git.
-  const args = ['log', LOG_FORMAT, '--regexp-ignore-case', `--grep=${TRAILER_KEY}`];
+  const args = ['log', '--date-order', LOG_FORMAT, '--regexp-ignore-case', `--grep=${TRAILER_KEY}`, `--grep=${APPROVE_KEY}`];
   if (all) args.push('--all');
   for (const record of git(args, cwd).split('\x1e\n')) {
-    const first = record.indexOf('\x1f');
-    const second = record.indexOf('\x1f', first + 1);
-    if (first < 0 || second < 0) continue;
-    const hash = record.slice(0, first).trim();
-    dates.set(hash, record.slice(first + 1, second).trim());
-    for (const value of record.slice(second + 1).split('\x1e')) {
-      // Valores dobrados em várias linhas voltam com a quebra; normaliza para uma linha.
-      const ref = value.replace(/\s+/g, ' ').trim();
-      if (!ref) continue;
-      const commits = steps.get(ref) ?? [];
-      if (!commits.includes(hash)) commits.push(hash);
-      steps.set(ref, commits);
+    const [rawHash, date, steps, approvals] = record.split('\x1f');
+    const hash = rawHash?.trim();
+    if (!hash || date === undefined) continue;
+    const stepRefs = trailerValues(steps);
+    const approveRefs = trailerValues(approvals);
+    if (!stepRefs.length && !approveRefs.length) continue;
+    log.dates.set(hash, date.trim());
+    log.order.set(hash, log.order.size);
+    for (const ref of stepRefs) pushUnique(log.steps, ref, hash);
+    for (const ref of approveRefs) pushUnique(log.approvals, ref, hash);
+  }
+  return log;
+}
+
+/**
+ * Fases entregues só fora de `HEAD`: `plano/fase` para o nome da branch (ou ref) do commit de entrega mais recente
+ * delas. Uma chamada ao git com todas as refs (`--source` diz por qual ref cada commit foi alcançado), sem `fetch`.
+ * Só entram as fases sem nenhum commit de entrega em `head`.
+ */
+export function readStepsElsewhere(cwd: string, head: Pick<PlanStepLog, 'steps'>): Map<string, string> {
+  const out = new Map<string, string>();
+  let text: string;
+  try {
+    const format = `--format=%H%x1f%S%x1f${trailerField(TRAILER_KEY)}%x1e`;
+    text = git(['log', '--all', '--source', '--date-order', format, '--regexp-ignore-case', `--grep=${TRAILER_KEY}`], cwd);
+  } catch {
+    return out; // repositório sem nenhuma ref
+  }
+  for (const record of text.split('\x1e\n')) {
+    const [, source, steps] = record.split('\x1f');
+    if (!source?.trim()) continue;
+    for (const ref of trailerValues(steps)) {
+      if (head.steps.has(ref) || out.has(ref)) continue;
+      out.set(ref, refName(source.trim()));
     }
   }
-  return { steps, dates };
+  return out;
+}
+
+/** `refs/heads/feat/x` como `feat/x`; `refs/remotes/origin/x` como `origin/x`. */
+function refName(ref: string): string {
+  return ref.replace(/^refs\/(heads|remotes|tags)\//, '');
+}
+
+export interface LostTrailer {
+  hash: string;
+  short: string;
+  subject: string;
+  key: typeof TRAILER_KEY | typeof APPROVE_KEY;
+  /** `plano/fase`. */
+  ref: string;
+}
+
+const LOST_LINE = /^\s*(plan-step|plan-approve)\s*:\s*(\S+\/\S+)\s*$/i;
+
+/**
+ * Linhas `Plan-Step:` e `Plan-Approve:` no corpo de commits de `HEAD` que o git não reconhece como trailer: o squash sem
+ * o hook indenta as mensagens originais no corpo, e uma reescrita pode tirá-las do último parágrafo. Uma linha deixa de
+ * contar quando algum commit igual ou mais recente tem o trailer de verdade, como o que o `builderdev record` cria.
+ * `log` é o `readPlanStepLog` de `HEAD`; sem ele, é lido aqui.
+ */
+export function lostTrailers(cwd: string, log?: PlanStepLog): LostTrailer[] {
+  if (!hasCommits(cwd)) return [];
+  const known = log ?? readPlanStepLog(cwd);
+  const format = `--format=%H%x1f%h%x1f%s%x1f${trailerField(TRAILER_KEY)}%x1f${trailerField(APPROVE_KEY)}%x1f%B%x1e`;
+  const pattern = `--grep=^[[:space:]]*(${TRAILER_KEY}|${APPROVE_KEY})[[:space:]]*:`;
+  const text = git(['log', '--date-order', format, '--regexp-ignore-case', '--extended-regexp', pattern], cwd);
+  const records = text.split('\x1e\n').map((record) => record.split('\x1f'));
+
+  // Posição de cada commit na mesma escala (os de `known` podem não estar aqui: o --grep deste log é outro).
+  const position = new Map<string, number>();
+  records.forEach((fields, i) => position.set(fields[0]!.trim(), i));
+  const newestFixed = (key: LostTrailer['key'], ref: string): number => {
+    const hashes = (key === TRAILER_KEY ? known.steps : known.approvals).get(ref) ?? [];
+    const found = hashes.map((h) => position.get(h)).filter((n): n is number => n !== undefined);
+    return found.length ? Math.min(...found) : Number.POSITIVE_INFINITY;
+  };
+
+  const out: LostTrailer[] = [];
+  records.forEach(([rawHash, short, subject, steps, approvals, ...body], i) => {
+    const hash = rawHash?.trim();
+    if (!hash || short === undefined) return;
+    const recognized = { [TRAILER_KEY]: new Set(trailerValues(steps)), [APPROVE_KEY]: new Set(trailerValues(approvals)) };
+    const seen = new Set<string>();
+    for (const line of body.join('\x1f').split(/\r?\n/)) {
+      const m = LOST_LINE.exec(line);
+      if (!m) continue;
+      const key = m[1]!.toLowerCase() === 'plan-step' ? TRAILER_KEY : APPROVE_KEY;
+      const ref = m[2]!;
+      if (seen.has(`${key} ${ref}`) || recognized[key].has(ref)) continue;
+      seen.add(`${key} ${ref}`);
+      if (newestFixed(key, ref) <= i) continue;
+      out.push({ hash, short: short.trim(), subject: subject ?? '', key, ref });
+    }
+  });
+  return out;
 }

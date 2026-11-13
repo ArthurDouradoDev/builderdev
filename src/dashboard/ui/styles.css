@@ -40,6 +40,8 @@
 
   /* Status das fases: barra de progresso aqui e grafo do plano depois. */
   --st-concluida: #1d7a4c;
+  /* Entregue pela IA, esperando validação: o rótulo e o ícone ◐ também a distinguem da concluída. */
+  --st-entregue: #7c3aed;
   --st-ativa: #2563eb;
   --st-bloqueada: #b45309;
   --st-pendente: #c9ced6;
@@ -78,6 +80,7 @@
     --ok: #5fd39a;
 
     --st-concluida: #3fb47c;
+    --st-entregue: #a78bfa;
     --st-ativa: #4f86f7;
     --st-bloqueada: #e0913a;
     --st-pendente: #3a424d;
@@ -669,6 +672,12 @@ code {
   background: var(--st-ativa);
 }
 
+/* Meio cheia, como o ícone ◐: entregue, falta a validação. */
+.bar__seg--entregue {
+  background: linear-gradient(90deg, var(--st-entregue) 0 50%, transparent 50%);
+  box-shadow: inset 0 0 0 1px var(--st-entregue);
+}
+
 /* Listrada: a cor não é o único sinal da fase bloqueada. */
 .bar__seg--bloqueada {
   background: repeating-linear-gradient(-45deg, var(--st-bloqueada) 0 3px, transparent 3px 6px);
@@ -986,6 +995,13 @@ code {
 .legend__item--concluida {
   --st-color: var(--st-concluida);
   --st-bar: var(--st-concluida);
+}
+
+.status--entregue,
+.node--entregue,
+.legend__item--entregue {
+  --st-color: var(--st-entregue);
+  --st-bar: var(--st-entregue);
 }
 
 .status--ativa,
@@ -1386,6 +1402,16 @@ code {
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+
+.phase__note.phase__note--entregue {
+  border: 1px solid color-mix(in srgb, var(--st-entregue) 45%, var(--border));
+  background: color-mix(in srgb, var(--st-entregue) 10%, transparent);
+  color: var(--text);
+}
+
+.bd__awaiting {
+  margin: 0;
 }
 
 .phase__note {

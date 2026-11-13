@@ -40,13 +40,16 @@ export interface Outlook {
   deadline: DeadlineStatus;
 }
 
+/** A IA terminou a fase: concluída ou entregue esperando validação. A espera pela validação não é trabalho. */
+const delivered = (phase: { status: string }) => phase.status === 'concluida' || phase.status === 'entregue';
+
 /** `AAAA-MM-DD` à meia-noite UTC, ou `NaN` quando ausente. */
 function dayStart(day: string | null): number {
   return day === null ? Number.NaN : Date.parse(`${day}T00:00:00Z`);
 }
 
 /**
- * Duração de cada fase concluída cujo início se conhece. O fim é a data do commit mais antigo com o trailer da fase
+ * Duração de cada fase entregue (concluída ou esperando validação) cujo início se conhece. O fim é a data do commit mais antigo com o trailer da fase
  * (`dates`: hash para data ISO). O início é o maior fim entre as dependências; sem dependência, o `created` do plano.
  * Fica de fora a fase sem fim, com dependência de fim desconhecido, sem `created`, ou que terminou antes de começar.
  */
@@ -55,7 +58,7 @@ export function phaseDurations(plans: PacePlan[], dates: Map<string, string>): P
   for (const plan of plans) {
     const ends = new Map<string, number>();
     for (const phase of plan.phases) {
-      if (phase.status !== 'concluida') continue;
+      if (!delivered(phase)) continue;
       const times = phase.commits.map((hash) => Date.parse(dates.get(hash) ?? '')).filter(Number.isFinite);
       if (times.length) ends.set(phase.id, Math.min(...times));
     }
@@ -85,16 +88,16 @@ export function projectPace(durations: PhaseDuration[]): number | null {
 }
 
 /**
- * Quando o plano termina: `now` mais um `pace` por fase não concluída, e `max(0, pace - dias desde startedAt)` para a
+ * Quando o plano termina: `now` mais um `pace` por fase não entregue, e `max(0, pace - dias desde startedAt)` para a
  * ativa. Um dev, fases em sequência: o paralelismo de `needs` não encurta a previsão.
- * `null` sem ritmo ou com o plano todo concluído.
+ * `null` sem ritmo ou com o plano todo entregue.
  */
 export function forecast(plan: PacePlan, pace: number | null, active: ActiveState | null, now: Date): string | null {
   if (pace === null) return null;
   let days = 0;
   let pending = 0;
   for (const phase of plan.phases) {
-    if (phase.status === 'concluida') continue;
+    if (delivered(phase)) continue;
     pending++;
     if (phase.status === 'ativa' && active?.plan === plan.id && active.phase === phase.id) {
       const started = Date.parse(active.startedAt);
@@ -122,6 +125,8 @@ export function deadlineStatus(plan: PacePlan, forecastAt: string | null, now: D
   if (plan.phases.length && plan.phases.every((p) => p.status === 'concluida')) return 'concluido';
   if (plan.target === null) return 'sem-meta';
   if (localDay(now) > plan.target) return 'atrasado';
+  // Tudo entregue, esperando só a validação: não há trabalho por prever.
+  if (plan.phases.length && plan.phases.every(delivered)) return 'no-prazo';
   if (forecastAt === null) return 'sem-historico';
   return localDay(new Date(forecastAt)) > plan.target ? 'em-risco' : 'no-prazo';
 }

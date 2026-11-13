@@ -14,6 +14,10 @@ export interface HookInput {
   /** PostCompact: manual | auto. */
   trigger?: string;
   hookSpecificOutput?: { trigger?: string };
+  /** PreToolUse: a ferramenta chamada (Bash, PowerShell...). */
+  tool_name?: string;
+  /** PreToolUse: a entrada da ferramenta; nas de shell, `command`. */
+  tool_input?: { command?: unknown };
 }
 
 export const METRICS_FILE = '.dev/.local/metrics.jsonl';

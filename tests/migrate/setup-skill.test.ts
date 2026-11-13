@@ -210,7 +210,9 @@ describe('templates/CLAUDE.md', () => {
     expect(flow).toContain('`Desvios:`');
     expect(flow).toContain('`Pendente:`');
     expect(flow).toContain('200 caracteres');
-    expect(flow).toContain('checklist de `### Validação visual`, junto com as notas do commit');
+    expect(flow).toContain('O commit não espera confirmação');
+    expect(flow).toContain('checklist de `### Validação visual`');
+    expect(flow).toContain('builderdev approve');
     expect(flow.indexOf('as linhas de nota')).toBeLessThan(flow.indexOf('O trailer `Plan-Step` entra pelo git hook, depois delas'));
   });
 });

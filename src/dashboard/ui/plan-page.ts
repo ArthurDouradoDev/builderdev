@@ -10,12 +10,16 @@ import { routeHash } from './router';
 /** "Fora do escopo" aberto ou fechado; vale entre planos e atualizações. */
 let scopeOpen = false;
 
-/** Fase aberta quando a URL não diz qual: a ativa, a primeira não concluída ou, com tudo concluído, a última. */
+/**
+ * Fase aberta quando a URL não diz qual: a ativa, a primeira esperando validação, a primeira não concluída ou, com tudo
+ * concluído, a última.
+ */
 export function defaultPhase(view: PlanView): string | null {
   const phases = view.phases;
   return (
     phases.find((p) => p.id === view.activePhase)?.id ??
     phases.find((p) => p.status === 'ativa')?.id ??
+    phases.find((p) => p.status === 'entregue')?.id ??
     phases.find((p) => p.status !== 'concluida')?.id ??
     phases[phases.length - 1]?.id ??
     null
@@ -37,7 +41,12 @@ export interface PlanPage {
 export function renderPlanPage(project: string, view: PlanView, requested: string | null, now: number, onSelect: (id: string) => void): PlanPage {
   const selected = view.phases.some((p) => p.id === requested) ? requested : defaultPhase(view);
 
-  const meta = [view.branch, view.created ? `criado em ${formatDate(view.created)}` : null, `${view.done}/${plural(view.total, 'fase', 'fases')}`]
+  const meta = [
+    view.branch,
+    view.created ? `criado em ${formatDate(view.created)}` : null,
+    `${view.done}/${plural(view.total, 'fase', 'fases')}`,
+    view.awaiting ? `${view.awaiting} aguardando validação` : null,
+  ]
     .filter(Boolean)
     .join(' · ');
   const page = h(
@@ -92,7 +101,7 @@ export function renderPlanPage(project: string, view: PlanView, requested: strin
   const legend = h(
     'p',
     { class: 'legend', 'aria-hidden': 'true' },
-    ...(['concluida', 'ativa', 'bloqueada', 'pendente'] as const).map((s) =>
+    ...(['concluida', 'entregue', 'ativa', 'bloqueada', 'pendente'] as const).map((s) =>
       h('span', { class: `legend__item legend__item--${s}` }, h('span', { class: 'legend__swatch' }), STATUS_LABEL[s]),
     ),
     h('span', { class: 'legend__item legend__item--pending-edge' }, h('span', { class: 'legend__dash' }), 'dependência pendente'),

@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { commitInfo, git, readPlanStepLog } from '../git/log';
+import { commitInfo, git } from '../git/log';
 import { textList } from '../hooks/common';
 import { findPlan, listPlans, planPhases } from '../plan/find';
 import type { Priority } from '../plan/lint';
@@ -7,7 +7,7 @@ import { type PhaseNotes, mergeNotes, notesFor } from '../plan/notes';
 import { type DeadlineStatus, outlook } from '../plan/pace';
 import { outOfScope } from '../plan/scope';
 import { flattenSections, type Plan, type Section } from '../plan/parse';
-import { pacePlan, planStatusSafe, readPace, type PhaseStatus } from '../plan/status';
+import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
 import { type VerifyRecord, lastVerify } from './builderdev';
 
@@ -43,14 +43,20 @@ export interface PhaseView {
   /** Falta o bloco `## fN · ...` no corpo do plano. */
   missingBody: boolean;
   lastVerify: VerifyRecord | null;
-  /** Dias corridos que a fase levou, com fração; `null` em fase não concluída ou sem início conhecido. */
+  /** Dias corridos que a fase levou até a entrega, com fração; `null` em fase não entregue ou sem início conhecido. */
   durationDays: number | null;
-  /** Fase concluída: arquivos dos commits dela fora dos `files` declarados (`.dev/` e `dist/` não contam). */
+  /** Fase entregue: arquivos dos commits dela fora dos `files` declarados (`.dev/` e `dist/` não contam). */
   outOfScope: string[];
-  /** Fase concluída: as linhas `Feito:`, `Desvios:` e `Pendente:` dos commits dela; vazio sem nenhuma. */
+  /** Fase entregue: as linhas `Feito:`, `Desvios:` e `Pendente:` dos commits dela; vazio sem nenhuma. */
   notes: PhaseNotes;
-  /** Do mais recente ao mais antigo. */
+  /** Commits de entrega, do mais recente ao mais antigo. */
   commits: CommitRef[];
+  /** Commits de aprovação que valem para a última entrega, do mais recente ao mais antigo. */
+  approvals: CommitRef[];
+  /** Data (ISO) da entrega mais recente; `null` sem entrega. */
+  deliveredAt: string | null;
+  /** Fase sem entrega nesta branch cujo trailer está em outra: o nome dela. */
+  elsewhere: string | null;
 }
 
 /** O que uma fase concluída deixou pendente, segundo o commit dela. */
@@ -85,9 +91,12 @@ export interface PlanView {
   constraints: string | null;
   /** Fase ativa deste clone, quando é deste plano. */
   activePhase: string | null;
-  /** "Ficou para depois": o `Pendente:` de cada fase concluída que tem um, na ordem das fases. */
+  /** "Ficou para depois": o `Pendente:` de cada fase entregue que tem um, na ordem das fases. */
   later: LaterItem[];
+  /** Fases concluídas (aprovadas). */
   done: number;
+  /** Fases entregues esperando validação. */
+  awaiting: number;
   total: number;
   phases: PhaseView[];
   orphans: OrphanPhase[];
@@ -101,10 +110,11 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
   const plans = listPlans(dir);
   const entry = findPlan(dir, planId, plans);
   const { plan } = entry;
-  const { steps, dates } = readPlanStepLog(dir);
+  const log = readPlanLog(dir, { elsewhere: true });
+  const { steps, dates } = log;
   const state = readState(dir);
   // O ritmo é do projeto inteiro, não só deste plano.
-  const statuses = plans.map((p) => planStatusSafe(p, steps, state));
+  const statuses = plans.map((p) => planStatusSafe(p, log, state));
   const pacePlans = plans.map((p, i) => pacePlan(p, statuses[i]!));
   const { pace, durations } = readPace(dir, pacePlans, dates);
   const status = statuses[plans.indexOf(entry)]!;
@@ -118,10 +128,10 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     .filter((ref) => ref.startsWith(`${entry.id}/`) && !known.has(ref.slice(entry.id.length + 1)))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-  const hashes = [...status.phases.flatMap((p) => p.commits), ...orphanRefs.flatMap((ref) => steps.get(ref)!)];
+  const hashes = [...status.phases.flatMap((p) => [...p.commits, ...p.approvals]), ...orphanRefs.flatMap((ref) => steps.get(ref)!)];
   const commits = commitInfo(dir, hashes);
   const refs = (list: string[]) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: '', date: '' });
-  const notes = notesFor(dir, status.phases.filter((p) => p.status === 'concluida').flatMap((p) => p.commits));
+  const notes = notesFor(dir, status.phases.filter(isDelivered).flatMap((p) => p.commits));
 
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
   const planSection = (name: string) => resolve(sectionText(plan, level2.find((s) => sameTitle(s.title, name))));
@@ -150,10 +160,13 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
       extraSections: extras.map((x) => ({ title: x.title, markdown: resolve(x.markdown)! })),
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
-      durationDays: p.status === 'concluida' ? (durationOf.get(p.id) ?? null) : null,
-      outOfScope: p.status === 'concluida' ? outOfScope(files, commitFiles(dir, p.commits)) : [],
-      notes: p.status === 'concluida' ? mergeNotes(p.commits.map((hash) => notes.get(hash) ?? {})) : {},
+      durationDays: isDelivered(p) ? (durationOf.get(p.id) ?? null) : null,
+      outOfScope: isDelivered(p) ? outOfScope(files, commitFiles(dir, p.commits)) : [],
+      notes: isDelivered(p) ? mergeNotes(p.commits.map((hash) => notes.get(hash) ?? {})) : {},
       commits: refs(p.commits),
+      approvals: refs(p.approvals),
+      deliveredAt: p.deliveredAt,
+      elsewhere: p.elsewhere,
     };
   });
 
@@ -173,6 +186,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     activePhase: state?.plan === entry.id && known.has(state.phase) ? state.phase : null,
     later: phases.flatMap((p) => (p.notes.pending ? [{ phase: p.id, title: p.title, text: p.notes.pending }] : [])),
     done: phases.filter((p) => p.status === 'concluida').length,
+    awaiting: phases.filter((p) => p.status === 'entregue').length,
     total: phases.length,
     phases,
     orphans: orphanRefs.map((ref) => ({ phase: ref.slice(entry.id.length + 1), commits: refs(steps.get(ref)!) })),

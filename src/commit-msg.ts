@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { TRAILER_KEY, git } from './git/log';
+import { APPROVE_KEY, TRAILER_KEY, git } from './git/log';
 import { findPhase, findPlan, findProjectRoot } from './plan/find';
 import { NOTE_PREFIXES } from './plan/notes';
 import { readState } from './state';
@@ -15,18 +15,25 @@ const REPLAY_STATE = ['rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVER
 
 /**
  * `builderdev commit-msg <arquivo> [origem]`, chamado pelo `prepare-commit-msg`.
- * Sem fase ativa, em merge ou squash, não faz nada. Mensagem vazia recebe o `commit_msg` da fase, seguido das linhas
- * `Feito:`, `Desvios:` e `Pendente:` como comentário; em todos os casos tratados, o trailer
+ * Merge comum fica intocado. Squash (`git merge --squash`) recolhe os `Plan-Step` e `Plan-Approve` das mensagens
+ * agrupadas, que o git indenta no corpo, e os reescreve como trailers no fim (ver `carrySquashTrailers`). Sem fase
+ * ativa, ou reaplicando commits (rebase, cherry-pick), não faz nada. Mensagem vazia recebe o `commit_msg` da fase,
+ * seguido das linhas `Feito:`, `Desvios:` e `Pendente:` como comentário; em todos os casos tratados, o trailer
  * `Plan-Step: <plano>/<fase>` entra uma vez só.
  */
 export function prepareCommitMsg(file: string, source?: string, cwd = process.cwd()): CommitMsgResult {
-  if (source === 'merge' || source === 'squash') return { action: 'ignorado', reason: source };
+  if (source === 'merge') return { action: 'ignorado', reason: source };
+
+  const gitDir = git(['rev-parse', '--absolute-git-dir'], cwd).trim();
+  // Com `-m`, a origem é `message` mesmo depois de um squash; o SQUASH_MSG fica lá até o commit (o git o apaga no
+  // commit e no reset, e ele mesmo o trata como sinal de squash em andamento).
+  const squashMsg = join(gitDir, 'SQUASH_MSG');
+  if (source === 'squash' || existsSync(squashMsg)) return carrySquashTrailers(resolve(cwd, file), squashMsg, cwd);
 
   const root = findProjectRoot(cwd);
   const state = readState(root);
   if (!state) return { action: 'ignorado', reason: 'nenhuma fase ativa' };
 
-  const gitDir = git(['rev-parse', '--absolute-git-dir'], cwd).trim();
   const replay = REPLAY_STATE.find((name) => existsSync(join(gitDir, name)));
   if (replay) return { action: 'ignorado', reason: replay };
 
@@ -50,6 +57,28 @@ export function prepareCommitMsg(file: string, source?: string, cwd = process.cw
 
   if (filled) return { action: 'preenchido' };
   return readFileSync(path, 'utf8') === original ? { action: 'inalterado' } : { action: 'trailer' };
+}
+
+const SQUASHED_TRAILER = /^\s*(plan-step|plan-approve)\s*:\s*(\S+\/\S+)\s*$/i;
+
+/**
+ * Trailers das mensagens agrupadas num squash, lidos do arquivo da mensagem e do `SQUASH_MSG` (com `-m`, só ele os
+ * tem). Cada `Plan-Step` e `Plan-Approve` entra uma vez como trailer de verdade no fim da mensagem, e o que já está lá
+ * não se repete. A fase ativa não entra: o squash traz commits prontos, não trabalho novo dela.
+ */
+function carrySquashTrailers(path: string, squashMsg: string, cwd: string): CommitMsgResult {
+  const original = readFileSync(path, 'utf8');
+  const text = `${original}\n${existsSync(squashMsg) ? readFileSync(squashMsg, 'utf8') : ''}`;
+  const trailers: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = SQUASHED_TRAILER.exec(line);
+    if (!m) continue;
+    const trailer = `${m[1]!.toLowerCase() === 'plan-step' ? TRAILER_KEY : APPROVE_KEY}: ${m[2]}`;
+    if (!trailers.includes(trailer)) trailers.push(trailer);
+  }
+  if (!trailers.length) return { action: 'ignorado', reason: 'squash sem trailers' };
+  git(['interpret-trailers', '--in-place', '--if-exists', 'addIfDifferent', ...trailers.flatMap((t) => ['--trailer', t]), path], cwd);
+  return readFileSync(path, 'utf8') === original ? { action: 'inalterado', reason: 'squash' } : { action: 'trailer', reason: 'squash' };
 }
 
 /** Sem nenhuma linha além de brancas e comentários do git, até a linha de tesoura do `commit -v`. */

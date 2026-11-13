@@ -88,6 +88,8 @@ function planRow(project: string, plan: PlanSummary, activePhase: string | null,
     notes.append(h('span', { class: 'status status--ativa' }, h('span', { class: 'status__icon', 'aria-hidden': 'true' }, '●'), `ativa: ${activePhase}${phase ? ` · ${phase.title}` : ''}`));
   } else if (plan.total && plan.done === plan.total) {
     notes.append(h('span', { class: 'status status--concluida' }, h('span', { class: 'status__icon', 'aria-hidden': 'true' }, '✓'), 'concluído'));
+  } else if (plan.total && plan.done + plan.counts.entregue === plan.total) {
+    notes.append(h('span', { class: 'status status--entregue' }, h('span', { class: 'status__icon', 'aria-hidden': 'true' }, '◐'), 'entregue, aguardando validação'));
   } else {
     const next = plan.phases.find((x) => x.status === 'pendente');
     if (next) notes.append(`próxima: ${next.id} · ${next.title}`);

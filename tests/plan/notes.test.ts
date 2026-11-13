@@ -144,6 +144,7 @@ describe('parseResumeNote', () => {
       stopped: 'no cálculo de folga',
       next: 'tratar plano sem meta',
       blocker: 'não sei se plano sem meta entra na lista',
+      rejected: null,
       confidence: 'media',
       text: FULL,
     });

@@ -17,6 +17,11 @@ export interface SyncRecord {
   /** Versão do plugin da última sincronização completa; `null` enquanto houver conflito por resolver. */
   version: string | null;
   synced: string;
+  /**
+   * Desde quando (AAAA-MM-DD) as fases precisam de aprovação humana para ficar concluídas. Fase entregue antes dessa data
+   * conta como concluída; sem o campo, toda fase entregue conta como concluída, como antes de a aprovação existir.
+   */
+  approval_since?: string;
   /** Hash do que o plugin entregou para cada item, não do que está no disco. */
   managed: Record<string, string>;
 }
@@ -52,14 +57,23 @@ export function readSyncRecord(root: string): SyncRecord | null {
     if (data.managed && typeof data.managed === 'object') {
       for (const [key, hash] of Object.entries(data.managed)) if (typeof hash === 'string') managed[key] = hash;
     }
+    const since = typeof data.approval_since === 'string' && ISO_DAY.test(data.approval_since) ? data.approval_since : undefined;
     return {
       version: typeof data.version === 'string' ? data.version : null,
       synced: typeof data.synced === 'string' ? data.synced : '',
+      ...(since ? { approval_since: since } : {}),
       managed,
     };
   } catch {
     return null;
   }
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `approval_since` do projeto (AAAA-MM-DD), ou `null` sem o campo: aí nenhuma fase espera aprovação. */
+export function readApprovalSince(root: string): string | null {
+  return readSyncRecord(root)?.approval_since ?? null;
 }
 
 /** Prefixo no `managed` de um item que o projeto retirou de propósito (`--keep` com o item ausente). */
@@ -206,10 +220,17 @@ export function applySync(root: string, plugin = currentPlugin(), { keep = [], n
   const after = checkSync(root, plugin, managed);
   const version = after.items.some(isPending) ? (record?.version ?? null) : plugin.version;
   const sorted = sortKeys(managed);
+  // Projeto que ainda não exige aprovação passa a exigir a partir de hoje: o que já foi entregue continua concluído.
+  const approvalSince = record?.approval_since ?? localDate(now);
   // `synced` só muda quando algo muda: rodar de novo sem novidade não toca no arquivo versionado.
-  if (!record || record.version !== version || JSON.stringify(sortKeys(record.managed)) !== JSON.stringify(sorted)) {
-    writeRecord(root, { version, synced: localDate(now), managed: sorted });
-    actions.push(`${column(record ? 'atualizado' : 'criado')}${SYNC_FILE} (${version ?? 'versão pendente'})`);
+  const changed = !record || record.version !== version || JSON.stringify(sortKeys(record.managed)) !== JSON.stringify(sorted);
+  if (changed || !record.approval_since) {
+    writeRecord(root, { version, synced: changed ? localDate(now) : record.synced, approval_since: approvalSince, managed: sorted });
+    if (changed) actions.push(`${column(record ? 'atualizado' : 'criado')}${SYNC_FILE} (${version ?? 'versão pendente'})`);
+    if (!record?.approval_since) {
+      const day = approvalSince.split('-').reverse().join('/');
+      actions.push(`${column('aprovação')}fases entregues a partir de ${day} só ficam concluídas com builderdev approve (approval_since)`);
+    }
   }
 
   return { actions, check: checkSync(root, plugin) };
@@ -225,7 +246,7 @@ export function recordInitial(root: string, plugin = currentPlugin(), now = new 
   const managed: Record<string, string> = {};
   for (const item of check.items) if (item.hashes && item.state === 'atual') managed[item.key] = item.hashes.plugin;
   const version = check.items.some(isPending) ? null : plugin.version;
-  writeRecord(root, { version, synced: localDate(now), managed });
+  writeRecord(root, { version, synced: localDate(now), approval_since: localDate(now), managed });
   return true;
 }
 
@@ -243,7 +264,9 @@ function column(action: string): string {
 function writeRecord(root: string, record: SyncRecord): void {
   const file = join(root, SYNC_FILE);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+  // Ordem fixa das chaves, com `managed` no fim, para o diff do arquivo versionado ficar pequeno.
+  const { version, synced, approval_since, managed } = record;
+  writeFileSync(file, `${JSON.stringify({ version, synced, ...(approval_since ? { approval_since } : {}), managed }, null, 2)}\n`);
 }
 
 function sortKeys(map: Record<string, string>): Record<string, string> {

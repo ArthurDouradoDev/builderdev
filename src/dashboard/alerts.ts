@@ -13,6 +13,8 @@ export const IDLE_MS = 30 * DAY_MS;
 export const STALLED_PHASE_MS = 3 * DAY_MS;
 /** Plano com fase pendente, sem fase ativa e sem commit de fase há mais que isto, conta como parado. */
 export const IDLE_PLAN_MS = 14 * DAY_MS;
+/** Fase entregue esperando validação há mais que isto: o alerta passa de informação a atenção. */
+export const AWAITING_MS = 3 * DAY_MS;
 
 export type AlertCode =
   | 'mudancas-paradas'
@@ -30,7 +32,9 @@ export type AlertCode =
   | 'fase-parada'
   | 'plano-parado'
   | 'fora-do-escopo'
-  | 'builderdev-desatualizado';
+  | 'builderdev-desatualizado'
+  | 'aguardando-validacao'
+  | 'trailer-perdido';
 
 export interface Alert {
   code: AlertCode;
@@ -99,8 +103,29 @@ function builderdevAlerts(bd: BuilderdevInfo, lastActivity: string | null, now: 
   if (active && active.blockedBy.length) {
     alerts.push({ code: 'fase-bloqueada', severity: 'atencao', message: `fase ativa ${active.phase} bloqueada: aguarda ${active.blockedBy.join(', ')}` });
   }
-  if (active?.status === 'concluida') {
-    alerts.push({ code: 'fase-ativa-concluida', severity: 'info', message: `a fase ativa ${active.phase} já está concluída` });
+  if (active?.status === 'concluida' || active?.status === 'entregue') {
+    const state = active.status === 'concluida' ? 'já está concluída' : 'já foi entregue';
+    alerts.push({ code: 'fase-ativa-concluida', severity: 'info', message: `a fase ativa ${active.phase} ${state}` });
+  }
+
+  if (bd.awaiting.length) {
+    const n = bd.awaiting.length;
+    // A mais antiga decide a severidade: é ela que está esperando há mais tempo.
+    const oldest = bd.awaiting[0]!;
+    const waited = oldest.deliveredAt ? now.getTime() - Date.parse(oldest.deliveredAt) : Number.NaN;
+    const late = Number.isFinite(waited) && waited > AWAITING_MS;
+    const which = bd.awaiting.map((a) => `${a.plan}/${a.phase}`).join(', ');
+    const since = Number.isFinite(waited) ? ` (a mais antiga há ${formatAge(waited)})` : '';
+    alerts.push({
+      code: 'aguardando-validacao',
+      severity: late ? 'atencao' : 'info',
+      message: `${n} ${n === 1 ? 'fase aguardando' : 'fases aguardando'} validação: ${which}${since}`,
+    });
+  }
+
+  for (const lost of bd.lostTrailers) {
+    const command = `builderdev record ${lost.ref}${lost.key === 'Plan-Approve' ? ' --approve' : ''}`;
+    alerts.push({ code: 'trailer-perdido', severity: 'atencao', message: `trailer ${lost.key}: ${lost.ref} perdido em ${lost.short}: ${command}` });
   }
   const stalled = active?.status === 'ativa' ? stalledFor(active.startedAt, lastActivity, now) : null;
   if (active && stalled !== null) {
@@ -127,7 +152,8 @@ function builderdevAlerts(bd: BuilderdevInfo, lastActivity: string | null, now: 
   }
 
   for (const plan of bd.plans) {
-    if (plan.error || plan.done >= plan.total || plan.counts.ativa > 0) continue;
+    // Plano com tudo entregue espera o humano, não a IA: quem avisa é o `aguardando-validacao`.
+    if (plan.error || plan.done + plan.counts.entregue >= plan.total || plan.counts.ativa > 0) continue;
     // Sem nenhum commit de fase, conta desde a criação do plano.
     const since = plan.lastStep ?? (plan.created ? `${plan.created}T00:00:00Z` : null);
     const idle = since === null ? Number.NaN : now.getTime() - Date.parse(since);

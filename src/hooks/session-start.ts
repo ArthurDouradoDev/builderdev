@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { STALLED_PHASE_MS, formatAge, stalledFor } from '../dashboard/alerts';
 import { MAX_STAT_PATHS } from '../dashboard/git-info';
 import { isHookInstalled } from '../git/hooks-install';
-import { git, hasCommits, readPlanStepLog } from '../git/log';
+import { git, hasCommits } from '../git/log';
 import { reindex } from '../memory/reindex';
 import { INDEX_FILE, TRACKS, TRACK_DIRS, type Track } from '../memory/schema';
 import { findPhase, findPlan, listPlans } from '../plan/find';
@@ -12,7 +12,7 @@ import { injectableNote, notePath, readResumeNote } from '../plan/notes';
 import { outlook, deadlineText } from '../plan/pace';
 import type { Plan } from '../plan/parse';
 import { changedFiles } from '../plan/scope';
-import { PRIORITY_LABEL, pacePlan, planStatusSafe, readPace } from '../plan/status';
+import { PRIORITY_LABEL, awaitingRefs, pacePlan, planStatusSafe, readPace, readPlanLog } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
 import { appendMetric, textList, type HookInput } from './common';
@@ -132,7 +132,7 @@ function resumeNoteLines(root: string, plan: string, phase: string): string[] {
 const ATTENTION_MAX = 2;
 
 /**
- * No máximo duas linhas: `Próximo:` (só sem fase ativa, e nada com a lista vazia) e `Atenção:` com até
+ * No máximo três linhas: `Aguardando validação:` com as fases entregues, `Próximo:` (só sem fase ativa, e nada com a lista vazia) e `Atenção:` com até
  * `ATTENTION_MAX` alertas de planejamento de atenção, na ordem plano atrasado, plano em risco, fase parada. Usa o
  * cálculo de `src/plan/`, o mesmo do painel, sem passar por ele. Qualquer falha de leitura não tira nada da sessão.
  */
@@ -140,13 +140,15 @@ function planningLines(root: string, now: Date): string[] {
   try {
     const entries = listPlans(root);
     if (!entries.length) return [];
-    const { steps, dates } = readPlanStepLog(root);
+    const log = readPlanLog(root);
     const state = readState(root);
-    const statuses = entries.map((entry) => planStatusSafe(entry, steps, state));
+    const statuses = entries.map((entry) => planStatusSafe(entry, log, state));
     const plans = entries.map((entry, i) => pacePlan(entry, statuses[i]!));
-    const { pace } = readPace(root, plans, dates);
+    const { pace } = readPace(root, plans, log.dates);
 
     const lines: string[] = [];
+    const awaiting = awaitingLine(awaitingRefs(statuses));
+    if (awaiting) lines.push(awaiting);
     if (!state) {
       const next = nextPhases(nextPlans(plans, statuses), pace, null, now)[0];
       if (next) {
@@ -172,6 +174,22 @@ function planningLines(root: string, now: Date): string[] {
   }
 }
 
+/**
+ * "Aguardando validação: v4-autonomia/f1, f2 · outro/f3 (painel ou builderdev approve)": as fases entregues agrupadas
+ * por plano, sem repetir o nome do plano. `null` sem nenhuma.
+ */
+export function awaitingLine(refs: string[]): string | null {
+  if (!refs.length) return null;
+  const byPlan = new Map<string, string[]>();
+  for (const ref of refs) {
+    const at = ref.lastIndexOf('/');
+    const plan = ref.slice(0, at);
+    byPlan.set(plan, [...(byPlan.get(plan) ?? []), ref.slice(at + 1)]);
+  }
+  const groups = [...byPlan].map(([plan, phases]) => `${plan}/${phases.join(', ')}`);
+  return `Aguardando validação: ${groups.join(' · ')} (painel ou builderdev approve)`;
+}
+
 /** O mais recente entre o último commit e a mudança sem commit mais nova (o `lastActivity` do painel), em ISO. */
 function projectActivity(root: string): string | null {
   const times = gitLines(root, ['log', '-1', '--format=%cI']).map((d) => Date.parse(d));
@@ -188,7 +206,7 @@ function projectActivity(root: string): string | null {
 
 /**
  * Aviso quando o `prepare-commit-msg` não tem o bloco do builderdev (clone novo: o git não copia hooks).
- * Sem ele, os commits saem sem `Plan-Step` e as fases nunca aparecem como concluídas. Fora do git, nada.
+ * Sem ele, os commits saem sem `Plan-Step` e as fases nunca aparecem como entregues. Fora do git, nada.
  */
 function hookWarning(root: string): string[] {
   try {

@@ -8,8 +8,9 @@ import pkg from '../package.json' with { type: 'json' };
 import { prepareCommitMsg } from './commit-msg';
 import { DEFAULT_PORT, startServer } from './dashboard/server';
 import { installHook, uninstallHook } from './git/hooks-install';
-import { GitError, readPlanStepLog } from './git/log';
+import { GitError, lostTrailers } from './git/log';
 import { hookProjectRoot, parseHookInput, type HookInput } from './hooks/common';
+import { guardHook } from './hooks/guard';
 import { postCompact } from './hooks/post-compact';
 import { sessionStart } from './hooks/session-start';
 import { stopHook } from './hooks/stop';
@@ -24,7 +25,9 @@ import { PLANS_DIR, ProjectError, findPlan, findProjectRoot, listPlans, parsePha
 import { formatReport, lintPlanFile, type FileReport } from './plan/lint';
 import { isNotePath, lintNote, lintNotes } from './plan/notes';
 import { formatOutlookLine, outlook } from './plan/pace';
-import { formatPlanStatus, pacePlan, planStatusSafe, readPace } from './plan/status';
+import { approvePhases, rejectPhase } from './plan/approve';
+import { formatLostTrailer, recordPhase } from './plan/record';
+import { awaitingRefs, formatPlanStatus, pacePlan, planStatusSafe, readPace, readPlanLog } from './plan/status';
 import { buildProjectReport, formatProjectReport } from './report';
 import { clearState, readState, startPhase } from './state';
 import { buildReport, formatReport as formatStats, isIsoDate } from './stats/report';
@@ -45,9 +48,16 @@ comandos:
                               cria a entrada em .dev/memory/ ou .dev/errors/, pronta para preencher
   reindex                     gera .dev/memory/index.md e .dev/errors/index.md a partir do frontmatter
   recall <termos...> [--full] busca entradas pelo frontmatter; --full imprime as 3 primeiras inteiras
-  status [plano] [--json]     status de cada fase, derivado dos commits com o trailer Plan-Step,
-                              com a previsão de entrega pelo ritmo das fases concluídas
+  status [plano] [--json]     status de cada fase, derivado dos commits com os trailers Plan-Step (entregue)
+                              e Plan-Approve (concluída), com a previsão de entrega pelo ritmo das fases entregues
          [--all]              considera commits de todas as branches, não só de HEAD
+  approve <plano>/<fase>      aprova a fase entregue: commit vazio com o trailer Plan-Approve (só fora da sessão
+          <plano> --all       do agente); --all aprova todas as fases entregues do plano
+  reject <plano>/<fase> "<motivo>"
+                              devolve a fase entregue: o motivo vai para a nota de retomada e a fase volta a ativa
+  record <plano>/<fase> [--approve]
+                              commit vazio que repõe o trailer Plan-Step (ou Plan-Approve) apagado por squash,
+                              cherry-pick ou reescrita de histórico
   start <plano>/<fase>        grava a fase ativa em .dev/.local/state.json
         [--force]             ativa mesmo com dependências pendentes
   stop                        limpa a fase ativa
@@ -63,7 +73,7 @@ comandos:
   hooks install|uninstall     instala ou remove o git hook prepare-commit-msg
   commit-msg <arquivo> [origem]
                               usado pelo git hook: preenche a mensagem e o trailer da fase ativa
-  hook session-start|stop|post-compact
+  hook session-start|stop|post-compact|guard
                               usado pelos hooks do Claude Code, com o JSON do evento no stdin
 
 opções gerais:
@@ -163,10 +173,11 @@ const commands: Record<string, Command> = {
     const plans = listPlans(root);
     const selected = positionals[0] ? [findPlan(root, positionals[0], plans)] : plans;
     const active = readState(root);
-    const { steps, dates } = readPlanStepLog(root, { all: values.all });
+    const log = readPlanLog(root, { all: values.all, elsewhere: true });
     // O ritmo é do projeto: sai de todos os planos, mesmo quando só um é pedido.
-    const allStatuses = plans.map((entry) => planStatusSafe(entry, steps, active));
-    const { pace } = readPace(root, plans.map((entry, i) => pacePlan(entry, allStatuses[i]!)), dates);
+    const allStatuses = plans.map((entry) => planStatusSafe(entry, log, active));
+    const { pace } = readPace(root, plans.map((entry, i) => pacePlan(entry, allStatuses[i]!)), log.dates);
+    const lost = lostTrailers(root, values.all ? undefined : log);
     const now = new Date();
     const views = selected.map((entry) => {
       const status = allStatuses[plans.indexOf(entry)]!;
@@ -176,19 +187,50 @@ const commands: Record<string, Command> = {
 
     if (values.json) {
       const entries = views.map(({ status, outlook: o }) => ({ ...status, forecast: o.forecast, deadline: o.deadline }));
-      console.log(JSON.stringify({ active, pace, plans: entries }, null, 2));
+      console.log(JSON.stringify({ active, pace, approvalSince: log.approvalSince, plans: entries, lostTrailers: lost }, null, 2));
     } else if (!views.length) {
       console.log(`nenhum plano em ${PLANS_DIR}/`);
     } else {
       console.log(views.map((v) => formatPlanStatus(v.status, v.line)).join('\n\n'));
+      const awaiting = awaitingRefs(views.map((v) => v.status));
+      if (awaiting.length) console.log(`\nAguardando validação: ${awaiting.join(', ')} (painel ou builderdev approve, no seu terminal).`);
+      for (const item of lost) console.log(`\nAviso: ${formatLostTrailer(item)}`);
       if (active) {
         const ref = `${active.plan}/${active.phase}`;
         const phase = allStatuses.find((s) => s.id === active.plan)?.phases.find((p) => p.id === active.phase);
         if (!phase) console.log(`\nA fase ativa ${ref} não existe mais nos planos: builderdev stop para limpar.`);
         else if (phase.status === 'concluida') console.log(`\nA fase ativa ${ref} já está concluída: builderdev start <plano>/<próxima fase>.`);
+        else if (phase.status === 'entregue') console.log(`\nA fase ativa ${ref} já foi entregue: builderdev stop, ou builderdev start <plano>/<próxima fase>.`);
       }
     }
     return views.some((v) => v.status.error) ? 1 : 0;
+  },
+
+  approve(args) {
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { all: { type: 'boolean' } } });
+    if (positionals.length !== 1) throw new UsageError('uso: builderdev approve <plano>/<fase> | <plano> --all');
+    if (!values.all && !positionals[0]!.includes('/')) throw new UsageError('uso: builderdev approve <plano>/<fase> | <plano> --all');
+    const result = approvePhases(findProjectRoot(), positionals[0]!, { all: values.all });
+    console.log(`aprovada${result.refs.length > 1 ? 's' : ''}: ${result.refs.join(', ')} (${result.hash.slice(0, 7)})`);
+    if (result.clearedActive) console.log(`fase ativa ${result.clearedActive.plan}/${result.clearedActive.phase} encerrada`);
+    return 0;
+  },
+
+  reject(args) {
+    const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+    if (positionals.length < 2) throw new UsageError('uso: builderdev reject <plano>/<fase> "<motivo>"');
+    const [ref, ...reason] = positionals;
+    const result = rejectPhase(findProjectRoot(), ref!, reason.join(' '));
+    console.log(`rejeitada: ${result.ref}; motivo gravado em ${result.note}, e a fase está ativa de novo`);
+    return 0;
+  },
+
+  record(args) {
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { approve: { type: 'boolean' } } });
+    if (positionals.length !== 1) throw new UsageError('uso: builderdev record <plano>/<fase> [--approve]');
+    const result = recordPhase(findProjectRoot(), positionals[0]!, { approve: values.approve });
+    console.log(`registrado: ${result.key}: ${result.ref} (${result.hash.slice(0, 7)})`);
+    return 0;
   },
 
   start(args) {
@@ -399,6 +441,7 @@ const HOOKS: Record<string, (root: string, input: HookInput) => object | undefin
     postCompact(root, input);
     return undefined;
   },
+  guard: (_root, input) => guardHook(input).output,
 };
 
 /** Todo o stdin; vazio quando é um terminal ou não pôde ser lido. */

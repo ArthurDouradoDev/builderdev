@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readPlanSteps } from '../../src/git/log';
 import { findPlan, listPlans } from '../../src/plan/find';
-import { formatPlanStatus, planStatus, type PhaseState } from '../../src/plan/status';
-import { STATE_FILE, clearState, readState, startPhase } from '../../src/state';
+import { formatPlanStatus, planStatus, readPlanLog, type PhaseState } from '../../src/plan/status';
+import { STATE_FILE, clearState, readState, startPhase, writeState } from '../../src/state';
 import { buildCli, runCli, type BuiltCli } from '../helpers/cli';
 import { commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
 
@@ -245,12 +245,14 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
     expect(data.active).toMatchObject({ plan: 'par', phase: 'f2' });
     expect(data.plans).toHaveLength(1);
     expect(data.plans[0]).toMatchObject({ id: 'par', title: 'Plano par', path: '.dev/plans/par.md' });
+    const none = { approvals: [], elsewhere: null };
     expect(data.plans[0].phases).toEqual([
-      { id: 'f1', title: 'Fase f1', status: 'concluida', needs: null, dependsOn: [], blockedBy: [], commits: [hash] },
-      { id: 'f2', title: 'Fase f2', status: 'ativa', needs: null, dependsOn: ['f1'], blockedBy: [], commits: [] },
-      { id: 'f3', title: 'Fase f3', status: 'pendente', needs: ['f1'], dependsOn: ['f1'], blockedBy: [], commits: [] },
-      { id: 'f4', title: 'Fase f4', status: 'bloqueada', needs: ['f2', 'f3'], dependsOn: ['f2', 'f3'], blockedBy: ['f2', 'f3'], commits: [] },
+      { id: 'f1', title: 'Fase f1', status: 'concluida', needs: null, dependsOn: [], blockedBy: [], commits: [hash], deliveredAt: expect.any(String), ...none },
+      { id: 'f2', title: 'Fase f2', status: 'ativa', needs: null, dependsOn: ['f1'], blockedBy: [], commits: [], deliveredAt: null, ...none },
+      { id: 'f3', title: 'Fase f3', status: 'pendente', needs: ['f1'], dependsOn: ['f1'], blockedBy: [], commits: [], deliveredAt: null, ...none },
+      { id: 'f4', title: 'Fase f4', status: 'bloqueada', needs: ['f2', 'f3'], dependsOn: ['f2', 'f3'], blockedBy: ['f2', 'f3'], commits: [], deliveredAt: null, ...none },
     ]);
+    expect(data).toMatchObject({ approvalSince: null, lostTrailers: [] });
   });
 
   it('--json inclui priority e target, null quando ausentes', () => {
@@ -385,5 +387,118 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
     commit(root, 'feat: f1', 'linear/f1');
 
     expect(runCli(cli, root, 'status').stdout).toContain('A fase ativa linear/f1 já está concluída');
+  });
+});
+
+/** Projeto que exige aprovação desde `since` (padrão: bem antes de qualquer commit do teste). */
+function requireApproval(since = '2000-01-01'): void {
+  mkdirSync(join(root, '.dev'), { recursive: true });
+  writeFileSync(join(root, '.dev/builderdev.json'), JSON.stringify({ version: '0.2.0', synced: since, approval_since: since, managed: {} }));
+}
+
+/** Commit vazio de aprovação, como o `builderdev approve` cria. */
+function approve(...refs: string[]): string {
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'chore: aprova', ...refs.flatMap((r) => ['--trailer', `Plan-Approve: ${r}`]));
+  return git(root, 'rev-parse', 'HEAD').trim();
+}
+
+const phasesOf = (id: string) => planStatus(findPlan(root, id), readPlanLog(root, { elsewhere: true }), readState(root)).phases;
+
+describe('entregue e concluída', { timeout: 30_000 }, () => {
+  it('o commit entrega; a aprovação conclui; uma correção depois dela devolve a entregue', () => {
+    requireApproval();
+    writePlan(root, 'linear', planSource('linear', LINEAR));
+
+    const delivery = commit(root, 'feat: f1', 'linear/f1');
+    let [f1] = phasesOf('linear');
+    expect(f1).toMatchObject({ status: 'entregue', commits: [delivery], approvals: [] });
+    expect(f1!.deliveredAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+
+    const approval = approve('linear/f1');
+    [f1] = phasesOf('linear');
+    expect(f1).toMatchObject({ status: 'concluida', approvals: [approval] });
+
+    commit(root, 'fix: ajuste da f1', 'linear/f1');
+    [f1] = phasesOf('linear');
+    expect(f1).toMatchObject({ status: 'entregue', approvals: [] });
+    expect(f1!.commits).toHaveLength(2);
+  });
+
+  it('aprovação no mesmo commit da entrega (squash) conclui a fase', () => {
+    requireApproval();
+    writePlan(root, 'linear', planSource('linear', LINEAR));
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'feat: squash', '--trailer', 'Plan-Step: linear/f1', '--trailer', 'Plan-Approve: linear/f1');
+
+    expect(phasesOf('linear')[0]!.status).toBe('concluida');
+  });
+
+  it('otimista: a dependência entregue libera a fase seguinte; estrita: só a concluída', () => {
+    requireApproval();
+    writePlan(root, 'oti', planSource('oti', LINEAR));
+    writePlan(root, 'est', planSource('est', LINEAR).replace('title: Plano est\n', 'title: Plano est\napproval: estrita\n'));
+    commit(root, 'feat: f1 dos dois', 'oti/f1', 'est/f1');
+
+    expect(phasesOf('oti').map((p) => [p.id, p.status, p.blockedBy])).toEqual([
+      ['f1', 'entregue', []],
+      ['f2', 'pendente', []],
+      ['f3', 'bloqueada', ['f2']],
+    ]);
+    expect(phasesOf('est').map((p) => [p.id, p.status, p.blockedBy])).toEqual([
+      ['f1', 'entregue', []],
+      ['f2', 'bloqueada', ['f1']],
+      ['f3', 'bloqueada', ['f2']],
+    ]);
+
+    approve('est/f1');
+    expect(phasesOf('est')[1]).toMatchObject({ status: 'pendente', blockedBy: [] });
+  });
+
+  it('entrega anterior ao approval_since conta como concluída; projeto sem o campo, como antes', () => {
+    writePlan(root, 'linear', planSource('linear', LINEAR));
+    commit(root, 'feat: f1', 'linear/f1');
+    expect(phasesOf('linear')[0]!.status).toBe('concluida');
+
+    requireApproval('2999-01-01');
+    expect(phasesOf('linear')[0]).toMatchObject({ status: 'concluida', approvals: [] });
+
+    requireApproval('2000-01-01');
+    expect(phasesOf('linear')[0]!.status).toBe('entregue');
+  });
+
+  it('a ativa vence a entregue só quando foi iniciada depois da entrega (fase reaberta)', () => {
+    requireApproval();
+    writePlan(root, 'linear', planSource('linear', LINEAR));
+    writeState(root, { plan: 'linear', phase: 'f1', startedAt: '2001-01-01T00:00:00.000Z' });
+    commit(root, 'feat: f1', 'linear/f1');
+    // Ativada antes do commit: o estado ficou para trás, a fase está entregue.
+    expect(phasesOf('linear')[0]!.status).toBe('entregue');
+
+    writeState(root, { plan: 'linear', phase: 'f1', startedAt: new Date(Date.now() + 60_000).toISOString() });
+    expect(phasesOf('linear')[0]!.status).toBe('ativa');
+  });
+
+  it('fase com o trailer só em outra branch traz o nome dela', () => {
+    requireApproval();
+    writePlan(root, 'linear', planSource('linear', LINEAR));
+    commit(root, 'chore: base');
+    git(root, 'switch', '-q', '-c', 'feat/f1');
+    commit(root, 'feat: f1', 'linear/f1');
+    git(root, 'switch', '-q', 'main');
+
+    const [f1] = phasesOf('linear');
+    expect(f1).toMatchObject({ status: 'pendente', elsewhere: 'feat/f1', commits: [] });
+    expect(formatPlanStatus(planStatus(findPlan(root, 'linear'), readPlanLog(root, { elsewhere: true }), null))).toContain('entregue na branch feat/f1');
+  });
+
+  it('formatPlanStatus mostra a aprovação e o que aguarda validação', () => {
+    requireApproval();
+    writePlan(root, 'linear', planSource('linear', LINEAR));
+    const d1 = commit(root, 'feat: f1', 'linear/f1');
+    const a1 = approve('linear/f1');
+    const d2 = commit(root, 'feat: f2', 'linear/f2');
+
+    const text = formatPlanStatus(planStatus(findPlan(root, 'linear'), readPlanLog(root), null));
+    expect(text).toContain(`f1  concluída  Fase f1  ${d1.slice(0, 7)} · aprovada ${a1.slice(0, 7)}`);
+    expect(text).toContain(`f2  entregue   Fase f2  ${d2.slice(0, 7)} · aguarda validação`);
   });
 });

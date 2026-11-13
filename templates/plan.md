@@ -1,13 +1,14 @@
 ---
 # Estrutura (lida por máquina). Regra: estrutura aqui, prosa no corpo, nunca os dois.
 # Não há campo de status nem de hash de commit: o status é derivado do git
-# (commits com o trailer `Plan-Step: <id>/<fase>`).
+# (`Plan-Step: <id>/<fase>` marca a fase entregue; `Plan-Approve`, do humano, a conclui).
 id: <slug-do-plano>
 title: <Título do plano>
 branch: <feat/nome-da-branch>
 created: <AAAA-MM-DD>
 # priority: alta              # opcional: alta | media | baixa; muda raramente
 # target: AAAA-MM-DD          # opcional: meta de entrega, não prazo de fase
+# approval: estrita           # opcional: otimista (padrão: a dependência entregue já libera) | estrita (só a aprovada)
 phases:
   - id: f1                      # ids nunca são renumerados; fase nova recebe o próximo id livre
     title: <Título da fase>     # idêntico ao título "## f1 · ..." no corpo

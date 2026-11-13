@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { hooksDir, installHook, uninstallHook } from '../../src/git/hooks-install';
-import { CONTEXT_MAX, buildContext, sessionStart } from '../../src/hooks/session-start';
+import { CONTEXT_MAX, awaitingLine, buildContext, sessionStart } from '../../src/hooks/session-start';
 import { init } from '../../src/init';
 import { NOTES_DIR } from '../../src/plan/notes';
 import { startPhase } from '../../src/state';
@@ -50,6 +50,8 @@ function setupProject(prefix = 'builderdev-session-'): string {
   writeFileSync(join(dir, 'src/f2.ts'), 'export const a = 1;\n');
   git(dir, 'add', '-A');
   commit(dir, 'feat: primeira fase', 'demo/f1');
+  // O init grava o approval_since: a f1 só fica concluída com a aprovação.
+  git(dir, 'commit', '-q', '--allow-empty', '-m', 'chore: aprova demo/f1', '--trailer', 'Plan-Approve: demo/f1');
   writeFileSync(join(dir, 'src/f2.ts'), 'export const a = 2;\nexport const b = 3;\n');
   startPhase(dir, 'demo/f2');
   return dir;
@@ -86,9 +88,10 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
       'Detalhes da fase: builderdev brief',
     ]);
     expect(lines[5]).toBe('Últimos commits:');
-    expect(lines[6]).toMatch(/^ {2}[0-9a-f]{7,} feat: primeira fase$/);
-    expect(lines[7]).toBe('Mudanças não commitadas (git diff --stat):');
-    expect(lines[8]).toMatch(/src\/f2\.ts \| 3 /);
+    expect(lines[6]).toMatch(/^ {2}[0-9a-f]{7,} chore: aprova demo\/f1$/);
+    expect(lines[7]).toMatch(/^ {2}[0-9a-f]{7,} feat: primeira fase$/);
+    expect(lines[8]).toBe('Mudanças não commitadas (git diff --stat):');
+    expect(lines[9]).toMatch(/src\/f2\.ts \| 3 /);
     expect(lines).toContain('Memória (2 entradas, .dev/memory/index.md):');
     expect(lines).toContain('Erros (2 entradas, .dev/errors/index.md):');
     expect(lines).toContain(
@@ -272,7 +275,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
     });
 
     it('fase ativa parada: projeto sem atividade há mais de 3 dias', () => {
-      const later = new Date(Date.now() + 5 * DAY);
+      const later = new Date(Date.now() + 5 * DAY + 60_000); // margem: o mtime do arquivo pode vir milissegundos à frente do relógio
       expect(lines(later)).toContain('Atenção: fase demo/f2 parada: projeto sem atividade há 5 dias');
       // Com a atividade de agora, ou com menos de 3 dias, não alerta.
       expect(buildContext(root)).not.toContain('Atenção:');
@@ -283,13 +286,13 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
       setMeta('target: 2026-10-01');
       setMeta('target: 2026-10-02', 'outro', [{ id: 'f1' }]);
       setMeta('target: 2026-10-03', 'terceiro', [{ id: 'f1' }]);
-      const later = new Date(Date.now() + 5 * DAY);
+      const later = new Date(Date.now() + 5 * DAY + 60_000); // margem: o mtime do arquivo pode vir milissegundos à frente do relógio
       expect(lines(later).filter((l) => l.startsWith('Atenção:'))).toEqual(['Atenção: demo atrasado: meta 01/10 · outro atrasado: meta 02/10']);
     });
 
     it('a fase parada entra quando sobra lugar depois dos planos', () => {
       setMeta('target: 2026-10-01', 'outro', [{ id: 'f1' }]);
-      const later = new Date(Date.now() + 5 * DAY);
+      const later = new Date(Date.now() + 5 * DAY + 60_000); // margem: o mtime do arquivo pode vir milissegundos à frente do relógio
       // demo não tem meta; só o plano "outro" está atrasado.
       expect(lines(later).filter((l) => l.startsWith('Atenção:'))).toEqual([
         'Atenção: outro atrasado: meta 01/10 · fase demo/f2 parada: projeto sem atividade há 5 dias',
@@ -399,5 +402,23 @@ describe('hook SessionStart fora de projeto BuilderDev e com espaço no caminho'
 
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toHaveProperty('hookSpecificOutput.additionalContext');
+  });
+});
+
+describe('fases aguardando validação', { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    root = setupProject('builderdev-session-awaiting-');
+  });
+
+  it('a fase entregue aparece numa linha, com onde validar', () => {
+    commit(root, 'feat: segunda fase', 'demo/f2');
+    expect(buildContext(root).split('\n')).toContain('Aguardando validação: demo/f2 (painel ou builderdev approve)');
+  });
+
+  it('awaitingLine agrupa por plano sem repetir o nome', () => {
+    expect(awaitingLine([])).toBeNull();
+    expect(awaitingLine(['v4-autonomia/f1', 'v4-autonomia/f2', 'outro/f3'])).toBe(
+      'Aguardando validação: v4-autonomia/f1, f2 · outro/f3 (painel ou builderdev approve)',
+    );
   });
 });

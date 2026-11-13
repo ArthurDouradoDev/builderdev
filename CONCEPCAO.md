@@ -128,17 +128,24 @@ Um plano que nasce de uma ideia declara `from_idea: <slug>` no frontmatter. É o
 | Status | Origem |
 |---|---|
 | Pendente | nenhum commit com `Plan-Step: <plano>/<fase>` |
-| Bloqueada | alguma fase em `needs` (ou a anterior) sem commit |
+| Bloqueada | alguma fase em `needs` (ou a anterior) ainda não libera: sem entrega no modo `otimista`, sem aprovação no `estrita` *(rev. 4)* |
 | Ativa | `builderdev start f2` grava estado local, gitignored; o hook `SessionStart` injeta na sessão |
-| Concluída | existe commit com o trailer da fase |
+| Entregue *(rev. 4)* | existe commit com `Plan-Step` da fase e nenhuma aprovação depois do último deles |
+| Concluída | existe commit `Plan-Approve: <plano>/<fase>` igual ou posterior à última entrega |
 
-A validação visual acontece **antes** do commit; o commit é a confirmação. O checklist é instrução, não estado.
+Precedência: concluída > ativa > entregue > bloqueada > pendente. A ativa só vence a entregue quando foi iniciada depois da última entrega, o caso da fase rejeitada e reaberta.
+
+*(rev. 4)* **O commit é a entrega, não a confirmação.** A IA roda o `verify` e commita sem esperar ninguém; a fase fica entregue. Quem a conclui é o humano, no tempo dele: `builderdev approve` (um commit vazio com o trailer `Plan-Approve`, feito sem levar o index) ou o painel. `builderdev reject` grava o motivo na nota de retomada e reativa a fase. Os dois recusam rodar numa sessão de agente, e um hook `PreToolUse` nega os comandos antes disso. Um commit de correção depois da aprovação devolve a fase a entregue. O checklist continua instrução, não estado.
+
+O modo de aprovação é intenção, no frontmatter do plano: `approval: otimista` (padrão) deixa a fase seguinte começar com a anterior só entregue; `approval: estrita` exige a anterior concluída. A compatibilidade fica no `.dev/builderdev.json`: `approval_since` é a data desde a qual o projeto exige aprovação. Fase entregue antes dela conta como concluída, e projeto sem o campo se comporta como antes; o `builderdev sync` grava a data do dia quando falta.
+
+Trailers não sobrevivem a tudo. O squash local passa pelo `prepare-commit-msg`, que recolhe os trailers das mensagens agrupadas e os reescreve no fim. Para o resto (squash fora do hook, cherry-pick, reescrita de histórico), `builderdev status` e o painel apontam o trailer que ficou no corpo sem ser reconhecido, com o `builderdev record <plano>/<fase> [--approve]` que o repõe num commit vazio. Fase entregue só em outra branch aparece como "entregue na branch <nome>".
 
 ### 3.4 Os três consumidores
 
 1. **A IA** recebe só a fase ativa: o bloco `## f2` e a entrada `f2` do YAML, extraídos por script — nunca o plano inteiro, nunca o histórico.
 2. **A UI** lê `phases` e `needs` como grafo e cada seção fixa como um componente (§6.3).
-3. **Os hooks** fecham o ciclo: `prepare-commit-msg` preenche `commit_msg` + trailer `Plan-Step` da fase ativa; `Stop` roda `verify`; o status sai do `git log`.
+3. **Os hooks** fecham o ciclo: `prepare-commit-msg` preenche `commit_msg` + trailer `Plan-Step` da fase ativa (e, num squash, reescreve os trailers agrupados); `Stop` roda `verify`; `PreToolUse` impede a IA de aprovar ou rejeitar fases; o status sai do `git log`.
 
 ### 3.5 Ideias e o funil derivado *(rev. 2)*
 
