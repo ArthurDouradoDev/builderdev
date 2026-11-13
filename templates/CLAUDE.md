@@ -15,7 +15,7 @@
 
 ## Como trabalhar
 
-- **Pense antes de codar.** Declare as suposições; se o pedido admite leituras diferentes, apresente-as em vez de escolher uma em silêncio.
+- **Investigue antes de perguntar.** O que os arquivos, o código ou o git respondem não vira pergunta. Se o pedido admite leituras diferentes, escolha a mais provável e declare a suposição em uma linha; pare para perguntar só quando errar for caro de reverter.
 - **Simplicidade primeiro.** Faça só o que foi pedido: nenhuma abstração de uso único, nenhuma configuração que ninguém pediu.
 - **Mudanças cirúrgicas.** Siga o estilo do código ao redor, deixe o código vizinho como está e remova só o que a sua mudança deixou órfão. Cada linha alterada deve rastrear até o pedido.
 - **Verifique pelo objetivo.** Transforme a tarefa num critério verificável (um teste que reproduz o erro e depois passa) e rode a verificação antes de dizer que terminou.

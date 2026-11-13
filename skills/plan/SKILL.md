@@ -13,11 +13,11 @@ Siga os cinco passos abaixo, nesta ordem.
 
 ## 1. Trabalhe nesta sessão, a partir da conversa
 
-O contexto que vale está nesta conversa: decisões tomadas, alternativas descartadas, arquivos já lidos, restrições ditas pelo usuário. Escreva o plano aqui mesmo, sem subagente. Leia arquivos do projeto só para confirmar caminhos, nomes e comandos que vão entrar no plano.
+O contexto que vale está nesta conversa: decisões tomadas, alternativas descartadas, arquivos já lidos, restrições ditas pelo usuário. Escreva o plano aqui mesmo, sem subagente. Lacunas da conversa (caminhos, nomes, comandos, onde a mudança entra, como o código atual se comporta) se resolvem lendo o código, não perguntando. O que você inferiu sem a conversa ter dito vai para `## Premissas` do plano, uma decisão por linha.
 
 ## 2. Confira se a mudança pede um plano
 
-Se o diff inteiro cabe numa frase (renomear uma variável, corrigir um texto, trocar um valor), não gere plano. Responda em até 3 linhas com a mudança proposta e pergunte se pode aplicá-la. Esse é um resultado válido.
+Se o diff inteiro cabe numa frase (renomear uma variável, corrigir um texto, trocar um valor), não gere plano. Aplique a mudança e responda em até 3 linhas com o que mudou. Esse é um resultado válido.
 
 ## 3. Preencha o template
 
@@ -29,7 +29,7 @@ O plano pronto tem:
 
 - **Frontmatter com a estrutura, corpo com a prosa.** Cada informação fica num lugar só.
 - **`id`** em minúsculas com hífen; é também o nome do arquivo. `created` com a data de hoje.
-- **`priority` e `target`** (opcionais): `priority` é `alta`, `media` ou `baixa` (sem acento) e `target` é a data-meta de entrega do plano no formato `AAAA-MM-DD`. Use só se a conversa os definiu. Se não, pergunte uma vez ao final ("Há prioridade ou data-meta para este plano?") e omita os dois se a resposta for não. Não invente uma data.
+- **`priority` e `target`** (opcionais): `priority` é `alta`, `media` ou `baixa` (sem acento) e `target` é a data-meta de entrega do plano no formato `AAAA-MM-DD`. Use só se a conversa os definiu; se não, omita os dois e não invente uma data.
 - **Fases `f1`, `f2`...** Um plano de fase única usa `f1`. Uma fase é uma entrega que vale um commit e pode ser verificada sozinha.
 - **`title` da fase idêntico** ao texto depois de `## fN · ` no corpo.
 - **`needs`** só quando há paralelismo real. Sem `needs`, a fase depende da anterior.
@@ -38,16 +38,19 @@ O plano pronto tem:
 - **`commit_msg`** no formato `tipo: texto curto`, com tipo `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`, `style`, `build` ou `ci`.
 - **`## Contexto`** com 2 a 4 linhas sobre por que o plano existe, tiradas da conversa.
 - **`## Fora do escopo`** com o que a conversa deixou de fora de propósito.
+- **`## Premissas`** com as decisões tomadas sem perguntar e de onde cada uma saiu. Omita a seção se não houver.
 - **`## Restrições herdadas`**: se existirem `.dev/memory/index.md` ou `.dev/errors/index.md`, leia os índices e liste só as entradas que se aplicam, com link. Se nenhuma se aplica, omita a seção.
 - **Em cada fase:** `### Objetivo` com até 3 linhas em linguagem simples; `### Escopo` com `#### Código` e, quando houver, `#### Interface` e `#### Testes` (omita o título que não se aplica); `### Validação visual` com instruções que o humano segue antes do commit.
 - **Só estrutura e prosa.** O status de cada fase vem dos commits, então o plano fica sem campos de status, hashes e caixas marcadas.
 
 ## 4. Grave o arquivo
 
-Grave em `.dev/plans/<id>.md`. Se a pasta `.dev/` não existir, rode `builderdev init` antes. Se já existir um plano com esse id, escolha outro id ou pergunte antes de sobrescrever.
+Grave em `.dev/plans/<id>.md`. Se a pasta `.dev/` não existir, rode `builderdev init` antes. Se já existir um plano com esse id e o assunto for outro, escolha outro id.
+
+**Parada (irreversivel):** se o plano existente trata do mesmo assunto, esta é uma revisão dele. Antes de sobrescrever, mostre em poucas linhas o que muda (fases novas, removidas ou alteradas) e espere a confirmação; fases já commitadas mantêm o id.
 
 ## 5. Valide com o lint
 
 Rode `builderdev lint .dev/plans/<id>.md`. Corrija cada erro apontado e rode de novo, até a última linha mostrar `0 erros`. Corrija também os avisos, a menos que haja motivo claro para mantê-los.
 
-Termine respondendo com o caminho do arquivo e a lista de fases (`id · título`), uma por linha.
+Termine respondendo com o caminho do arquivo, a lista de fases (`id · título`), uma por linha, e as premissas. Sem `target`, acrescente a previsão pelo ritmo (a linha do plano em `builderdev status <id>`) e como definir a meta: `target: AAAA-MM-DD` no frontmatter.

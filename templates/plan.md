@@ -34,6 +34,12 @@ phases:
 
 - <item>
 
+## Premissas
+
+<!-- Opcional. Decisões tomadas sem perguntar ao usuário, uma por linha, para ele corrigir o que estiver errado. -->
+
+- <decisão e de onde ela saiu>
+
 ## Restrições herdadas
 
 <!-- Aprendizados de .dev/memory e .dev/errors que se aplicam. Omitir a seção se não houver. -->

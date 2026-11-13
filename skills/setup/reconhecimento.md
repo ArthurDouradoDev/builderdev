@@ -1,6 +1,6 @@
 # Reconhecimento do repositório
 
-O passo 3 do `/setup` manda para cá. Leia o repositório uma vez, grave o que achar em `.dev/.local/migration/inventario.md` e faça ao usuário uma pergunta só. Os passos seguintes leem o inventário em vez de procurar de novo.
+O passo 3 do `/setup` manda para cá. Leia o repositório uma vez, grave o que achar em `.dev/.local/migration/inventario.md` e decida você mesmo o que a leitura não resolver, registrando a decisão. Os passos seguintes leem o inventário em vez de procurar de novo.
 
 Aqui só se lê: nada é movido, apagado ou reescrito. Em repositório grande, se o host tiver subagente de leitura, delegue a ele a varredura e peça de volta só as seções do inventário.
 
@@ -39,19 +39,19 @@ Só o que foge do padrão da linguagem, cada item com a evidência:
 
 De 5 a 15 áreas do projeto, pelas pastas de código e pelos pontos de entrada: um nome curto em kebab-case e as pastas de cada uma. É a lista de `module` do passo 5.
 
-Sem manifesto e sem fontes, escreva `sem código` nesta seção: o passo 6 segue `${CLAUDE_PLUGIN_ROOT}/skills/setup/greenfield.md`.
+Sem manifesto e sem fontes, escreva `sem código` nesta seção e faça já a parada de `${CLAUDE_PLUGIN_ROOT}/skills/setup/greenfield.md`, antes de gravar o inventário; o passo 6 volta a ele na gravação.
 
-## 6. Pendências
+## 6. Premissas
 
-O que a leitura não resolveu: comandos sem fonte, o comando de verificação e a divisão em fases de cada plano, convenções ambíguas.
+O que a leitura não resolveu sozinha (um arquivo que pode ser memória ou documentação, uma convenção ambígua, um comando sem fonte), cada item com a decisão tomada e a evidência que pesou.
 
-## Pergunte uma vez
+## Decida e registre
 
-Grave o inventário com as seções `## Instrução`, `## Memória`, `## Documentação`, `## Planos`, `## Comandos`, `## Convenções`, `## Módulos` e `## Pendências`. Depois mostre ao usuário, numa mensagem só:
+Grave o inventário com as seções `## Instrução`, `## Memória`, `## Documentação`, `## Planos`, `## Comandos`, `## Convenções`, `## Módulos` e `## Premissas`, decidindo assim:
 
-- os arquivos de memória que vão para a migração;
-- os planos, um por linha: caminho, etapas feitas e etapas pendentes;
-- as pendências;
-- sem código, as perguntas do `greenfield.md`.
+- **memória:** vão para a migração os arquivos que o item 1 classificou como memória, mais os indicados pelo usuário;
+- **planos:** todo plano com etapa pendente é marcado para conversão; plano todo feito fica onde está e só é listado;
+- **verificação e fases de cada plano:** o comando de verificação sai de `## Comandos` (o de testes, e o de tipos ou build quando existirem) e a divisão em fases segue a estrutura do original (fases, etapas ou seções de trabalho);
+- **o que continuar incerto:** decida pela evidência mais forte e registre em `## Premissas`, que vai também para o relatório final.
 
-Pergunte se a lista de memória está certa, quais planos converter e as respostas das pendências. Espere a resposta e registre-a no inventário. Daí até o passo 7, siga sem perguntar: o que continuar em aberto vira pendente no relatório.
+Mostre ao usuário, numa mensagem curta, os arquivos de memória da migração, os planos a converter e as premissas, e siga para o passo 4.

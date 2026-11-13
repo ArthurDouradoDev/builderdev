@@ -1,6 +1,6 @@
 # BuilderDev — Documento de concepção
 
-**Data:** 22/09/2026 · **Revisão 1:** 22/09/2026, após análise das referências (ver [`referencias/`](referencias/README.md)) · **Revisão 2:** 20/10/2026, banco de ideias e funil derivado · **Revisão 3:** 22/10/2026, prioridade, meta, previsão derivada e atualização dos projetos
+**Data:** 22/09/2026 · **Revisão 1:** 22/09/2026, após análise das referências (ver [`referencias/`](referencias/README.md)) · **Revisão 2:** 20/10/2026, banco de ideias e funil derivado · **Revisão 3:** 22/10/2026, prioridade, meta, previsão derivada e atualização dos projetos · **Revisão 4:** 13/11/2026, autonomia da IA e paradas declaradas
 **Escopo:** dois projetos irmãos — um plugin de fluxo de desenvolvimento com IA e uma plataforma de visualização desse fluxo.
 
 Este documento registra o diagnóstico que originou os projetos, as decisões de arquitetura já tomadas, o desenho resultante e a ordem de construção. É o ponto de partida; não é um plano de implementação (esses ficam em `.dev/plans/`; o primeiro é [`v1-nucleo`](.dev/plans/v1-nucleo.md)).
@@ -60,6 +60,7 @@ Esse é o problema que os dois projetos atacam, cada um de um lado — o plugin 
 | Gerenciamento de tarefas | **Funil derivado** (ideia → planejada → em andamento → concluída), nunca um board com status editável *(rev. 2)* |
 | Prioridade e prazo | **`priority` e `target` opcionais no frontmatter**, alterados raramente; a previsão sai do ritmo observado no git, nunca de estimativa *(rev. 3)* |
 | Atualização dos projetos | **`.dev/builderdev.json`** registra a versão e o hash do que o plugin entregou; `sync` substitui só o que o projeto não editou, e o resto passa pelo usuário *(rev. 3)* |
+| Autonomia | **A IA decide o que dá para derivar ou inferir e registra a suposição**; só para quando errar é caro de reverter, com um dos quatro motivos declarados (§4.4) *(rev. 4)* |
 
 ---
 
@@ -107,6 +108,7 @@ Títulos fixos, em ordem fixa, derivados do prompt de planejamento que já funci
 # <título>
 ## Contexto                 obrigatório · 2–4 linhas, vem da conversa
 ## Fora do escopo           recomendado
+## Premissas                opcional · decisões tomadas sem perguntar (rev. 4)
 ## Restrições herdadas      links para memory/ e errors/
 ## f1 · <título da fase>    id + título idênticos ao YAML
 ### Objetivo                obrigatório · até 3 linhas
@@ -272,6 +274,13 @@ Medidas pelas referências e aplicáveis a todo texto que o plugin coloca em con
 - **Receita positiva para composição; proibição só para ação discreta.** "Não reescreva o spec" saiu pela culatra nos testes do superpowers; "sua mensagem deve conter (1)…(5)" funcionou. Listas de "red flags" e tripwires funcionam.
 - **Ênfase em uma linha, não em várias.** "IMPORTANT" em tudo não destaca nada (guia oficial); "se houver 1% de chance você ABSOLUTAMENTE DEVE" empurrou tarefa trivial para cerimônia completa em 5/5 (eval do superpowers).
 - **Se é validável por regex ou script, vira script.** Documentação fica para julgamento.
+- **Autonomia, com parada declarada** *(rev. 4)*. Toda skill trata uma lacuna por um de três casos: o que dá para **derivar** dos arquivos é decidido sem comentar; o que dá para **inferir** é decidido e registrado (na seção `## Premissas` do plano ou do relatório); só o que não dá para derivar **e** é caro de reverter vira pergunta. Todo ponto em que a skill espera o usuário é escrito como `**Parada (<motivo>):** ...`, com um de quatro motivos:
+  - `irreversivel`: a ação apaga ou sobrescreve algo que não volta pelo git;
+  - `negocio`: o que o projeto faz e para quem, ou outra decisão que só o dono sabe;
+  - `gosto`: escolha estética ou de preferência sem critério objetivo entre as opções;
+  - `contradicao`: uma regra do projeto nega uma do plugin, ou o pedido nega o que está escrito.
+
+  Fora do marcador, a skill não manda esperar, aguardar nem perguntar. Um teste (`tests/skills/paradas.test.ts`) confere o marcador, os motivos e o orçamento de paradas de cada skill.
 
 ### 4.5 Atualização dos projetos *(rev. 3)*
 

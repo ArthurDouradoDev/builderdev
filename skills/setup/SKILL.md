@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Migra um projeto existente para o BuilderDev. Mede a linha de base das sessões, cria .dev/, faz um reconhecimento do repositório, divide os arquivos de memória em candidatos, decide cada um pelo critério de durabilidade, monta o .dev/CLAUDE.md e converte os planos existentes.
+description: Migra um projeto existente para o BuilderDev. Mede a linha de base das sessões, cria .dev/, reconhece o repositório, divide os arquivos de memória em candidatos, decide cada um pelo critério de durabilidade, monta o .dev/CLAUDE.md e converte os planos existentes.
 disable-model-invocation: true
 argument-hint: "[arquivos de memória além dos que o reconhecimento achar]"
 ---
@@ -9,7 +9,9 @@ argument-hint: "[arquivos de memória além dos que o reconhecimento achar]"
 
 Migre este projeto para o BuilderDev seguindo os onze passos abaixo, nesta ordem. Arquivos de memória indicados pelo usuário (pode estar vazio): $ARGUMENTS
 
-Antes do passo 1, confira com `git status` que a pasta é um repositório git, que a árvore está limpa e que a branch atual não é a principal. Sem repositório, proponha `git init` e espere a resposta. Na principal, proponha `git switch -c chore/builderdev-setup` e espere a resposta.
+Decida pelos arquivos e registre como premissa o que inferir; a única parada é a do projeto sem código, no passo 3.
+
+Antes do passo 1, confira com `git status` o repositório e a branch. Sem repositório, rode `git init`; na branch principal, rode `git switch -c chore/builderdev-setup`. Avise em uma linha e siga; com a árvore suja, commite só os arquivos do setup.
 
 Se os comandos `builderdev` não estiverem no PATH, use `node "${CLAUDE_PLUGIN_ROOT}/dist/cli.js"` no lugar.
 
@@ -19,7 +21,7 @@ Se os comandos `builderdev` não estiverem no PATH, use `node "${CLAUDE_PLUGIN_R
 builderdev stats
 ```
 
-Anote o número de sessões e a mediana de tokens na abertura: eles entram no relatório do passo 11. Anote também a data de hoje, que será o `--split-at` das comparações futuras. Como o Claude Code apaga históricos antigos, a linha de base também vai para um arquivo no passo 2.
+Anote o número de sessões e a mediana de tokens na abertura, para o relatório do passo 11, e a data de hoje, que será o `--split-at` das comparações futuras. Como o Claude Code apaga históricos antigos, a linha de base também vai para um arquivo no passo 2.
 
 ## 2. Crie a estrutura
 
@@ -28,15 +30,15 @@ builderdev init
 builderdev stats --json > .dev/.local/linha-de-base.json
 ```
 
-Sem históricos do Claude Code no passo 1, rode só o `init` e registre isso no relatório.
+Sem históricos no passo 1, rode só o `init` e registre isso no relatório.
 
 ## 3. Reconheça o repositório
 
-Siga `${CLAUDE_PLUGIN_ROOT}/skills/setup/reconhecimento.md`. Ele grava `.dev/.local/migration/inventario.md` e faz ao usuário a única pergunta até o passo 7. Os passos seguintes leem do inventário.
+Siga `${CLAUDE_PLUGIN_ROOT}/skills/setup/reconhecimento.md`. Ele grava `.dev/.local/migration/inventario.md`, com as decisões que a leitura não resolveu em `## Premissas`. Os passos seguintes leem do inventário.
 
 ## 4. Divida os arquivos de memória
 
-Passe os arquivos de `## Memória` do inventário confirmados pelo usuário:
+Passe os arquivos de `## Memória` do inventário:
 
 ```bash
 builderdev migrate split MEMORY.md ERRORS.md
@@ -78,23 +80,30 @@ Leia o template em `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE.md` (ou o `.dev/CLAUD
 Grave `.dev/CLAUDE.md` assim:
 
 - preencha o template com o `CLAUDE.md` atual, os candidatos `claude-md` e as seções `## Comandos` e `## Convenções` do inventário. Sem `CLAUDE.md` e sem candidatos, o inventário é a única fonte;
-- para cada linha, pergunte: removê-la faria o Claude errar? Se não, corte. Entram comandos que não se adivinham, estilo que difere do padrão da linguagem, como testar, convenção de commits e branches, decisões de arquitetura e peculiaridades do ambiente. Ficam de fora o que se descobre lendo o código, convenções padrão, descrição arquivo por arquivo, o que muda com frequência e óbvios;
-- cada linha tem evidência no inventário, num candidato ou na resposta do usuário. Os comandos vêm de `## Comandos`, nunca de suposição; o que faltar vira pendente no passo 7;
+- para cada linha, avalie: removê-la faria o Claude errar? Se não, corte. Entram comandos que não se adivinham, estilo que difere do padrão da linguagem, como testar, convenção de commits e branches, decisões de arquitetura e peculiaridades do ambiente. Ficam de fora o que se descobre lendo o código, convenções padrão, descrição arquivo por arquivo, o que muda com frequência e óbvios;
+- cada linha tem evidência no inventário ou num candidato. Os comandos vêm de `## Comandos`, nunca de suposição; o que faltar vai para `## Premissas` do inventário;
 - remova as instruções de ler `MEMORY.md`, `ERRORS.md` ou qualquer arquivo "antes de começar", também dos `CLAUDE.md` de subpastas: a linha de descoberta do template substitui todas;
 - quando o `CLAUDE.md` atual já tiver regras equivalentes às de "Como trabalhar", mantenha uma versão só;
 - apague os comentários `<!-- -->` e os marcadores `<...>` do template.
 
 Rode `builderdev lint .dev/CLAUDE.md`: o limite é de 150 linhas.
 
-## 7. Peça confirmação antes de trocar o CLAUDE.md da raiz
+## 7. Troque o CLAUDE.md da raiz num commit próprio
 
-Mostre ao usuário: o tamanho do `CLAUDE.md` atual e do novo `.dev/CLAUDE.md` em linhas, o que saiu do texto antigo e os pendentes. Pergunte se pode trocar o conteúdo do `CLAUDE.md` atual (ou criar um na raiz, se não houver) e do `AGENTS.md` e do `GEMINI.md` que existirem por uma única linha:
+Troque o conteúdo do `CLAUDE.md` atual (ou crie um na raiz, se não houver) e do `AGENTS.md` e do `GEMINI.md` que existirem por uma única linha:
 
 ```markdown
 @.dev/CLAUDE.md
 ```
 
-Espere a resposta. Com a aprovação, faça a troca. Sem ela, deixe o `CLAUDE.md` da raiz como está, pule o passo 8 (os arquivos antigos continuam sendo lidos por ele) e diga no relatório que a troca ficou pendente.
+Commite só esses arquivos e o `.dev/CLAUDE.md`, com `AGENTS.md` e `GEMINI.md` nos dois comandos se existirem:
+
+```bash
+git add CLAUDE.md .dev/CLAUDE.md
+git commit -m "chore: aponta o CLAUDE.md para .dev/CLAUDE.md" -- CLAUDE.md .dev/CLAUDE.md
+```
+
+O texto antigo fica no histórico; a revisão é o merge da branch do setup.
 
 ## 8. Remova os arquivos antigos num commit próprio
 
@@ -118,7 +127,7 @@ Corrija o que o `lint` apontar e rode de novo até sair sem erro. O `sync --keep
 
 ## 10. Converta os planos existentes
 
-Siga `${CLAUDE_PLUGIN_ROOT}/skills/setup/planos.md` para levar a `.dev/plans/` os planos que o usuário escolheu no passo 3.
+Siga `${CLAUDE_PLUGIN_ROOT}/skills/setup/planos.md` para levar a `.dev/plans/` os planos marcados no passo 3.
 
 ## 11. Reporte
 
@@ -128,5 +137,5 @@ Sua resposta final contém:
 2. as entradas criadas, por trilha e `module`;
 3. o contexto de abertura antes: a mediana do passo 1;
 4. o contexto de abertura depois, estimado: some os bytes de `CLAUDE.md`, `.dev/CLAUDE.md`, `.dev/memory/index.md` e `.dev/errors/index.md` (`wc -c`) e divida por 4. Explique que a mediana do passo 1 inclui o prompt de sistema e as ferramentas e que a medida real vem de `builderdev stats --split-at <data de hoje>` depois de algumas sessões;
-5. os planos convertidos, arquivados e deixados de fora no passo 10;
-6. os arquivos novos e alterados que o usuário deve revisar e commitar (`.dev/`, `CLAUDE.md`, `.gitignore`) e os pendentes, com o inventário como referência.
+5. os planos convertidos e os deixados onde estavam no passo 10;
+6. os commits feitos, os arquivos ainda sem commit (`.dev/`, `.gitignore`) e uma seção `## Premissas` com o que foi decidido sem perguntar, copiada do inventário, para o usuário corrigir antes do merge.
