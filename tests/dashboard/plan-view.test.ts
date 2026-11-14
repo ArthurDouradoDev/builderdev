@@ -415,3 +415,36 @@ describe('planView: notas dos commits e "Ficou para depois"', { timeout: 60_000 
     expect(planView(dir, 'completo').phases.map((p) => p.notes)).toEqual([{}, {}]);
   });
 });
+
+describe('planView: meta sem commit e mudanças da meta', { timeout: 60_000 }, () => {
+  let repo: string;
+  beforeAll(() => {
+    repo = makeRepo('builderdev-planview-meta-');
+    const file = writePlan(repo, 'meta', planSource('meta', [{ id: 'f1' }]));
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'docs: plano');
+    const source = readFileSync(file, 'utf8');
+    writeFileSync(file, source.replace('phases:', 'target: 2026-11-20\nphases:'));
+    git(repo, 'commit', '-q', '-am', 'docs: meta do plano meta');
+    writeFileSync(file, source.replace('phases:', 'priority: alta\ntarget: 2026-11-27\nphases:'));
+    git(repo, 'commit', '-q', '-am', 'docs: meta adiada');
+    // Só a prioridade muda: não conta como mudança da meta.
+    writeFileSync(file, source.replace('phases:', 'priority: baixa\ntarget: 2026-11-27\nphases:'));
+    git(repo, 'commit', '-q', '-am', 'docs: prioridade');
+  }, 60_000);
+  afterAll(() => removeRepo(repo));
+
+  it('targetChanges conta os commits que puseram ou trocaram a linha target; arquivo limpo não é metaDirty', () => {
+    const view = planView(repo, 'meta');
+    expect(view.targetChanges).toBe(2);
+    expect(view.metaDirty).toBe(false);
+  });
+
+  it('mudança sem commit no arquivo do plano é metaDirty; em outro arquivo, não', () => {
+    writeFileSync(join(repo, 'outro.txt'), 'x');
+    expect(planView(repo, 'meta').metaDirty).toBe(false);
+    const file = join(repo, '.dev/plans/meta.md');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('priority: baixa', 'priority: media'));
+    expect(planView(repo, 'meta')).toMatchObject({ metaDirty: true, targetChanges: 2 });
+  });
+});

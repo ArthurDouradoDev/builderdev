@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
+    <!-- O servidor troca o content pelo token desta execução; sem ele, o painel não escreve. -->
+    <meta name="builderdev-token" content="" />
     <title>Projetos · builderdev</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css" />
@@ -29,7 +31,10 @@
       </div>
     </header>
 
-    <section class="now" id="now" aria-labelledby="now-title" hidden></section>
+    <div class="lanes">
+      <section class="now" id="now" aria-labelledby="now-title" hidden></section>
+      <section class="now now--awaiting" id="awaiting" aria-labelledby="awaiting-title" hidden></section>
+    </div>
 
     <section class="summary" aria-label="Resumo">
       <div class="stat"><span class="stat__value" id="stat-total">–</span><span class="stat__label">projetos</span></div>

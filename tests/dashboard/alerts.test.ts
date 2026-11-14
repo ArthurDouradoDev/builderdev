@@ -287,13 +287,13 @@ describe('formatAge', () => {
 describe('aprovação humana', () => {
   const DAY = 24 * 60 * MINUTE;
   const awaiting = (deliveredAt: string, extra: BuilderdevInfo['awaiting'] = []) =>
-    bdWith({ awaiting: [{ plan: 'v2', phase: 'f1', title: 'Um', deliveredAt }, ...extra] });
+    bdWith({ awaiting: [{ plan: 'v2', phase: 'f1', title: 'Um', deliveredAt, humanChecks: 1 }, ...extra] });
 
   it('aguardando-validacao: informação até 3 dias, atenção depois', () => {
     expect(alertsFor(withBd(awaiting(before(AWAITING_MS))), NOW)).toEqual([
       { code: 'aguardando-validacao', severity: 'info', message: '1 fase aguardando validação: v2/f1 (a mais antiga há 3 dias)' },
     ]);
-    const late = alertsFor(withBd(awaiting(before(AWAITING_MS + MINUTE), [{ plan: 'v2', phase: 'f3', title: 'Três', deliveredAt: before(DAY) }])), NOW);
+    const late = alertsFor(withBd(awaiting(before(AWAITING_MS + MINUTE), [{ plan: 'v2', phase: 'f3', title: 'Três', deliveredAt: before(DAY), humanChecks: 0 }])), NOW);
     expect(late).toEqual([
       { code: 'aguardando-validacao', severity: 'atencao', message: '2 fases aguardando validação: v2/f1, v2/f3 (a mais antiga há 3 dias)' },
     ]);

@@ -19,6 +19,8 @@ describe('guardHook', () => {
     'builderdev record demo/f1 --approve',
     'git commit --allow-empty -m "chore: aprova" --trailer "Plan-Approve: demo/f1"',
     'git commit -m "x" -m "plan-approve: demo/f1"',
+    'curl -X POST http://127.0.0.1:4317/api/projects/betterdev/plans/v4/phases/f2/approve -H "x-builderdev-token: abc"',
+    'Invoke-WebRequest -Method Post -Uri "http://localhost:4317/api/projects/a%20b/plans/v4/phases/f2/reject"',
   ])('nega %s', (command) => {
     const result = guardHook(bash(command));
     expect(result.denied).toContain('decisão do humano');
@@ -33,6 +35,8 @@ describe('guardHook', () => {
     'builderdev record demo/f1',
     'grep -rn Plan-Approve src',
     'builderdev start demo/f2',
+    'curl http://127.0.0.1:4317/api/projects/betterdev/plans/v4',
+    'curl -X POST http://127.0.0.1:4317/api/projects/betterdev/plans/v4/meta',
     '',
   ])('deixa passar %j', (command) => {
     expect(guardHook(bash(command))).toEqual({ denied: null });

@@ -1,6 +1,7 @@
 import { ApiError, type PlanView, type Project, type ProjectPage, type Scan, fetchPlan, fetchProject, fetchProjects } from './api';
 import { hasAttention, hasChanges, isIdle, renderCard, renderSkeletons } from './cards';
 import { h } from './dom';
+import { renderAwaiting } from './awaiting';
 import { renderNext } from './next';
 import { renderPlanPage } from './plan-page';
 import { crumbs, renderProjectPage } from './project-page';
@@ -82,6 +83,8 @@ function renderHome(): void {
   const now = Date.now();
   el('now').replaceChildren(...renderNext(scan.next, now));
   el('now').hidden = false;
+  el('awaiting').replaceChildren(...renderAwaiting(scan.awaiting ?? [], now));
+  el('awaiting').hidden = false;
   el('stat-total').textContent = String(projects.length);
   el('stat-atencao').textContent = String(projects.filter(hasAttention).length);
   el('stat-mudancas').textContent = String(projects.filter(hasChanges).length);
@@ -138,17 +141,22 @@ async function refreshHome(): Promise<void> {
   if (route.view === 'home') renderHome();
 }
 
-/** Busca os dados da página em tela; redesenha só se mudaram ou se a página é outra. */
-async function refreshPage(): Promise<void> {
+/**
+ * Busca os dados da página em tela; redesenha só se mudaram ou se a página é outra. Com um formulário aberto na página
+ * (`[data-editing]`), a atualização automática espera: redesenhar apagaria o que a pessoa está escrevendo. `force`
+ * (depois de uma escrita do próprio painel) redesenha mesmo assim.
+ */
+async function refreshPage(force = false): Promise<void> {
   const r = route;
   const key = pageKey(r);
-  if (r.view === 'home' || page.inflight === key) return;
+  if (r.view === 'home' || (page.inflight === key && !force)) return;
   page.inflight = key;
   try {
     const data = r.view === 'project' ? await fetchProject(r.name) : await fetchPlan(r.name, r.plan);
     if (pageKey(route) !== key) return; // a pessoa já foi para outra página
     const json = JSON.stringify(data);
     const changed = page.key !== key || json !== page.json || page.error !== null;
+    if (changed && !force && page.key === key && el('view-page').querySelector('[data-editing]')) return;
     Object.assign(page, { key, data, json, receivedAt: Date.now(), error: null });
     el('offline').hidden = true;
     if (changed) renderPage();
@@ -209,11 +217,18 @@ function renderPage(): void {
   document.title = `${data.id} · ${r.name} · builderdev`;
   // Redesenhar depois de uma atualização não pode tirar o foco do nó em que a pessoa estava.
   const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.graph [data-phase]')?.dataset.phase;
-  const rendered = renderPlanPage(r.name, data, r.phase, now, (id) => {
-    if (route.view !== 'plan') return;
-    route = { ...route, phase: id };
-    replaceRoute(route);
-  });
+  const rendered = renderPlanPage(
+    r.name,
+    data,
+    r.phase,
+    now,
+    (id) => {
+      if (route.view !== 'plan') return;
+      route = { ...route, phase: id };
+      replaceRoute(route);
+    },
+    () => refreshPage(true),
+  );
   view.replaceChildren(rendered.el);
   if (rendered.phase && rendered.phase !== r.phase) {
     route = { ...r, phase: rendered.phase };

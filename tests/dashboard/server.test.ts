@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,8 +43,10 @@ beforeAll(async () => {
   git(bd, 'commit', '-q', '-m', 'docs: planos');
   commit(bd, 'feat: entrega da f1', 'novo/f1');
 
-  dashboard = await startServer({ root, port: 0, uiDir: ui });
-});
+  // Ambiente do humano: os testes rodam às vezes dentro de uma sessão do Claude Code, que define CLAUDECODE.
+  dashboard = await startServer({ root, port: 0, uiDir: ui, env: {} });
+  // Os git init e commits acima levam vários segundos com a máquina carregada: o limite padrão de 10 s do hook estourava.
+}, 60_000);
 
 afterAll(async () => {
   await dashboard?.close();
@@ -58,11 +60,18 @@ interface Reply {
   headers: Record<string, string | string[] | undefined>;
 }
 
+interface Options {
+  method?: string;
+  host?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
 /** Pedido cru: o caminho vai como está, sem a normalização que o fetch faria. */
-function get(path: string, { method = 'GET', host }: { method?: string; host?: string } = {}): Promise<Reply> {
+function get(path: string, { method = 'GET', host, headers = {}, body }: Options = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: '127.0.0.1', port: dashboard.port, path, method, headers: { host: host ?? `127.0.0.1:${dashboard.port}` } },
+      { host: '127.0.0.1', port: dashboard.port, path, method, headers: { host: host ?? `127.0.0.1:${dashboard.port}`, ...headers } },
       (res) => {
         let body = '';
         res.setEncoding('utf8');
@@ -71,8 +80,18 @@ function get(path: string, { method = 'GET', host }: { method?: string; host?: s
       },
     );
     req.on('error', reject);
-    req.end();
+    req.end(body);
   });
+}
+
+/** `POST` com Origin, token e corpo JSON; cada um pode ser trocado ou tirado (`null`). */
+function post(path: string, { origin, token, host, body = {} }: { origin?: string | null; token?: string | null; host?: string; body?: unknown } = {}): Promise<Reply> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const o = origin === undefined ? `http://${host ?? `127.0.0.1:${dashboard.port}`}` : origin;
+  const t = token === undefined ? dashboard.token : token;
+  if (o !== null) headers.origin = o;
+  if (t !== null) headers['x-builderdev-token'] = t;
+  return get(path, { method: 'POST', host, headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
 }
 
 describe('servidor do painel', { timeout: 30_000 }, () => {
@@ -102,11 +121,58 @@ describe('servidor do painel', { timeout: 30_000 }, () => {
     expect((await get('/', { host: '127.0.0.1:1' })).status).toBe(403);
   });
 
-  it('só aceita GET', async () => {
-    const res = await get('/api/projects', { method: 'POST' });
+  it('só aceita GET e POST; rota de escrita só aceita POST', async () => {
+    const res = await get('/', { method: 'DELETE' });
     expect(res.status).toBe(405);
-    expect(res.headers.allow).toBe('GET');
-    expect((await get('/', { method: 'DELETE' })).status).toBe(405);
+    expect(res.headers.allow).toBe('GET, POST');
+    expect((await get('/api/projects', { method: 'PUT' })).status).toBe(405);
+    const write = await get('/api/projects/com%20bd/plans/novo/phases/f2/approve');
+    expect(write.status).toBe(405);
+    expect(write.headers.allow).toBe('POST');
+  });
+
+  it('a página traz o token desta execução; arquivos que não são a página, não', async () => {
+    expect((await get('/')).body).toContain(`<meta name="builderdev-token" content="${dashboard.token}" />`);
+    expect((await get('/qualquer/coisa')).body).toContain(dashboard.token);
+    expect((await get('/app.js')).body).not.toContain(dashboard.token);
+    expect(dashboard.token.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it('POST sem token, com token errado, Origin de outro site ou Host diferente dá 403 sem detalhe', async () => {
+    const path = '/api/projects/com%20bd/plans/antigo/meta';
+    const body = { priority: 'alta' };
+    const port = dashboard.port;
+    for (const [what, res] of [
+      ['sem token', await post(path, { token: null, body })],
+      // Troca o último caractere por outro, sempre diferente (com "x" fixo, 1 em 64 tokens terminaria igual).
+      ['token errado', await post(path, { token: `${dashboard.token.slice(0, -1)}${dashboard.token.endsWith('x') ? 'y' : 'x'}`, body })],
+      ['token de outro tamanho', await post(path, { token: 'abc', body })],
+      ['sem Origin', await post(path, { origin: null, body })],
+      ['Origin de outro site', await post(path, { origin: 'http://evil.com', body })],
+      ['Origin com a porta errada', await post(path, { origin: 'http://127.0.0.1:1', body })],
+      ['Origin https', await post(path, { origin: `https://127.0.0.1:${port}`, body })],
+      ['Origin de outro host local', await post(path, { origin: `http://localhost:${port}`, body })],
+      ['Host diferente', await post(path, { host: `evil.com:${port}`, origin: `http://evil.com:${port}`, body })],
+    ] as const) {
+      expect(res.status, what).toBe(403);
+      expect(res.body, what).not.toMatch(/token|origin/i);
+    }
+    expect(readFileSync(join(base, 'projetos', 'com bd', '.dev/plans/antigo.md'), 'utf8')).not.toContain('priority:');
+  });
+
+  it('POST com Host, Origin e token certos executa', async () => {
+    // Fase pendente: chega à rota, que recusa com 409.
+    const pending = await post('/api/projects/com%20bd/plans/novo/phases/f2/approve');
+    expect(pending.status).toBe(409);
+    expect(JSON.parse(pending.body).error).toMatch(/pendente/);
+    // Corpo que não é JSON: 400.
+    expect((await post('/api/projects/com%20bd/plans/antigo/meta', { body: '{x' })).status).toBe(400);
+    // localhost também vale, com o Origin correspondente.
+    const res = await post('/api/projects/com%20bd/plans/antigo/meta', { host: `localhost:${dashboard.port}`, body: { priority: 'alta' } });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body)).toMatchObject({ changed: true, priority: 'alta' });
+    expect(readFileSync(join(base, 'projetos', 'com bd', '.dev/plans/antigo.md'), 'utf8')).toContain('priority: alta');
+    expect((await post('/api/nada')).status).toBe(404);
   });
 
   it('serve os arquivos da UI com o tipo pela extensão', async () => {

@@ -121,7 +121,7 @@ export function localDay(date: Date): string {
  * com fase por fazer) não depende do ritmo; `sem-historico` quando falta ritmo para prever. A meta é do dia inteiro:
  * previsão no mesmo dia da meta está no prazo.
  */
-export function deadlineStatus(plan: PacePlan, forecastAt: string | null, now: Date): DeadlineStatus {
+export function deadlineStatus(plan: Pick<PacePlan, 'target'> & { phases: ReadonlyArray<{ status: string }> }, forecastAt: string | null, now: Date): DeadlineStatus {
   if (plan.phases.length && plan.phases.every((p) => p.status === 'concluida')) return 'concluido';
   if (plan.target === null) return 'sem-meta';
   if (localDay(now) > plan.target) return 'atrasado';

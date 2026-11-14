@@ -1,11 +1,13 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { ProjectError } from '../plan/find';
 import type { PlanSummary } from './builderdev';
 import { planView } from './plan-view';
 import { type Project, type Scan, findProject, scanProject, scanRoot } from './scan';
+import { isWriteRoute, writeRoute } from './write';
 
 export const DEFAULT_PORT = 4317;
 const HOST = '127.0.0.1';
@@ -28,11 +30,15 @@ export interface ServerOptions {
   port: number;
   /** Pasta com `index.html` e os arquivos da UI. */
   uiDir: string;
+  /** Ambiente de quem sobe o servidor; padrão `process.env`. Dentro de uma sessão de agente, aprovar é recusado. */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface DashboardServer {
   url: string;
   port: number;
+  /** Token desta execução, entregue na página; todo `POST` precisa dele. */
+  token: string;
   server: Server;
   /** Varredura da raiz; pedidos simultâneos dividem a mesma. */
   scan(): Promise<Scan>;
@@ -40,8 +46,9 @@ export interface DashboardServer {
 }
 
 /** Sobe o painel em 127.0.0.1. Rejeita com o erro do `listen` (ex.: `EADDRINUSE`). */
-export async function startServer({ root, port, uiDir }: ServerOptions): Promise<DashboardServer> {
+export async function startServer({ root, port, uiDir, env = process.env }: ServerOptions): Promise<DashboardServer> {
   const ui = resolve(uiDir);
+  const token = randomBytes(24).toString('base64url');
   let pending: Promise<Scan> | null = null;
   const scan = () => {
     pending ??= scanRoot(root).finally(() => {
@@ -49,10 +56,17 @@ export async function startServer({ root, port, uiDir }: ServerOptions): Promise
     });
     return pending;
   };
+  // Uma escrita por vez: duas aprovações simultâneas disputariam o mesmo HEAD.
+  let writing: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = writing.then(fn, fn);
+    writing = run.catch(() => undefined);
+    return run;
+  };
 
   let actualPort = port;
   const server = createServer((req, res) => {
-    handle(req, res, { root, port: actualPort, ui, scan }).catch((err: unknown) => {
+    handle(req, res, { root, port: actualPort, ui, scan, token, env, serial }).catch((err: unknown) => {
       send(res, 500, 'text/plain; charset=utf-8', `erro interno: ${(err as Error).message}`);
     });
   });
@@ -69,6 +83,7 @@ export async function startServer({ root, port, uiDir }: ServerOptions): Promise
   return {
     url: `http://${HOST}:${actualPort}`,
     port: actualPort,
+    token,
     server,
     scan,
     close: () =>
@@ -84,20 +99,50 @@ interface Context {
   port: number;
   ui: string;
   scan: () => Promise<Scan>;
+  token: string;
+  env: NodeJS.ProcessEnv;
+  serial: <T>(fn: () => Promise<T>) => Promise<T>;
 }
+
+/** Cabeçalho em que a página manda o token de escrita. */
+export const TOKEN_HEADER = 'x-builderdev-token';
+/** Maior corpo aceito num `POST`: as escritas mandam poucos campos. */
+const BODY_MAX = 16 * 1024;
 
 async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): Promise<void> {
   // Um site qualquer pode apontar o próprio domínio para 127.0.0.1 (DNS rebinding); o Host denuncia.
+  const host = (req.headers.host ?? '').toLowerCase();
   const allowed = [`${HOST}:${ctx.port}`, `localhost:${ctx.port}`];
-  if (!allowed.includes((req.headers.host ?? '').toLowerCase())) {
+  if (!allowed.includes(host)) {
     return send(res, 403, 'text/plain; charset=utf-8', 'host não permitido');
   }
+  const pathname = new URL(req.url ?? '/', `http://${HOST}`).pathname;
+
+  if (req.method === 'POST') {
+    // Escrita só da própria página: Origin igual ao endereço do painel e o token desta execução. Nada de detalhe na
+    // recusa, para não ensinar o que faltou.
+    if (req.headers.origin !== `http://${host}` || !sameToken(req.headers[TOKEN_HEADER], ctx.token)) {
+      return send(res, 403, 'text/plain; charset=utf-8', 'proibido');
+    }
+    let body: unknown;
+    try {
+      body = await readJson(req);
+    } catch (err) {
+      return sendJson(res, (err as { status?: number }).status ?? 400, { error: (err as Error).message });
+    }
+    const reply = await ctx.serial(() => writeRoute(pathname, body, { root: ctx.root, env: ctx.env }));
+    if (!reply) return sendJson(res, 404, { error: 'rota desconhecida' });
+    return sendJson(res, reply.status, reply.body);
+  }
   if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET');
-    return send(res, 405, 'text/plain; charset=utf-8', 'só GET');
+    res.setHeader('Allow', 'GET, POST');
+    return send(res, 405, 'text/plain; charset=utf-8', 'só GET e POST');
+  }
+  if (isWriteRoute(pathname)) {
+    res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { error: 'esta rota só aceita POST' });
   }
 
-  const pathname = new URL(req.url ?? '/', `http://${HOST}`).pathname;
   if (pathname === '/api/projects') {
     return send(res, 200, CONTENT_TYPES['.json']!, JSON.stringify(await ctx.scan()));
   }
@@ -107,10 +152,47 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
 
   const file = (await staticFile(ctx.ui, pathname)) ?? join(ctx.ui, 'index.html');
   const type = CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+  let content: Buffer;
   try {
-    send(res, 200, type, await readFile(file));
+    content = await readFile(file);
   } catch {
-    send(res, 404, 'text/plain; charset=utf-8', 'UI não encontrada: rode npm run build');
+    return send(res, 404, 'text/plain; charset=utf-8', 'UI não encontrada: rode npm run build');
+  }
+  send(res, 200, type, basename(file) === 'index.html' ? withToken(content.toString('utf8'), ctx.token) : content);
+}
+
+/** A página com o token desta execução numa `<meta>`: a CSP não deixa script inline, e a meta não precisa dele. */
+export function withToken(html: string, token: string): string {
+  const meta = `<meta name="builderdev-token" content="${token}" />`;
+  const placeholder = /<meta name="builderdev-token" content="[^"]*"\s*\/?>/;
+  if (placeholder.test(html)) return html.replace(placeholder, meta);
+  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${meta}\n</head>`);
+  return html.replace(/^(<!doctype html>)?/i, (doctype) => `${doctype}${meta}`);
+}
+
+/** Comparação em tempo constante; cabeçalho ausente ou repetido não vale. */
+function sameToken(received: string | string[] | undefined, token: string): boolean {
+  if (typeof received !== 'string') return false;
+  const a = Buffer.from(received);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Corpo do pedido como JSON; vazio vale `{}`. Lança com `status` 413 acima de `BODY_MAX` e 400 com JSON inválido. */
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > BODY_MAX) throw Object.assign(new Error('corpo grande demais'), { status: 413 });
+    chunks.push(chunk as Buffer);
+  }
+  const text = Buffer.concat(chunks).toString('utf8').trim();
+  if (!text) return {};
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw Object.assign(new Error('corpo não é JSON válido'), { status: 400 });
   }
 }
 

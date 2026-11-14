@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { lostTrailers, type LostTrailer } from '../git/log';
 import { METRICS_FILE, textList } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
+import { humanChecks } from '../plan/checklist';
 import { listPlans, planPhases, type PlanEntry } from '../plan/find';
 import { lintPlanFile, type Priority } from '../plan/lint';
 import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
@@ -32,6 +33,8 @@ export interface AwaitingPhase {
   title: string;
   /** Data (ISO) do commit de entrega mais recente; vazio quando desconhecida. */
   deliveredAt: string;
+  /** Itens `(humano)` (ou sem marcador) da Validação visual da fase: o que falta o humano conferir. */
+  humanChecks: number;
 }
 
 export interface PlanSummary {
@@ -186,7 +189,12 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
   const currentPlan = pickCurrentPlan(plans, active);
   const next = nextPhases(nextPlans(pacePlans, statuses), pace, state, now).slice(0, NEXT_PER_PROJECT);
   const awaiting = statuses
-    .flatMap((s) => s.phases.filter((p) => p.status === 'entregue').map((p) => ({ plan: s.id, phase: p.id, title: p.title, deliveredAt: p.deliveredAt ?? '' })))
+    .flatMap((s, i) => {
+      const plan = entries[i]!.plan;
+      return s.phases
+        .filter((p) => p.status === 'entregue')
+        .map((p): AwaitingPhase => ({ plan: s.id, phase: p.id, title: p.title, deliveredAt: p.deliveredAt ?? '', humanChecks: plan ? humanChecks(plan, p.id) : 0 }));
+    })
     .sort((a, b) => (Date.parse(a.deliveredAt) || 0) - (Date.parse(b.deliveredAt) || 0));
 
   return {

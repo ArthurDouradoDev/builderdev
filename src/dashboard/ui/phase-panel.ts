@@ -1,3 +1,4 @@
+import { checklistItems } from '../../plan/checklist';
 import { formatDuration } from '../../plan/pace';
 import type { CommitRef, PhaseNotes, PhaseView, VerifyRecord } from './api';
 import { STATUS_LABEL, ago } from './cards';
@@ -18,7 +19,7 @@ let lastTab: TabKey = 'code';
  * Painel lateral da fase, em ordem fixa: Objetivo, abas Código/Interface/Testes (só as que existem), arquivos,
  * verificação, Validação visual (instruções, sem caixas de marcar), outras seções do corpo e commit.
  */
-export function renderPhasePanel(plan: string, phase: PhaseView, now: number): HTMLElement {
+export function renderPhasePanel(plan: string, phase: PhaseView, now: number, actions?: PhaseActions): HTMLElement {
   const titleId = `phase-title-${phase.id}`;
   const deps = phase.dependsOn.length ? `depende de ${phase.dependsOn.join(', ')}` : 'sem dependências';
   const waiting = phase.status !== 'concluida' && phase.status !== 'entregue' && phase.blockedBy.length ? ` · aguarda ${phase.blockedBy.join(', ')}` : '';
@@ -38,22 +39,11 @@ export function renderPhasePanel(plan: string, phase: PhaseView, now: number): H
         h('span', { class: `status status--${phase.status}` }, h('span', { class: 'status__icon', 'aria-hidden': 'true' }, STATUS_ICON[phase.status]), STATUS_LABEL[phase.status]),
         h('span', { class: 'phase__deps' }, `${deps}${waiting}${took}${branch}`),
       ),
-      h('h2', { class: 'phase__title', id: titleId }, h('span', { class: 'phase__id' }, phase.id), ` · ${phase.title || 'sem título'}`),
+      h('h2', { class: 'phase__title', id: titleId, tabindex: -1 }, h('span', { class: 'phase__id' }, phase.id), ` · ${phase.title || 'sem título'}`),
     ),
   );
 
-  if (phase.status === 'entregue') {
-    const when = phase.deliveredAt ? ` ${ago(phase.deliveredAt, now)}` : '';
-    panel.append(
-      h(
-        'p',
-        { class: 'phase__note phase__note--entregue' },
-        `Entregue${when}, aguardando validação. Confira a Validação visual e aprove no seu terminal: `,
-        h('code', {}, `builderdev approve ${plan}/${phase.id}`),
-        ' (ou reject com o motivo).',
-      ),
-    );
-  }
+  if (phase.status === 'entregue') panel.append(validationBlock(plan, phase, now, actions));
 
   if (phase.missingBody) {
     panel.append(h('p', { class: 'phase__note' }, `O plano não tem o bloco "## ${phase.id} · …" no corpo; só os campos do YAML aparecem aqui.`));
@@ -92,6 +82,123 @@ export function renderPhasePanel(plan: string, phase: PhaseView, now: number): H
 
   panel.append(block('Commit', commitBlock(plan, phase, now)));
   return panel;
+}
+
+/** Ações de escrita da fase entregue; sem elas, o painel mostra só os comandos do terminal. */
+export interface PhaseActions {
+  approve(phase: string): Promise<void>;
+  reject(phase: string, motivo: string): Promise<void>;
+}
+
+/**
+ * Tela de aprovação da fase entregue: as notas do commit (com `Validado:`), os arquivos fora do escopo, os itens do
+ * checklist que ficam para o humano e os botões Aprovar e Rejeitar. Rejeitar pede o motivo antes de enviar. O erro do
+ * servidor aparece junto dos botões.
+ */
+function validationBlock(plan: string, phase: PhaseView, now: number, actions: PhaseActions | undefined): HTMLElement {
+  const when = phase.deliveredAt ? ` ${ago(phase.deliveredAt, now)}` : '';
+  const human = phase.sections.visualValidation === null ? [] : checklistItems(phase.sections.visualValidation).filter((i) => i.owner === 'humano');
+  const block = h(
+    'section',
+    { class: 'validate', 'aria-labelledby': `validate-title-${phase.id}` },
+    h('h3', { class: 'validate__title', id: `validate-title-${phase.id}` }, `Entregue${when}, aguardando a sua validação`),
+  );
+
+  const notes = notesList(phase.notes);
+  block.append(notes ?? h('p', { class: 'phase__empty' }, 'O commit de entrega não traz as notas Feito, Desvios, Pendente e Validado.'));
+  if (phase.notes.validated === undefined && notes) block.append(h('p', { class: 'phase__empty' }, 'sem a linha Validado: no commit'));
+
+  if (phase.outOfScope.length) {
+    block.append(
+      h('p', { class: 'validate__label' }, 'Fora do escopo declarado'),
+      h('ul', { class: 'files' }, ...phase.outOfScope.map((f) => h('li', {}, h('code', {}, f)))),
+    );
+  }
+
+  block.append(h('p', { class: 'validate__label' }, human.length ? `Para você conferir (${human.length})` : 'Para você conferir'));
+  block.append(
+    human.length
+      ? h('ol', { class: 'validate__checks' }, ...human.map((item) => h('li', {}, markdown(item.text, 'validate__check'))))
+      : h('p', { class: 'phase__empty' }, 'Nenhum item (humano) na Validação visual.'),
+  );
+
+  if (!actions) {
+    block.append(
+      h('p', { class: 'phase__hint' }, 'Aprove no seu terminal: ', h('code', {}, `builderdev approve ${plan}/${phase.id}`), ' (ou reject com o motivo).'),
+    );
+    return block;
+  }
+
+  const error = h('p', { class: 'validate__error', role: 'alert', hidden: true });
+  const approve = h('button', { type: 'button', class: 'button' }, 'Aprovar');
+  const reject = h('button', { type: 'button', class: 'button button--secondary' }, 'Rejeitar');
+  const buttons = h('div', { class: 'validate__actions' }, approve, reject);
+
+  const motivoId = `reject-motivo-${phase.id}`;
+  const motivo = h('textarea', { id: motivoId, class: 'validate__motivo', rows: 3, 'aria-required': 'true', maxlength: 2000 });
+  const send = h('button', { type: 'submit', class: 'button button--danger' }, 'Rejeitar com este motivo');
+  const cancel = h('button', { type: 'button', class: 'button button--secondary' }, 'Cancelar');
+  const form = h(
+    'form',
+    { class: 'validate__reject', hidden: true },
+    h('label', { for: motivoId, class: 'validate__label' }, 'Motivo da rejeição (vai para a nota de retomada da IA)'),
+    motivo,
+    h('div', { class: 'validate__actions' }, send, cancel),
+  );
+
+  const busy = (on: boolean, label?: HTMLButtonElement, text?: string) => {
+    for (const b of [approve, reject, send, cancel]) b.disabled = on;
+    if (label && text) label.textContent = text;
+  };
+  const fail = (err: unknown) => {
+    error.textContent = (err as Error).message || 'o servidor recusou';
+    error.hidden = false;
+  };
+
+  approve.addEventListener('click', async () => {
+    error.hidden = true;
+    busy(true, approve, 'Aprovando…');
+    try {
+      await actions.approve(phase.id);
+    } catch (err) {
+      busy(false, approve, 'Aprovar');
+      fail(err);
+    }
+  });
+  reject.addEventListener('click', () => {
+    error.hidden = true;
+    form.hidden = false;
+    buttons.hidden = true;
+    form.dataset.editing = 'true';
+    motivo.focus();
+  });
+  cancel.addEventListener('click', () => {
+    form.hidden = true;
+    buttons.hidden = false;
+    delete form.dataset.editing;
+    reject.focus();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    error.hidden = true;
+    if (!motivo.value.trim()) {
+      fail(new Error('Diga o motivo: a IA lê isto ao retomar a fase.'));
+      motivo.focus();
+      return;
+    }
+    busy(true, send, 'Rejeitando…');
+    try {
+      delete form.dataset.editing;
+      await actions.reject(phase.id, motivo.value);
+    } catch (err) {
+      form.dataset.editing = 'true';
+      busy(false, send, 'Rejeitar com este motivo');
+      fail(err);
+    }
+  });
+
+  block.append(buttons, form, error);
+  return block;
 }
 
 /** Arquivos que os commits da fase mexeram e que o plano não lista em `files`. */
@@ -203,7 +310,8 @@ function commitBlock(plan: string, phase: PhaseView, now: number): HTMLElement {
     const approvals = phase.approvals.length
       ? [h('p', { class: 'phase__hint' }, 'Aprovação'), h('ul', { class: 'commits' }, ...phase.approvals.map((c) => commitItem(c, now)))]
       : [];
-    return h('div', {}, notesList(phase.notes), h('ul', { class: 'commits' }, ...phase.commits.map((c) => commitItem(c, now))), ...approvals);
+    // Na fase entregue, as notas já estão na tela de aprovação, no topo do painel.
+    return h('div', {}, phase.status === 'entregue' ? null : notesList(phase.notes), h('ul', { class: 'commits' }, ...phase.commits.map((c) => commitItem(c, now))), ...approvals);
   }
   const message = `${phase.commitMsg ?? '(sem commit_msg no YAML)'}\n\nPlan-Step: ${plan}/${phase.id}`;
   return h('div', {}, h('p', { class: 'phase__hint' }, 'Mensagem sugerida'), h('pre', { class: 'commit-msg' }, h('code', {}, message)));

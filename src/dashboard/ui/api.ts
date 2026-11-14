@@ -9,7 +9,7 @@ export type { Confidence, PhaseNotes } from '../../plan/notes';
 export type { Priority } from '../../plan/lint';
 export type { DeadlineStatus } from '../../plan/pace';
 export type { PhaseStatus } from '../../plan/status';
-export type { NextItem, Project, Scan } from '../scan';
+export type { AwaitingItem, NextItem, Project, Scan } from '../scan';
 export type { NextPhase } from '../../plan/next';
 export type { ProjectPage } from '../server';
 
@@ -53,5 +53,61 @@ export function fetchProject(name: string): Promise<ProjectPage> {
 }
 
 export function fetchPlan(name: string, plan: string): Promise<PlanView> {
-  return getJson<PlanView>(`/api/projects/${encodeURIComponent(name)}/plans/${encodeURIComponent(plan)}`);
+  return getJson<PlanView>(planPath(name, plan));
+}
+
+const planPath = (name: string, plan: string) => `/api/projects/${encodeURIComponent(name)}/plans/${encodeURIComponent(plan)}`;
+
+/** Token de escrita desta execução do servidor, posto por ele na `<meta>` da página; vazio sem servidor. */
+export function writeToken(): string {
+  return document.querySelector<HTMLMetaElement>('meta[name="builderdev-token"]')?.content ?? '';
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const token = writeToken();
+  if (!token) throw new ApiError('a página não tem o token de escrita: abra o painel pelo builderdev dashboard');
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-Builderdev-Token': token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new ApiError(`sem resposta do servidor: ${(err as Error).message}`);
+  }
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // resposta sem JSON (403 da proteção, 500): fica o texto
+  }
+  if (!res.ok) {
+    const message = (data as { error?: string } | null)?.error ?? (res.status === 403 ? 'o servidor recusou a escrita: recarregue a página' : text.slice(0, 200));
+    throw new ApiError(message || `o servidor respondeu ${res.status}`, res.status);
+  }
+  return data as T;
+}
+
+/** Aprova a fase entregue: commit vazio com o trailer `Plan-Approve`, feito pelo servidor. */
+export function approvePhase(name: string, plan: string, phase: string): Promise<{ refs: string[]; hash: string }> {
+  return postJson(`${planPath(name, plan)}/phases/${encodeURIComponent(phase)}/approve`, {});
+}
+
+/** Rejeita a fase entregue: o motivo vai para o topo da nota de retomada e a fase volta a ficar ativa. */
+export function rejectPhase(name: string, plan: string, phase: string, motivo: string): Promise<{ ref: string; note: string }> {
+  return postJson(`${planPath(name, plan)}/phases/${encodeURIComponent(phase)}/reject`, { motivo });
+}
+
+/** Grava meta e prioridade no frontmatter; `null` remove o campo. Não commita. */
+export function saveMeta(name: string, plan: string, meta: { priority: string | null; target: string | null }): Promise<{ changed: boolean }> {
+  return postJson(`${planPath(name, plan)}/meta`, meta);
+}
+
+/** Commita só o arquivo do plano, com `docs: meta do plano <id>`. */
+export function commitMeta(name: string, plan: string): Promise<{ hash: string }> {
+  return postJson(`${planPath(name, plan)}/meta/commit`, {});
 }

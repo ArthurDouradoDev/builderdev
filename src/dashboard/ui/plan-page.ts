@@ -1,9 +1,10 @@
-import type { PhaseView, PlanView } from './api';
+import { type PhaseView, type PlanView, approvePhase, rejectPhase, writeToken } from './api';
 import { STATUS_LABEL, outlookLine } from './cards';
 import { formatDate, h, markdown, plural } from './dom';
 import { type GraphView, renderGraph } from './graph';
 import { plainInline } from './markdown';
-import { commitItem, renderPhasePanel } from './phase-panel';
+import { renderMetaEditor } from './meta-editor';
+import { type PhaseActions, commitItem, renderPhasePanel } from './phase-panel';
 import { crumbs } from './project-page';
 import { routeHash } from './router';
 
@@ -38,7 +39,14 @@ export interface PlanPage {
  * Página do plano: cabeçalho, Contexto, faixa do Fora do escopo, Restrições herdadas, o grafo de fases com o painel
  * da fase selecionada ao lado e, abaixo do grafo, os commits de fases que não existem mais no YAML.
  */
-export function renderPlanPage(project: string, view: PlanView, requested: string | null, now: number, onSelect: (id: string) => void): PlanPage {
+export function renderPlanPage(
+  project: string,
+  view: PlanView,
+  requested: string | null,
+  now: number,
+  onSelect: (id: string) => void,
+  onChanged: () => Promise<void> = async () => {},
+): PlanPage {
   const selected = view.phases.some((p) => p.id === requested) ? requested : defaultPhase(view);
 
   const meta = [
@@ -61,7 +69,7 @@ export function renderPlanPage(project: string, view: PlanView, requested: strin
       { class: 'page__head plan-head' },
       h('h1', { class: 'page__title' }, view.title || view.id),
       h('p', { class: 'page__sub' }, h('span', { class: 'mono' }, view.id), ` · ${meta}`),
-      outlookLine(view, now, 'page__sub plan-head__outlook'),
+      writeToken() ? renderMetaEditor(project, view, now, onChanged) : outlookLine(view, now, 'page__sub plan-head__outlook'),
     ),
   );
 
@@ -89,7 +97,24 @@ export function renderPlanPage(project: string, view: PlanView, requested: strin
 
   const panelSlot = h('div', { class: 'flow__panel' });
   const byId = new Map(view.phases.map((p) => [p.id, p]));
-  const showPanel = (phase: PhaseView) => panelSlot.replaceChildren(renderPhasePanel(view.id, phase, now));
+  // Depois de aprovar ou rejeitar, a página é redesenhada com os dados novos e o foco volta ao título da fase.
+  const afterWrite = async (id: string) => {
+    await onChanged();
+    document.getElementById(`phase-title-${id}`)?.focus();
+  };
+  const actions: PhaseActions | undefined = writeToken()
+    ? {
+        approve: async (id) => {
+          await approvePhase(project, view.id, id);
+          await afterWrite(id);
+        },
+        reject: async (id, motivo) => {
+          await rejectPhase(project, view.id, id, motivo);
+          await afterWrite(id);
+        },
+      }
+    : undefined;
+  const showPanel = (phase: PhaseView) => panelSlot.replaceChildren(renderPhasePanel(view.id, phase, now, actions));
 
   const graph: GraphView = renderGraph(view.phases, selected!, (id) => {
     graph.select(id);

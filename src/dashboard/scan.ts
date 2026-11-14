@@ -3,7 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { type NextPhase, compareNext } from '../plan/next';
 import { type Alert, alertsFor } from './alerts';
-import { type BuilderdevInfo, builderdevInfo } from './builderdev';
+import { type AwaitingPhase, type BuilderdevInfo, builderdevInfo } from './builderdev';
 import { type GitInfo, gitInfo, latest, mtimeOf } from './git-info';
 
 /** Projetos lidos ao mesmo tempo: cada um dispara ~5 processos git. */
@@ -39,6 +39,21 @@ export interface Scan {
   projects: Project[];
   /** Próximo passo de todos os projetos BuilderDev, na ordem do `nextPhases`, no máximo `NEXT_IN_SCAN`. */
   next: NextItem[];
+  /** Fases entregues de todos os projetos esperando validação, da entrega mais antiga para a mais nova. */
+  awaiting: AwaitingItem[];
+}
+
+/** Uma fase esperando validação, com o projeto a que pertence. */
+export type AwaitingItem = AwaitingPhase & { project: string };
+
+/** As fases entregues dos projetos juntas, da mais antiga para a mais nova; data desconhecida vai para o fim. */
+export function awaitingAcross(projects: Array<Pick<Project, 'name' | 'builderdev'>>): AwaitingItem[] {
+  const time = (item: AwaitingItem) => Date.parse(item.deliveredAt) || Number.POSITIVE_INFINITY;
+  return projects
+    .flatMap((p) => (p.builderdev?.awaiting ?? []).map((item): AwaitingItem => ({ ...item, project: p.name })))
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => time(a.item) - time(b.item) || a.index - b.index)
+    .map((x) => x.item);
 }
 
 /** Lê as pastas de primeiro nível de `root`, sem as ocultas e sem `node_modules`. */
@@ -55,6 +70,7 @@ export async function scanRoot(root: string, now: () => Date = () => new Date())
     durationMs: Math.round(performance.now() - started),
     projects,
     next: nextAcross(projects),
+    awaiting: awaitingAcross(projects),
   };
 }
 

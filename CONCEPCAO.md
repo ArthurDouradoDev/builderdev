@@ -1,6 +1,6 @@
 # BuilderDev — Documento de concepção
 
-**Data:** 22/09/2026 · **Revisão 1:** 22/09/2026, após análise das referências (ver [`referencias/`](referencias/README.md)) · **Revisão 2:** 20/10/2026, banco de ideias e funil derivado · **Revisão 3:** 22/10/2026, prioridade, meta, previsão derivada e atualização dos projetos · **Revisão 4:** 13/11/2026, autonomia da IA e paradas declaradas
+**Data:** 22/09/2026 · **Revisão 1:** 22/09/2026, após análise das referências (ver [`referencias/`](referencias/README.md)) · **Revisão 2:** 20/10/2026, banco de ideias e funil derivado · **Revisão 3:** 22/10/2026, prioridade, meta, previsão derivada e atualização dos projetos · **Revisão 4:** 13/11/2026, autonomia da IA e paradas declaradas; 14/11/2026, escrita no painel (§6.5)
 **Escopo:** dois projetos irmãos — um plugin de fluxo de desenvolvimento com IA e uma plataforma de visualização desse fluxo.
 
 Este documento registra o diagnóstico que originou os projetos, as decisões de arquitetura já tomadas, o desenho resultante e a ordem de construção. É o ponto de partida; não é um plano de implementação (esses ficam em `.dev/plans/`; o primeiro é [`v1-nucleo`](.dev/plans/v1-nucleo.md)).
@@ -369,11 +369,26 @@ Multiusuário acontece pelo git: cada dev roda a sua instância local apontando 
 
 **Mapa do projeto.** A única com risco real de virar diagrama bonito e mentiroso. Blindagem: **nós e arestas saem do código** (grafo de imports/dependências, determinístico); a IA escreve apenas o rótulo de intenção de cada módulo. A topologia nunca é inventada pelo modelo.
 
-**Ideias e funil** *(rev. 2, fora da v1)*. Lista de ideias com busca por `tags` e `module`, e o funil da §3.5 como colunas derivadas. O campo "nova ideia" é a primeira ação de escrita da UI: grava `.dev/ideas/<slug>.md`, como prevê a §6.2.
+**Ideias e funil** *(rev. 2, fora da v1)*. Lista de ideias com busca por `tags` e `module`, e o funil da §3.5 como colunas derivadas. O campo "nova ideia" grava `.dev/ideas/<slug>.md`, como prevê a §6.2.
 
 ### 6.4 Concorrência
 
 Mapeada a partir da awesome-list (detalhes em `referencias/concorrentes.md`): **feature-track** cobre boa parte da metade "memória no repo"; **plannotator** revisa planos no navegador, mas sem grafo nem status; **plasma-ai/wiki** gera índices de markdown de forma determinística. O que ninguém faz junto: plano como grafo com status derivado do git + memória com critério de durabilidade + hooks.
+
+### 6.5 O que o painel escreve *(rev. 4)*
+
+O painel deixa de ser só leitura, mas continua sem status editável: ele escreve só o que já era decisão do humano ou intenção declarada no plano, e o status segue saindo dos commits (§3.3).
+
+| Escrita | O que grava | Por que não é status editável |
+|---|---|---|
+| Aprovar fase entregue | Commit vazio com `Plan-Approve: <plano>/<fase>`, o mesmo do `builderdev approve` | O status "concluída" continua derivado do trailer; o painel só cria o commit que o humano criaria no terminal |
+| Rejeitar fase entregue | Motivo no topo da nota de retomada (`.dev/.local/notes/`) e a fase reativada, como o `builderdev reject` | Local: sem aprovação, a fase já não está concluída para ninguém |
+| Meta e prioridade | As linhas `target` e `priority` do frontmatter, e só elas | São intenção no frontmatter (§3.1), não estado; o estado da meta (no prazo, em risco, atrasado) continua calculado |
+| Commit da meta | `docs: meta do plano <id>`, só com o arquivo do plano, sem trailer | O histórico da linha `target` é o que mostra "meta adiada N vezes" |
+
+Aprovar e Rejeitar ficam no painel da fase, ao lado da evidência (notas do commit, linha `Validado:`, arquivos fora do escopo e os itens `(humano)` do checklist), nunca numa lista.
+
+**Proteção.** O servidor escuta só em `127.0.0.1` e aceita `POST` apenas com o `Host` do próprio painel, o `Origin` igual a ele e o token gerado a cada execução, entregue numa `<meta>` da página; qualquer falha é 403 sem detalhe. Isso barra outro site aberto no navegador e o DNS rebinding. Contra a IA, que roda na mesma máquina e poderia ler o token, valem duas camadas: o servidor iniciado numa sessão de agente recusa aprovar e rejeitar (a mesma recusa do CLI), e o hook `PreToolUse` nega comando de shell com as rotas `/phases/<fase>/approve` e `/reject`.
 
 ---
 
@@ -384,7 +399,7 @@ Mapeada a partir da awesome-list (detalhes em `referencias/concorrentes.md`): **
 3. **Hooks + `/wrap`.** `SessionStart` (com reinjeção após compactação), `Stop` rodando `verify`, `prepare-commit-msg` com trailer. Fecha o ciclo: o sistema passa a se manter sozinho.
 4. **`builderdev watch` + view de fluxo.** Só depois de existirem planos reais, com commits reais, para renderizar.
 5. **`/refresh`.** Quando o corpus migrado tiver algumas semanas de uso.
-6. **Ideias + funil derivado** *(rev. 2)*. Primeiro `.dev/ideas/`, `/idea`, `from_idea` e a view de ideias com escrita; depois o trailer `Closes-Idea` e o funil. Entra depois da view de fluxo, que é só leitura.
+6. **Ideias + funil derivado** *(rev. 2)*. Primeiro `.dev/ideas/`, `/idea`, `from_idea` e a view de ideias com escrita; depois o trailer `Closes-Idea` e o funil. Entra depois da view de fluxo; as primeiras escritas do painel chegaram antes, com a aprovação de fases (§6.5).
 7. **Prioridade, meta e previsão** *(rev. 3)*. Primeiro o `sync` (§4.5), porque as fases seguintes mudam o template e o `.dev/CLAUDE.md` dos projetos em uso; depois `priority` e `target` no formato, ritmo e previsão do git, próximo passo e alertas, depois as notas da IA (§3.6). Não depende das ideias; o `priority` das ideias usa o mesmo enum quando elas chegarem.
 
 O passo 2 é o teste da hipótese inteira e pode ser feito imediatamente.

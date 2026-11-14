@@ -2,8 +2,8 @@ import { cpSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { BuilderdevInfo } from '../../src/dashboard/builderdev';
-import { NEXT_IN_SCAN, classify, nextAcross, scanRoot } from '../../src/dashboard/scan';
+import type { AwaitingPhase, BuilderdevInfo } from '../../src/dashboard/builderdev';
+import { NEXT_IN_SCAN, awaitingAcross, classify, nextAcross, scanRoot } from '../../src/dashboard/scan';
 import type { NextPhase } from '../../src/plan/next';
 import { commit, git, makeRepo, removeRepo, useIsolatedGit } from '../helpers/repo';
 
@@ -202,5 +202,25 @@ describe('classify', () => {
     expect(classify(dir)).toBe('sem-git');
     mkdirSync(join(dir, '.git'));
     expect(classify(dir)).toBe('builderdev');
+  });
+});
+
+describe('awaitingAcross', () => {
+  const phase = (plan: string, deliveredAt: string): AwaitingPhase => ({ plan, phase: 'f1', title: 'T', deliveredAt, humanChecks: 1 });
+  const project = (name: string, awaiting: AwaitingPhase[]) => ({ name, builderdev: { awaiting } as BuilderdevInfo });
+
+  it('junta as fases entregues dos projetos, da entrega mais antiga para a mais nova; sem data vai para o fim', () => {
+    const items = awaitingAcross([
+      project('b', [phase('b1', '2026-11-10T10:00:00Z'), phase('b2', '')]),
+      { name: 'sem bd', builderdev: null },
+      project('a', [phase('a1', '2026-11-12T10:00:00Z'), phase('a2', '2026-11-01T10:00:00Z')]),
+    ]);
+    expect(items.map((i) => `${i.project}:${i.plan}`)).toEqual(['a:a2', 'b:b1', 'a:a1', 'b:b2']);
+    expect(items[0]).toMatchObject({ project: 'a', humanChecks: 1 });
+  });
+
+  it('a varredura traz a fila vazia sem projetos BuilderDev', async () => {
+    repoAt('repo');
+    expect((await scanRoot(root)).awaiting).toEqual([]);
   });
 });

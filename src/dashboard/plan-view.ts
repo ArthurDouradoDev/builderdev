@@ -100,6 +100,10 @@ export interface PlanView {
   total: number;
   phases: PhaseView[];
   orphans: OrphanPhase[];
+  /** O arquivo do plano tem mudança sem commit (ex.: a meta editada no painel e ainda não commitada). */
+  metaDirty: boolean;
+  /** Quantos commits mudaram a linha `target` do plano; mais de 1 quer dizer meta adiada ou trocada. */
+  targetChanges: number;
 }
 
 /**
@@ -190,7 +194,30 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     total: phases.length,
     phases,
     orphans: orphanRefs.map((ref) => ({ phase: ref.slice(entry.id.length + 1), commits: refs(steps.get(ref)!) })),
+    metaDirty: isDirty(dir, entry.path),
+    targetChanges: targetChanges(dir, entry.path),
   };
+}
+
+/** `path` (relativo à raiz) tem mudança sem commit, no index ou na working tree, ou ainda não está no git. */
+export function isDirty(dir: string, path: string): boolean {
+  try {
+    return git(['status', '--porcelain', '--', path], dir).trim() !== '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Commits que mudaram a linha `target:` de primeiro nível do plano (`git log -G`), contando a que a pôs pela primeira
+ * vez. Linha `target:` no corpo do plano também casaria, mas o corpo não usa essa forma. 0 sem commits.
+ */
+export function targetChanges(dir: string, path: string): number {
+  try {
+    return git(['log', '--format=%H', '-G', '^target *:', '--', path], dir).split('\n').filter(Boolean).length;
+  } catch {
+    return 0;
+  }
 }
 
 /**
