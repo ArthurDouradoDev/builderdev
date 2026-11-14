@@ -18,7 +18,7 @@ const REPLAY_STATE = ['rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVER
  * Merge comum fica intocado. Squash (`git merge --squash`) recolhe os `Plan-Step` e `Plan-Approve` das mensagens
  * agrupadas, que o git indenta no corpo, e os reescreve como trailers no fim (ver `carrySquashTrailers`). Sem fase
  * ativa, ou reaplicando commits (rebase, cherry-pick), não faz nada. Mensagem vazia recebe o `commit_msg` da fase,
- * seguido das linhas `Feito:`, `Desvios:` e `Pendente:` como comentário; em todos os casos tratados, o trailer
+ * seguido das linhas `Feito:`, `Desvios:`, `Pendente:` e `Validado:` como comentário; em todos os casos tratados, o trailer
  * `Plan-Step: <plano>/<fase>` entra uma vez só.
  */
 export function prepareCommitMsg(file: string, source?: string, cwd = process.cwd()): CommitMsgResult {

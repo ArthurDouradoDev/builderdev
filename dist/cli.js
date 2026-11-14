@@ -7368,8 +7368,8 @@ var require_dist = __commonJS({
 
 // src/cli.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync21, readFileSync as readFileSync19, readdirSync as readdirSync7, statSync as statSync8 } from "node:fs";
-import { basename as basename5, delimiter, join as join24, relative as relative6, resolve as resolve10, sep as sep5 } from "node:path";
+import { existsSync as existsSync22, readFileSync as readFileSync19, readdirSync as readdirSync7, statSync as statSync8 } from "node:fs";
+import { basename as basename5, delimiter, join as join25, relative as relative6, resolve as resolve10, sep as sep5 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -7798,10 +7798,17 @@ var NOTES_DIR = ".dev/.local/notes";
 var NOTE_PREFIXES = [
   { key: "done", label: "Feito", hint: "o que foi feito" },
   { key: "deviations", label: "Desvios", hint: "o que mudou em rela\xE7\xE3o ao plano" },
-  { key: "pending", label: "Pendente", hint: "o que ficou para depois" }
+  { key: "pending", label: "Pendente", hint: "o que ficou para depois" },
+  { key: "validated", label: "Validado", hint: "itens (auto) conferidos; quantos ficam para o humano" }
 ];
-var NOTE_LINE = /^(feito|desvios?|pendente):[ \t]*(.*\S)[ \t]*$/i;
-var NOTE_KEY = { feito: "done", desvio: "deviations", desvios: "deviations", pendente: "pending" };
+var NOTE_LINE = /^(feito|desvios?|pendente|validado):[ \t]*(.*\S)[ \t]*$/i;
+var NOTE_KEY = {
+  feito: "done",
+  desvio: "deviations",
+  desvios: "deviations",
+  pendente: "pending",
+  validado: "validated"
+};
 function clip(text) {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > NOTE_LINE_MAX ? `${line.slice(0, NOTE_LINE_MAX - 1).trimEnd()}\u2026` : line;
@@ -7925,38 +7932,47 @@ import { dirname as dirname3, join as join5 } from "node:path";
 // src/git/hooks-install.ts
 import { chmodSync, copyFileSync, existsSync as existsSync3, mkdirSync, readFileSync as readFileSync3, rmSync, writeFileSync } from "node:fs";
 import { join as join3, relative as relative2, resolve as resolve2, sep as sep2 } from "node:path";
+var HOOK_NAMES = ["prepare-commit-msg", "post-commit"];
 var HOOK_NAME = "prepare-commit-msg";
 var BEGIN = "# builderdev:inicio";
 var END = "# builderdev:fim";
 var SHEBANG = "#!/bin/sh";
-var HOOK_BLOCK = [
-  `${BEGIN} \xB7 gerado por "builderdev hooks install"; remova com "builderdev hooks uninstall"`,
-  "builderdev_status=$?",
-  "if command -v builderdev >/dev/null 2>&1; then",
-  '  builderdev commit-msg "$1" "$2" || true',
-  "fi",
-  '(exit "$builderdev_status")',
-  END
-].join("\n");
+var HOOK_COMMANDS = {
+  "prepare-commit-msg": 'builderdev commit-msg "$1" "$2"',
+  "post-commit": "builderdev post-commit"
+};
+function hookBlock(name) {
+  return [
+    `${BEGIN} \xB7 gerado por "builderdev hooks install"; remova com "builderdev hooks uninstall"`,
+    "builderdev_status=$?",
+    "if command -v builderdev >/dev/null 2>&1; then",
+    `  ${HOOK_COMMANDS[name]} || true`,
+    "fi",
+    '(exit "$builderdev_status")',
+    END
+  ].join("\n");
+}
+var HOOK_BLOCK = hookBlock("prepare-commit-msg");
 function hooksDir(cwd) {
   return resolve2(cwd, git(["rev-parse", "--git-path", "hooks"], cwd).trim());
 }
-function installHook(cwd) {
+function installHook(cwd, name = HOOK_NAME) {
   const dir = hooksDir(cwd);
-  const file = join3(dir, HOOK_NAME);
+  const file = join3(dir, name);
+  const block = hookBlock(name);
   const path = display(cwd, file);
   if (!existsSync3(file)) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(file, `${SHEBANG}
-${HOOK_BLOCK}
+${block}
 `);
     chmodSync(file, 493);
     return { action: "criado", path };
   }
   const current = readFileSync3(file, "utf8");
-  const block = findBlock(current);
-  if (block) {
-    const updated = `${current.slice(0, block.start)}${HOOK_BLOCK}${current.slice(block.end)}`;
+  const found = findBlock(current);
+  if (found) {
+    const updated = `${current.slice(0, found.start)}${block}${current.slice(found.end)}`;
     if (updated === current) return { action: "inalterado", path };
     writeFileSync(file, updated);
     return { action: "atualizado", path };
@@ -7964,24 +7980,27 @@ ${HOOK_BLOCK}
   const backup = `${file}.bak`;
   copyFileSync(file, backup);
   const separator = current.endsWith("\n") ? "\n" : "\n\n";
-  writeFileSync(file, `${current}${separator}${HOOK_BLOCK}
+  writeFileSync(file, `${current}${separator}${block}
 `);
   return { action: "acrescentado", path, backup: display(cwd, backup) };
 }
-function isHookInstalled(cwd) {
-  const file = join3(hooksDir(cwd), HOOK_NAME);
+function installHooks(cwd) {
+  return HOOK_NAMES.map((name) => ({ name, ...installHook(cwd, name) }));
+}
+function isHookInstalled(cwd, name = HOOK_NAME) {
+  const file = join3(hooksDir(cwd), name);
   return existsSync3(file) && findBlock(readFileSync3(file, "utf8")) !== null;
 }
-function hookStatus(cwd) {
-  const file = join3(hooksDir(cwd), HOOK_NAME);
+function hookStatus(cwd, name = HOOK_NAME) {
+  const file = join3(hooksDir(cwd), name);
   if (!existsSync3(file)) return "ausente";
   const text = readFileSync3(file, "utf8");
   const block = findBlock(text);
   if (!block) return "ausente";
-  return text.slice(block.start, block.end).replace(/\r\n/g, "\n") === HOOK_BLOCK ? "atual" : "desatualizado";
+  return text.slice(block.start, block.end).replace(/\r\n/g, "\n") === hookBlock(name) ? "atual" : "desatualizado";
 }
-function uninstallHook(cwd) {
-  const file = join3(hooksDir(cwd), HOOK_NAME);
+function uninstallHook(cwd, name = HOOK_NAME) {
+  const file = join3(hooksDir(cwd), name);
   const path = display(cwd, file);
   if (!existsSync3(file)) return { action: "ausente", path };
   const current = readFileSync3(file, "utf8");
@@ -8007,6 +8026,9 @@ function uninstallHook(cwd) {
   }
   writeFileSync(file, rest);
   return { action: "bloco removido", path };
+}
+function uninstallHooks(cwd) {
+  return HOOK_NAMES.map((name) => ({ name, ...uninstallHook(cwd, name) }));
 }
 function findBlock(text) {
   const begin = new RegExp(`^${BEGIN}.*$`, "m").exec(text);
@@ -8118,7 +8140,7 @@ function checkSync(root, plugin = currentPlugin(), managed) {
   const missing = missingIgnoreRules(root);
   items.push({ key: ".gitignore", kind: "gitignore", state: missing.length ? "ausente" : "atual", ...missing.length ? { missing } : {} });
   try {
-    items.push({ key: "prepare-commit-msg", kind: "hook", state: hookStatus(root) });
+    for (const name of HOOK_NAMES) items.push({ key: name, kind: "hook", state: hookStatus(root, name) });
   } catch {
   }
   return {
@@ -8164,7 +8186,7 @@ function applySync(root, plugin = currentPlugin(), { keep = [], now = /* @__PURE
       continue;
     }
     if (item.kind === "hook") {
-      if (item.state !== "atual") actions.push(`${column(installHook(root).action)}git hook ${item.key}`);
+      if (item.state !== "atual") actions.push(`${column(installHook(root, item.key).action)}git hook ${item.key}`);
       continue;
     }
     const source = sources.get(item.key);
@@ -8808,6 +8830,25 @@ function clearState(root) {
   const previous = readState(root);
   rmSync2(join6(root, STATE_FILE), { force: true });
   return previous;
+}
+function stuckState(root, log = readPlanLog(root)) {
+  const state = readState(root);
+  if (!state) return null;
+  try {
+    const entry = findPlan(root, state.plan);
+    findPhase(entry, state.phase);
+    const phase = planStatus(entry, log, state).phases.find((p) => p.id === state.phase);
+    if (phase.status !== "entregue" && phase.status !== "concluida") return null;
+    if (readResumeNote(root, state.plan, state.phase)?.rejected) return null;
+    return { state, status: phase.status, commit: phase.commits[0] };
+  } catch {
+    return null;
+  }
+}
+function releaseStuckState(root, log) {
+  const stuck = stuckState(root, log);
+  if (stuck) clearState(root);
+  return stuck;
 }
 function startPhase(root, ref, { force = false, now = /* @__PURE__ */ new Date() } = {}) {
   const { plan: planId, phase: phaseId } = parsePhaseRef(ref);
@@ -10062,12 +10103,18 @@ function sessionStart(root, input, now = /* @__PURE__ */ new Date()) {
     reindex(root);
   } catch {
   }
-  const context = buildContext(root, now);
+  let released = null;
+  try {
+    released = releaseStuckState(root);
+  } catch {
+  }
+  const context = buildContext(root, now, released);
   appendMetric(root, { evento: "session-start", source: input.source ?? null, caracteres: context.length, session_id: input.session_id ?? null }, now);
   return { context, output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } } };
 }
-function buildContext(root, now = /* @__PURE__ */ new Date()) {
-  const head = [...phaseLines(root), ...planningLines(root, now), ...hookWarning(root), ...versionWarning(root)];
+function buildContext(root, now = /* @__PURE__ */ new Date(), released = null) {
+  const [first = "", ...phase] = phaseLines(root);
+  const head = [first, ...released ? [releasedLine(released)] : [], ...phase, ...planningLines(root, now), ...hookWarning(root), ...versionWarning(root)];
   const commits = gitLines(root, ["log", "--oneline", "-5"]);
   if (commits.length) head.push("\xDAltimos commits:", ...commits.map((l) => `  ${l}`));
   const diff = diffStat(root);
@@ -10174,13 +10221,20 @@ function projectActivity(root) {
   const valid = times.filter(Number.isFinite);
   return valid.length ? new Date(Math.max(...valid)).toISOString() : null;
 }
+function releasedLine({ state, status, commit }) {
+  return `Fase ativa ${state.plan}/${state.phase} encerrada: j\xE1 ${status === "concluida" ? "conclu\xEDda" : "entregue"} (${commit.slice(0, 7)})`;
+}
 function hookWarning(root) {
   try {
-    if (isHookInstalled(root)) return [];
+    if (!isHookInstalled(root, "prepare-commit-msg")) {
+      return ["Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)"];
+    }
+    if (!isHookInstalled(root, "post-commit")) {
+      return ["Aviso: git hook post-commit ausente; a fase entregue s\xF3 deixa de estar ativa na pr\xF3xima sess\xE3o (builderdev hooks install)"];
+    }
   } catch {
-    return [];
   }
-  return ["Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)"];
+  return [];
 }
 function versionWarning(root, plugin = currentPlugin()) {
   const record = readSyncRecord(root);
@@ -11100,36 +11154,55 @@ function syncLine({ project, plugin, recorded }) {
   return `builderdev: projeto ${mine} \xB7 plugin ${plugin}${project === plugin ? "" : " (builderdev sync --check)"}`;
 }
 
+// src/post-commit.ts
+import { existsSync as existsSync19 } from "node:fs";
+import { join as join22 } from "node:path";
+var REPLAY_STATE2 = ["rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
+function postCommit(cwd = process.cwd()) {
+  const root = findProjectRoot(cwd);
+  const state = readState(root);
+  if (!state) return { action: "ignorado", reason: "nenhuma fase ativa" };
+  const gitDir = git(["rev-parse", "--absolute-git-dir"], cwd).trim();
+  const replay = REPLAY_STATE2.find((name) => existsSync19(join22(gitDir, name)));
+  if (replay) return { action: "ignorado", reason: replay };
+  const parents = git(["rev-list", "--parents", "-n", "1", "HEAD"], cwd).trim().split(/\s+/).length - 1;
+  if (parents > 1) return { action: "ignorado", reason: "merge" };
+  const refs = git(["log", "-1", `--format=%(trailers:key=${TRAILER_KEY},valueonly)`, "HEAD"], cwd).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!refs.includes(`${state.plan}/${state.phase}`)) return { action: "ignorado", reason: "commit sem o trailer da fase ativa" };
+  clearState(root);
+  return { action: "encerrada", state };
+}
+
 // src/stats/report.ts
-import { existsSync as existsSync20 } from "node:fs";
-import { join as join23 } from "node:path";
+import { existsSync as existsSync21 } from "node:fs";
+import { join as join24 } from "node:path";
 
 // src/stats/transcripts.ts
-import { closeSync as closeSync3, existsSync as existsSync19, openSync as openSync3, readFileSync as readFileSync18, readSync as readSync2, readdirSync as readdirSync6, statSync as statSync7 } from "node:fs";
+import { closeSync as closeSync3, existsSync as existsSync20, openSync as openSync3, readFileSync as readFileSync18, readSync as readSync2, readdirSync as readdirSync6, statSync as statSync7 } from "node:fs";
 import { homedir } from "node:os";
-import { basename as basename4, join as join22, resolve as resolve9 } from "node:path";
+import { basename as basename4, join as join23, resolve as resolve9 } from "node:path";
 var EDIT_TOOLS = /* @__PURE__ */ new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 var COMPACT_DROP = 0.5;
 function defaultProjectsDir(env = process.env) {
-  return join22(env.CLAUDE_CONFIG_DIR || join22(homedir(), ".claude"), "projects");
+  return join23(env.CLAUDE_CONFIG_DIR || join23(homedir(), ".claude"), "projects");
 }
 function projectSlug(projectPath) {
   return projectPath.replace(/[^A-Za-z0-9]/g, "-");
 }
 function findTranscriptDirs(projectPath, projectsDir = defaultProjectsDir()) {
-  if (!existsSync19(projectsDir)) return [];
-  const dirs = readdirSync6(projectsDir).filter((name) => statSync7(join22(projectsDir, name)).isDirectory()).sort();
+  if (!existsSync20(projectsDir)) return [];
+  const dirs = readdirSync6(projectsDir).filter((name) => statSync7(join23(projectsDir, name)).isDirectory()).sort();
   const slug = projectSlug(resolve9(projectPath)).toLowerCase();
   const bySlug = dirs.filter((name) => name.toLowerCase() === slug);
-  if (bySlug.length) return bySlug.map((name) => join22(projectsDir, name));
+  if (bySlug.length) return bySlug.map((name) => join23(projectsDir, name));
   const target = samePath(resolve9(projectPath));
-  return dirs.map((name) => join22(projectsDir, name)).filter((dir) => sessionFiles(dir).some((file) => {
+  return dirs.map((name) => join23(projectsDir, name)).filter((dir) => sessionFiles(dir).some((file) => {
     const cwd = firstCwd(file);
     return cwd !== null && samePath(cwd) === target;
   }));
 }
 function sessionFiles(dir) {
-  return readdirSync6(dir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join22(dir, f));
+  return readdirSync6(dir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join23(dir, f));
 }
 function readSession(file) {
   const records = parseJsonl(readFileSync18(file, "utf8")).filter((r) => !r.isSidechain);
@@ -11187,9 +11260,9 @@ function estimateCompactions(contexts) {
   return count;
 }
 function readCompactionMetrics(projectRoot) {
-  const file = join22(projectRoot, METRICS_FILE);
+  const file = join23(projectRoot, METRICS_FILE);
   const counts = /* @__PURE__ */ new Map();
-  if (!existsSync19(file)) return counts;
+  if (!existsSync20(file)) return counts;
   for (const r of parseJsonl(readFileSync18(file, "utf8"))) {
     if (typeof r.session_id !== "string" || !r.session_id) continue;
     counts.set(r.session_id, (counts.get(r.session_id) ?? 0) + (r.evento === "compact" ? 1 : 0));
@@ -11299,7 +11372,7 @@ function summarize(label, sessions, repeatedErrors) {
   };
 }
 function readRepeatedErrors(projectRoot) {
-  if (!existsSync20(join23(projectRoot, TRACK_DIRS.bug))) return null;
+  if (!existsSync21(join24(projectRoot, TRACK_DIRS.bug))) return null;
   const entries = loadTrack(projectRoot, "bug").entries.map((e) => ({ slug: e.slug, occurrences: e.frontmatter.occurrences })).filter((e) => Number.isInteger(e.occurrences) && e.occurrences > 1);
   return { total: entries.reduce((sum, e) => sum + e.occurrences - 1, 0), entries };
 }
@@ -11397,9 +11470,10 @@ comandos:
   dashboard [--root <pasta>] [--port <n>] [--no-open]
                               painel no navegador com um card por projeto das subpastas da raiz
                               (padr\xE3o: pasta atual, porta ${DEFAULT_PORT}; 0 escolhe uma livre)
-  hooks install|uninstall     instala ou remove o git hook prepare-commit-msg
+  hooks install|uninstall     instala ou remove os git hooks prepare-commit-msg e post-commit
   commit-msg <arquivo> [origem]
                               usado pelo git hook: preenche a mensagem e o trailer da fase ativa
+  post-commit                 usado pelo git hook: encerra a fase ativa quando o commit a entrega
   hook session-start|stop|post-compact|guard
                               usado pelos hooks do Claude Code, com o JSON do evento no stdin
 
@@ -11411,16 +11485,16 @@ var commands = {
     const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
     const cwd = process.cwd();
     const root = findProjectRoot(cwd);
-    const mdFiles = (dir) => readdirSync7(dir).filter((f) => f.endsWith(".md")).sort().map((f) => join24(dir, f));
+    const mdFiles = (dir) => readdirSync7(dir).filter((f) => f.endsWith(".md")).sort().map((f) => join25(dir, f));
     const plans = [];
     const entries = [];
     const claudeMds = [];
     const notes = [];
     let missing = 0;
-    if (!positionals.length && existsSync21(join24(root, PLANS_DIR))) plans.push(...mdFiles(join24(root, PLANS_DIR)));
+    if (!positionals.length && existsSync22(join25(root, PLANS_DIR))) plans.push(...mdFiles(join25(root, PLANS_DIR)));
     for (const target of positionals) {
       const abs = resolve10(cwd, target);
-      if (!existsSync21(abs)) {
+      if (!existsSync22(abs)) {
         console.error(`builderdev lint: caminho n\xE3o encontrado: ${target}`);
         missing++;
         continue;
@@ -11462,7 +11536,7 @@ var commands = {
       options: { check: { type: "boolean" }, json: { type: "boolean" }, keep: { type: "string", multiple: true }, "keep-all": { type: "boolean" } }
     });
     const root = findProjectRoot();
-    if (!existsSync21(join24(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
+    if (!existsSync22(join25(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
     if (values.check && (values.keep || values["keep-all"])) throw new UsageError("--check s\xF3 compara: n\xE3o combina com --keep nem --keep-all");
     if (values.check) {
       const check = checkSync(root);
@@ -11611,7 +11685,7 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
   async report(args) {
     const { values } = parseArgs({ args, allowPositionals: false, options: { json: { type: "boolean" } } });
     const root = findProjectRoot();
-    if (!existsSync21(join24(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
+    if (!existsSync22(join25(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
     const now = /* @__PURE__ */ new Date();
     const report = await buildProjectReport(root, now);
     console.log(values.json ? JSON.stringify(report, null, 2) : formatProjectReport(report, now));
@@ -11626,7 +11700,7 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
     const splitAt = values["split-at"];
     if (splitAt !== void 0 && !isIsoDate(splitAt)) throw new UsageError(`--split-at deve ser uma data AAAA-MM-DD, n\xE3o "${splitAt}"`);
     const root = values.project ? resolve10(values.project) : findProjectRoot();
-    if (!existsSync21(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta do projeto n\xE3o encontrada: ${values.project}`);
+    if (!existsSync22(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta do projeto n\xE3o encontrada: ${values.project}`);
     const report = buildReport(root, { splitAt });
     if (!report.transcriptDirs.length) {
       throw new ProjectError(`nenhum hist\xF3rico do Claude Code para ${root} em ${defaultProjectsDir()}`);
@@ -11641,9 +11715,9 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
     if (!positionals.length) throw new UsageError("uso: builderdev migrate split <arquivos...>");
     const cwd = process.cwd();
     const root = findProjectRoot(cwd);
-    if (!existsSync21(join24(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
+    if (!existsSync22(join25(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
     const files = positionals.map((p) => resolve10(cwd, p));
-    const missing = positionals.filter((_, i) => !existsSync21(files[i]) || !statSync8(files[i]).isFile());
+    const missing = positionals.filter((_, i) => !existsSync22(files[i]) || !statSync8(files[i]).isFile());
     if (missing.length) throw new ProjectError(`arquivo n\xE3o encontrado: ${missing.join(", ")}`);
     console.log(formatSplit(splitFiles(root, files)));
     return 0;
@@ -11656,11 +11730,11 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
       options: { root: { type: "string" }, port: { type: "string" }, "no-open": { type: "boolean" } }
     });
     const root = resolve10(values.root ?? ".");
-    if (!existsSync21(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta n\xE3o encontrada: ${values.root}`);
+    if (!existsSync22(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta n\xE3o encontrada: ${values.root}`);
     const port = values.port === void 0 ? DEFAULT_PORT : Number(values.port);
     if (!/^\d+$/.test(values.port ?? "0") || port > 65535) throw new UsageError(`--port deve ser um n\xFAmero de 0 a 65535, n\xE3o "${values.port}"`);
     const uiDir = fileURLToPath2(new URL("./ui/", import.meta.url));
-    if (!existsSync21(join24(uiDir, "index.html"))) throw new ProjectError(`UI n\xE3o encontrada em ${uiDir}: rode npm run build`);
+    if (!existsSync22(join25(uiDir, "index.html"))) throw new ProjectError(`UI n\xE3o encontrada em ${uiDir}: rode npm run build`);
     const dashboard = await startServer({ root, port, uiDir }).catch((err) => {
       if (err.code === "EADDRINUSE") throw new ProjectError(`a porta ${port} j\xE1 est\xE1 em uso: escolha outra com --port <n> (0 pega uma livre)`);
       throw err;
@@ -11681,21 +11755,23 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
     if (rest.length || sub !== "install" && sub !== "uninstall") throw new UsageError("uso: builderdev hooks install | uninstall");
     const cwd = process.cwd();
     if (sub === "install") {
-      const r = installHook(cwd);
-      const note = r.backup ? ` (hook anterior preservado; c\xF3pia em ${r.backup})` : "";
-      console.log(`${r.action.padEnd(12)}${r.path}${note}`);
+      for (const r of installHooks(cwd)) {
+        const note = r.backup ? ` (hook anterior preservado; c\xF3pia em ${r.backup})` : "";
+        console.log(`${r.action.padEnd(12)}${r.path}${note}`);
+      }
       if (!onPath("builderdev")) {
-        console.error("aviso: builderdev n\xE3o est\xE1 no PATH, e o hook fica inerte at\xE9 isso mudar (rode npm link no reposit\xF3rio do builderdev)");
+        console.error("aviso: builderdev n\xE3o est\xE1 no PATH, e os hooks ficam inertes at\xE9 isso mudar (rode npm link no reposit\xF3rio do builderdev)");
       }
     } else {
-      const r = uninstallHook(cwd);
-      const messages = {
-        removido: `removido    ${r.path}`,
-        restaurado: `restaurado  ${r.path} (hook anterior de volta; c\xF3pia .bak apagada)`,
-        "bloco removido": `bloco do builderdev removido de ${r.path}`,
-        ausente: `nada a fazer: ${r.path} n\xE3o tem o bloco do builderdev`
-      };
-      console.log(messages[r.action]);
+      for (const r of uninstallHooks(cwd)) {
+        const messages = {
+          removido: `removido    ${r.path}`,
+          restaurado: `restaurado  ${r.path} (hook anterior de volta; c\xF3pia .bak apagada)`,
+          "bloco removido": `bloco do builderdev removido de ${r.path}`,
+          ausente: `nada a fazer: ${r.path} n\xE3o tem o bloco do builderdev`
+        };
+        console.log(messages[r.action]);
+      }
     }
     return 0;
   },
@@ -11733,6 +11809,19 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
       console.error(`builderdev commit-msg: ${err.message}${hint}; o commit segue sem o trailer`);
     }
     return 0;
+  },
+  // Chamado pelo git hook post-commit, com o commit já feito: avisa no stderr e nunca falha.
+  "post-commit"(args) {
+    try {
+      parseArgs({ args, allowPositionals: false, options: {} });
+      const result = postCommit();
+      if (result.action === "encerrada") {
+        console.error(`builderdev: ${result.state.plan}/${result.state.phase} entregue; a fase deixou de estar ativa e espera valida\xE7\xE3o`);
+      }
+    } catch (err) {
+      console.error(`builderdev post-commit: ${err.message}; a fase ativa continua como estava`);
+    }
+    return 0;
   }
 };
 var HOOKS = {
@@ -11753,7 +11842,7 @@ function readStdin() {
   }
 }
 function onPath(name) {
-  return (process.env.PATH ?? "").split(delimiter).filter(Boolean).some((dir) => existsSync21(join24(dir, name)) || existsSync21(join24(dir, `${name}.exe`)));
+  return (process.env.PATH ?? "").split(delimiter).filter(Boolean).some((dir) => existsSync22(join25(dir, name)) || existsSync22(join25(dir, `${name}.exe`)));
 }
 function openBrowser(url) {
   const [cmd, args, verbatim] = process.platform === "win32" ? ["cmd", ["/d", "/c", "start", '""', url], true] : [process.platform === "darwin" ? "open" : "xdg-open", [url], false];

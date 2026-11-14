@@ -81,6 +81,17 @@ describe('parsePhaseNotes', () => {
   it('aceita fim de linha CRLF', () => {
     expect(parsePhaseNotes('Feito: a\r\nPendente: b\r\n')).toEqual({ done: 'a', pending: 'b' });
   });
+
+  it('lê a quarta linha, Validado, junto das outras três', () => {
+    const body = ['feat: x', '', 'Feito: a', 'Desvios: b', 'Pendente: c', 'Validado: 3/3 auto; 2 para o humano', 'Plan-Step: a/f1'].join('\n');
+
+    expect(parsePhaseNotes(body)).toEqual({ done: 'a', deviations: 'b', pending: 'c', validated: '3/3 auto; 2 para o humano' });
+    expect(parsePhaseNotes('VALIDADO: 1/1 auto')).toEqual({ validated: '1/1 auto' });
+  });
+
+  it('sem Validado, as outras três continuam lidas', () => {
+    expect(parsePhaseNotes('Feito: a\nDesvios: b\nPendente: c')).toEqual({ done: 'a', deviations: 'b', pending: 'c' });
+  });
 });
 
 describe('mergeNotes', () => {
@@ -88,6 +99,7 @@ describe('mergeNotes', () => {
     // O primeiro da lista é o commit mais recente.
     expect(mergeNotes([{ done: 'ajuste' }, { done: 'original', pending: 'a doc' }, {}])).toEqual({ done: 'ajuste', pending: 'a doc' });
     expect(mergeNotes([])).toEqual({});
+    expect(mergeNotes([{ done: 'ajuste' }, { validated: '2/2 auto' }])).toEqual({ done: 'ajuste', validated: '2/2 auto' });
   });
 });
 

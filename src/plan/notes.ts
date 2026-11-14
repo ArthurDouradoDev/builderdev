@@ -1,4 +1,4 @@
-// Notas que a IA escreve: as três linhas do commit que fecha uma fase (Feito, Desvios, Pendente) e a nota local de
+// Notas que a IA escreve: as quatro linhas do commit que fecha uma fase (Feito, Desvios, Pendente, Validado) e a nota local de
 // retomada da fase ativa. O texto é da IA; aqui ficam só o formato, o tamanho e onde ler e gravar.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +21,8 @@ export interface PhaseNotes {
   deviations?: string;
   /** `Pendente:` o que ficou para depois. */
   pending?: string;
+  /** `Validado:` o que a IA conferiu do checklist e o que ficou para o humano, por exemplo `3/3 auto; 2 para o humano`. */
+  validated?: string;
 }
 
 /** Prefixos das linhas de nota no corpo do commit, na ordem em que aparecem. */
@@ -28,10 +30,17 @@ export const NOTE_PREFIXES = [
   { key: 'done', label: 'Feito', hint: 'o que foi feito' },
   { key: 'deviations', label: 'Desvios', hint: 'o que mudou em relação ao plano' },
   { key: 'pending', label: 'Pendente', hint: 'o que ficou para depois' },
+  { key: 'validated', label: 'Validado', hint: 'itens (auto) conferidos; quantos ficam para o humano' },
 ] as const satisfies ReadonlyArray<{ key: keyof PhaseNotes; label: string; hint: string }>;
 
-const NOTE_LINE = /^(feito|desvios?|pendente):[ \t]*(.*\S)[ \t]*$/i;
-const NOTE_KEY: Record<string, keyof PhaseNotes> = { feito: 'done', desvio: 'deviations', desvios: 'deviations', pendente: 'pending' };
+const NOTE_LINE = /^(feito|desvios?|pendente|validado):[ \t]*(.*\S)[ \t]*$/i;
+const NOTE_KEY: Record<string, keyof PhaseNotes> = {
+  feito: 'done',
+  desvio: 'deviations',
+  desvios: 'deviations',
+  pendente: 'pending',
+  validado: 'validated',
+};
 
 /** Uma linha só e no máximo `NOTE_LINE_MAX` caracteres, com reticências no corte. */
 function clip(text: string): string {
@@ -40,7 +49,7 @@ function clip(text: string): string {
 }
 
 /**
- * As linhas `Feito:`, `Desvios:` (ou `Desvio:`) e `Pendente:` do corpo de um commit, sem diferenciar maiúsculas. Vale a
+ * As linhas `Feito:`, `Desvios:` (ou `Desvio:`), `Pendente:` e `Validado:` do corpo de um commit, sem diferenciar maiúsculas. Vale a
  * primeira de cada tipo; cada uma é cortada em `NOTE_LINE_MAX`. Corpo sem nenhuma devolve `{}`.
  */
 export function parsePhaseNotes(body: string): PhaseNotes {

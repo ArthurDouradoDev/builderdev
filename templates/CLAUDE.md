@@ -27,11 +27,11 @@
 
 ## Fluxo de fases
 
-- Ao começar uma fase do plano: `builderdev start <plano>/<fase>`; `builderdev status` lista as fases e o que está liberado.
-- Uma fase termina em um commit só, e esse commit a marca como entregue. Commit de outra coisa com fase ativa: `builderdev stop` antes.
-- Antes de commitar, rode o `verify` da fase. O commit não espera confirmação: depois dele, diga que a fase está entregue e o que o humano precisa conferir do checklist de `### Validação visual`.
-- A fase só fica concluída quando o humano aprova (`builderdev approve`, no terminal dele, ou o painel). Aprovar e rejeitar não são seus: o hook nega esses comandos.
-- Notas do commit da fase: até três linhas de até 200 caracteres, escritas por você a partir da sessão: `Feito:` (o que foi feito), `Desvios:` (o que mudou em relação ao plano) e `Pendente:` (o que ficou para depois). Omita a que não se aplica.
+- Ao começar uma fase do plano, rode você mesmo `builderdev start <plano>/<fase>`; `builderdev status` lista as fases e o que está liberado.
+- Uma fase termina em um commit só, e esse commit a marca como entregue e encerra a fase ativa (git hook `post-commit`). Commit de outra coisa com fase ativa: `builderdev stop` antes.
+- Entrega, sem esperar confirmação em nenhum passo: rode o `verify` da fase; execute cada item `(auto)` de `### Validação visual` e anote a evidência; faça o commit com as notas; rode o `/wrap`. Item `(humano)`, ou sem marcador, nunca é dado como feito por você.
+- Depois do commit, diga que a fase está entregue e liste os itens `(humano)` que faltam conferir. A fase só fica concluída quando o humano aprova (`builderdev approve`, no terminal dele, ou o painel). Aprovar e rejeitar não são seus: o hook nega esses comandos.
+- Notas do commit da fase: até quatro linhas de até 200 caracteres, escritas por você a partir da sessão: `Feito:` (o que foi feito), `Desvios:` (o que mudou em relação ao plano), `Pendente:` (o que ficou para depois) e `Validado:` (por exemplo `3/3 auto; 2 para o humano`). Omita a que não se aplica.
 - Mensagem do commit: o `commit_msg` da fase e, em outro `-m`, as linhas de nota, uma por linha. O trailer `Plan-Step` entra pelo git hook, depois delas; sem o hook instalado (`builderdev hooks install`), acrescente `Plan-Step: <plano>/<fase>` à mão.
 - Mudança pequena que fecha uma ideia sem plano: trailer `Closes-Idea: <slug>`.
 

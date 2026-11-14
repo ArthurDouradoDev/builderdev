@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ProjectError, findPhase, findPlan, parsePhaseRef } from './plan/find';
-import { planStatus, readPlanLog } from './plan/status';
+import { readResumeNote } from './plan/notes';
+import { planStatus, readPlanLog, type PlanLog } from './plan/status';
 
 /** Fase ativa deste clone. Fica em `.dev/.local/`, fora do git: cada dev tem a sua. */
 export interface ActiveState {
@@ -36,6 +37,41 @@ export function clearState(root: string): ActiveState | null {
   const previous = readState(root);
   rmSync(join(root, STATE_FILE), { force: true });
   return previous;
+}
+
+export interface StuckState {
+  state: ActiveState;
+  /** `entregue` ou `concluida`: a fase ativa já foi entregue depois de ter sido iniciada. */
+  status: 'entregue' | 'concluida';
+  /** Commit de entrega mais recente. */
+  commit: string;
+}
+
+/**
+ * Fase ativa que ficou para trás: o commit de entrega veio depois do `start` (o status dela é `entregue` ou
+ * `concluida`, não `ativa`) e não há nota de rejeição. É o que o hook `post-commit` limparia; sem ele (clone sem o hook,
+ * commit feito antes da instalação), o `SessionStart` limpa. `null` sem fase ativa, com a fase ainda ativa ou ilegível.
+ */
+export function stuckState(root: string, log: PlanLog = readPlanLog(root)): StuckState | null {
+  const state = readState(root);
+  if (!state) return null;
+  try {
+    const entry = findPlan(root, state.plan);
+    findPhase(entry, state.phase);
+    const phase = planStatus(entry, log, state).phases.find((p) => p.id === state.phase)!;
+    if (phase.status !== 'entregue' && phase.status !== 'concluida') return null;
+    if (readResumeNote(root, state.plan, state.phase)?.rejected) return null;
+    return { state, status: phase.status, commit: phase.commits[0]! };
+  } catch {
+    return null;
+  }
+}
+
+/** Limpa o estado preso (ver `stuckState`). Devolve o que foi limpo. */
+export function releaseStuckState(root: string, log?: PlanLog): StuckState | null {
+  const stuck = stuckState(root, log);
+  if (stuck) clearState(root);
+  return stuck;
 }
 
 export interface StartResult {

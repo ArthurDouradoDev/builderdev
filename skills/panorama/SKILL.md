@@ -1,7 +1,6 @@
 ---
 name: panorama
-description: Panorama do projeto em até 3 parágrafos curtos - onde está, o maior risco com a evidência e o que fazer a seguir - escrito a partir do builderdev report. Responde no chat e não grava nada.
-disable-model-invocation: true
+description: Panorama do projeto em até 3 parágrafos curtos (onde está, o maior risco com a evidência, o que fazer a seguir), a partir do builderdev report; não grava nada. Use quando o usuário pergunta como o projeto está.
 ---
 
 # Panorama

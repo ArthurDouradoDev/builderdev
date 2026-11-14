@@ -1,7 +1,6 @@
 ---
 name: sync
-description: Leva ao projeto o que mudou no plugin desde a última sincronização (template do plano, seções do .dev/CLAUDE.md, .gitignore e git hook). O script atualiza o que o projeto não editou; nos conflitos, a skill funde as duas versões e só para quando uma regra do projeto nega uma do plugin.
-disable-model-invocation: true
+description: Leva ao projeto o que mudou no plugin (template do plano, seções do .dev/CLAUDE.md, .gitignore e git hooks), fundindo as versões nos conflitos. Use quando o SessionStart avisa que o projeto está atrás do plugin.
 ---
 
 # Sync
@@ -32,7 +31,7 @@ Se a última linha for `tudo em dia`, diga isso e termine aqui.
 builderdev sync
 ```
 
-O script substitui os itens desatualizados, cria o template ausente, completa o `.gitignore` e instala ou atualiza o git hook. Ele nunca toca em item `editado` ou `conflito`.
+O script substitui os itens desatualizados, cria o template ausente, completa o `.gitignore` e instala ou atualiza os git hooks (`prepare-commit-msg` e `post-commit`). Ele nunca toca em item `editado` ou `conflito`.
 
 ## 3. Funda cada conflito
 

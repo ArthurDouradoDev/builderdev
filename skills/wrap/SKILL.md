@@ -1,7 +1,6 @@
 ---
 name: wrap
-description: Fim de sessão. Decide se algo desta sessão merece virar entrada em .dev/memory ou .dev/errors pelo critério de durabilidade e registra no máximo uma entrada, validada por builderdev lint. "Nada a registrar" é um resultado válido. Com fase ativa, deixa também a nota local de retomada.
-disable-model-invocation: true
+description: Registra no máximo uma entrada em .dev/memory ou .dev/errors pelo critério de durabilidade ("nada a registrar" vale) e, com fase ativa, a nota de retomada. Use quando a fase foi entregue ou a sessão está encerrando.
 argument-hint: "[aprendizado a considerar]"
 ---
 

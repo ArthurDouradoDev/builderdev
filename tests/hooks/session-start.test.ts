@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { hooksDir, installHook, uninstallHook } from '../../src/git/hooks-install';
+import { hooksDir, installHook, installHooks, uninstallHook } from '../../src/git/hooks-install';
 import { CONTEXT_MAX, awaitingLine, buildContext, sessionStart } from '../../src/hooks/session-start';
 import { init } from '../../src/init';
 import { NOTES_DIR } from '../../src/plan/notes';
-import { startPhase } from '../../src/state';
+import { startPhase, stuckState } from '../../src/state';
 import { SYNC_FILE, currentPlugin } from '../../src/sync';
 import { buildCli, runHook, type BuiltCli } from '../helpers/cli';
 import { type PhaseSpec, commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
@@ -69,7 +69,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
   });
 
   it('entrada JSON via stdin produz o additionalContext com o estado do projeto', () => {
-    installHook(root);
+    installHooks(root);
     const input = { session_id: 'sessao-1', cwd: root, hook_event_name: 'SessionStart', source: 'startup', transcript_path: join(root, 't.jsonl') };
 
     const result = runHook(cli, root, 'session-start', input);
@@ -127,7 +127,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
   });
 
   it('sem o git hook prepare-commit-msg, avisa logo depois da fase ativa', () => {
-    installHook(root);
+    installHooks(root);
     expect(buildContext(root)).not.toContain('prepare-commit-msg');
 
     uninstallHook(root);
@@ -140,7 +140,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
   });
 
   it('avisa quando a versão do projeto difere da do plugin, ou não está registrada', () => {
-    installHook(root);
+    installHooks(root);
     const versionLine = () => buildContext(root).split('\n').find((l) => l.includes('/builderdev:sync'));
     const plugin = currentPlugin().version;
     expect(versionLine()).toBeUndefined();
@@ -335,6 +335,63 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
     writeFileSync(join(hooksDir(root), 'prepare-commit-msg'), '#!/bin/sh\necho outro\n');
 
     expect(buildContext(root)).toContain('Aviso: git hook prepare-commit-msg ausente');
+  });
+
+  it('com só o prepare-commit-msg, avisa do post-commit', () => {
+    installHook(root);
+
+    const context = buildContext(root);
+
+    expect(context).toContain('Aviso: git hook post-commit ausente; a fase entregue só deixa de estar ativa na próxima sessão (builderdev hooks install)');
+    expect(context).not.toContain('prepare-commit-msg');
+  });
+
+  // Sem os git hooks instalados: é o caso que o SessionStart cobre (clone sem o hook), e os commits do teste não passam
+  // pelo post-commit, que limparia o estado antes da sessão.
+  describe('estado preso', { timeout: 90_000 }, () => {
+    it('fase ativa já entregue: o SessionStart limpa o estado e diz isso logo na segunda linha', () => {
+      const hash = commit(root, 'feat: segunda fase', 'demo/f2');
+
+      const lines = sessionStart(root, { source: 'startup' }).context.split('\n');
+
+      expect(existsSync(join(root, '.dev/.local/state.json'))).toBe(false);
+      expect(lines.slice(0, 2)).toEqual([
+        '[builderdev] branch main · nenhuma fase ativa (planos: builderdev status)',
+        `Fase ativa demo/f2 encerrada: já entregue (${hash.slice(0, 7)})`,
+      ]);
+      expect(lines).toContain('Aguardando validação: demo/f2 (painel ou builderdev approve)');
+      // Na sessão seguinte, nada mais a limpar.
+      expect(stuckState(root)).toBeNull();
+    });
+
+    it('fase ativa já concluída também é limpa', () => {
+      commit(root, 'feat: segunda fase', 'demo/f2');
+      git(root, 'commit', '-q', '--allow-empty', '-m', 'chore: aprova demo/f2', '--trailer', 'Plan-Approve: demo/f2');
+
+      expect(sessionStart(root, { source: 'startup' }).context).toContain('Fase ativa demo/f2 encerrada: já concluída');
+      expect(existsSync(join(root, '.dev/.local/state.json'))).toBe(false);
+    });
+
+    it('com nota de rejeição, o estado permanece', () => {
+      commit(root, 'feat: segunda fase', 'demo/f2');
+      mkdirSync(join(root, NOTES_DIR), { recursive: true });
+      writeFileSync(join(root, NOTES_DIR, 'demo--f2.md'), 'Rejeitada: o gráfico não aparece\n');
+
+      const context = sessionStart(root, { source: 'startup' }).context;
+
+      expect(existsSync(join(root, '.dev/.local/state.json'))).toBe(true);
+      expect(context).not.toContain('encerrada');
+    });
+
+    it('fase ativa sem entrega, ou reaberta depois da entrega, permanece', () => {
+      expect(stuckState(root)).toBeNull();
+
+      commit(root, 'feat: segunda fase', 'demo/f2');
+      // Correção: a fase é ativada de novo depois da entrega (data do commit em segundos; o start vem depois).
+      startPhase(root, 'demo/f2', { now: new Date(Date.now() + 2000) });
+      expect(sessionStart(root, { source: 'startup' }).context).not.toContain('encerrada');
+      expect(existsSync(join(root, '.dev/.local/state.json'))).toBe(true);
+    });
   });
 
   it('teto de 8.000 caracteres: corta o diff primeiro e depois o índice mais longo', () => {

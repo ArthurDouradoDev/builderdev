@@ -50,7 +50,7 @@ beforeAll(() => {
   git(repo, 'commit', '-q', '-m', 'chore: base');
   commitPhase('2026-10-04T00:00:00Z', 'feat: f1', 'demo/f1', 'Feito: a base\nDesvios: gitAsync ganhou env', { 'src/f1.ts': '1\n' });
   commitPhase('2026-10-07T00:00:00Z', 'feat: f2', 'demo/f2', undefined, { 'src/f2.ts': '1\n', 'docs/extra.md': 'x\n' });
-  commitPhase('2026-10-10T00:00:00Z', 'feat: f3', 'demo/f3', 'Feito: varredura e cards\nPendente: tema escuro do grafo', { 'src/f3.ts': '1\n' });
+  commitPhase('2026-10-10T00:00:00Z', 'feat: f3', 'demo/f3', 'Feito: varredura e cards\nPendente: tema escuro do grafo\nValidado: 2/2 auto; 1 para o humano', { 'src/f3.ts': '1\n' });
   writeState(repo, { plan: 'demo', phase: 'f4', startedAt: NOW.toISOString() });
   mkdirSync(join(repo, NOTES_DIR), { recursive: true });
   writeFileSync(join(repo, notePath('demo', 'f4')), 'Parou: no cálculo de folga\nTrava: como tratar plano sem meta\nConfiança: média\n');
@@ -78,7 +78,7 @@ describe('buildProjectReport', { timeout: 30_000 }, () => {
     expect(report.alerts.map((a) => a.code)).toEqual(expect.arrayContaining(['plano-em-risco', 'fora-do-escopo']));
     expect(report.note).toEqual({ plan: 'demo', phase: 'f4', headline: 'no cálculo de folga', next: null, blocker: 'como tratar plano sem meta', confidence: 'media' });
     expect(report.recent.map((r) => r.phase)).toEqual(['f3', 'f2', 'f1']);
-    expect(report.recent[0]!.notes).toEqual({ done: 'varredura e cards', pending: 'tema escuro do grafo' });
+    expect(report.recent[0]!.notes).toEqual({ done: 'varredura e cards', pending: 'tema escuro do grafo', validated: '2/2 auto; 1 para o humano' });
     expect(report.recent[1]!.notes).toEqual({});
     expect(report.outOfScope).toEqual({ changes: ['README.md'], phases: [{ plan: 'demo', phase: 'f2', files: ['docs/extra.md'] }] });
     expect(report.sync).toEqual({ project: currentPlugin().version, plugin: currentPlugin().version, recorded: true });
@@ -115,7 +115,7 @@ describe('formatProjectReport', { timeout: 30_000 }, () => {
     expect(lines).toContain('alerta (atenção): plano demo em risco: previsão 16/10, meta 12/10 [plano-em-risco]');
     expect(lines).toContain('nota (f4): parou: no cálculo de folga; travado em como tratar plano sem meta · confiança média');
     expect(lines.indexOf('últimas fases:')).toBeGreaterThan(lines.indexOf('nota (f4): parou: no cálculo de folga; travado em como tratar plano sem meta · confiança média'));
-    expect(lines.some((l) => /^ {2}demo\/f3 \(\d\d\/10\) Feito: varredura e cards · Pendente: tema escuro do grafo$/.test(l))).toBe(true);
+    expect(lines.some((l) => /^ {2}demo\/f3 \(\d\d\/10\) Feito: varredura e cards · Pendente: tema escuro do grafo · Validado: 2\/2 auto; 1 para o humano$/.test(l))).toBe(true);
     expect(lines.some((l) => /^ {2}demo\/f1 \(\d\d\/10\) Feito: a base · Desvios: gitAsync ganhou env$/.test(l))).toBe(true);
     expect(lines.some((l) => /^ {2}demo\/f2 \(\d\d\/10\) sem notas no commit$/.test(l))).toBe(true);
     expect(lines).toContain('fora do escopo, sem commit: README.md');
@@ -256,11 +256,13 @@ describe('skills/panorama/SKILL.md', () => {
   const skill = readFileSync(fileURLToPath(new URL('../skills/panorama/SKILL.md', import.meta.url)));
   const text = skill.toString('utf8');
 
-  it('tem no máximo 8 KB e só é invocada pelo usuário', () => {
+  it('tem no máximo 8 KB e é disparada pela IA quando o usuário pergunta como o projeto está', () => {
     const frontmatter = parse(text.split(/^---$/m)[1]!) as Record<string, unknown>;
 
     expect(skill.byteLength).toBeLessThanOrEqual(8 * 1024);
-    expect(frontmatter).toMatchObject({ name: 'panorama', 'disable-model-invocation': true });
+    expect(frontmatter).toMatchObject({ name: 'panorama' });
+    expect(frontmatter).not.toHaveProperty('disable-model-invocation');
+    expect(frontmatter.description).toContain('Use quando o usuário pergunta como o projeto está');
   });
 
   it('roda o relatório, escreve até 3 parágrafos com o que ele traz e responde no chat sem gravar', () => {

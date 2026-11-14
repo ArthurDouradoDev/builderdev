@@ -12,9 +12,11 @@ describe('skills/wrap/SKILL.md', () => {
     expect(skill.byteLength).toBeLessThanOrEqual(8 * 1024);
   });
 
-  it('só é invocada pelo usuário', () => {
+  it('pode ser disparada pela IA quando a fase é entregue ou a sessão encerra', () => {
     const frontmatter = parse(text.split(/^---$/m)[1]!) as Record<string, unknown>;
-    expect(frontmatter).toMatchObject({ name: 'wrap', 'disable-model-invocation': true });
+    expect(frontmatter).toMatchObject({ name: 'wrap' });
+    expect(frontmatter).not.toHaveProperty('disable-model-invocation');
+    expect(frontmatter.description).toContain('Use quando a fase foi entregue ou a sessão está encerrando');
   });
 
   it('traz o critério de durabilidade antes do limite de uma entrada', () => {

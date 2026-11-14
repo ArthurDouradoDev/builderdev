@@ -47,7 +47,7 @@ export interface PhaseView {
   durationDays: number | null;
   /** Fase entregue: arquivos dos commits dela fora dos `files` declarados (`.dev/` e `dist/` não contam). */
   outOfScope: string[];
-  /** Fase entregue: as linhas `Feito:`, `Desvios:` e `Pendente:` dos commits dela; vazio sem nenhuma. */
+  /** Fase entregue: as linhas `Feito:`, `Desvios:`, `Pendente:` e `Validado:` dos commits dela; vazio sem nenhuma. */
   notes: PhaseNotes;
   /** Commits de entrega, do mais recente ao mais antigo. */
   commits: CommitRef[];

@@ -184,9 +184,10 @@ const NOTE_LABELS: Array<{ key: keyof PhaseNotes; label: string }> = [
   { key: 'done', label: 'Feito' },
   { key: 'deviations', label: 'Desvios' },
   { key: 'pending', label: 'Pendente' },
+  { key: 'validated', label: 'Validado' },
 ];
 
-/** Feito, Desvios e Pendente do commit que fechou a fase; `null` quando o commit não traz nenhum. */
+/** Feito, Desvios, Pendente e Validado do commit que fechou a fase; `null` quando o commit não traz nenhum. */
 function notesList(notes: PhaseNotes): HTMLElement | null {
   const rows = NOTE_LABELS.filter(({ key }) => notes[key]);
   if (!rows.length) return null;

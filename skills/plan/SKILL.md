@@ -1,7 +1,6 @@
 ---
 name: plan
-description: Transforma a conversa atual num plano de implementação por fases em .dev/plans/, no formato do BuilderDev, validado por builderdev lint.
-disable-model-invocation: true
+description: Transforma a conversa num plano de implementação por fases em .dev/plans/, validado por builderdev lint. Use quando a conversa convergiu para uma mudança de mais de um commit e o usuário sinalizou que quer seguir.
 argument-hint: "[foco ou restrição adicional]"
 ---
 
@@ -23,7 +22,7 @@ Se o diff inteiro cabe numa frase (renomear uma variável, corrigir um texto, tr
 
 Leia o template em `.dev/templates/plan.md` se ele existir no projeto; senão, em `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. Preencha seguindo esta instrução:
 
-> Crie um plano completo para esta implementação seguindo o template. Veja se é necessário dividir em fases; caso contrário, trate como uma única fase. Cada fase começa com uma explicação simples do que será desenvolvido, seguida do escopo detalhado (código, interface e testes), dos arquivos envolvidos, dos comandos que provam que funciona e do checklist de validação visual. Termine cada fase com a mensagem de commit no padrão `tipo: texto curto`. Registre o que fica fora do escopo e as restrições herdadas de `.dev/memory` e `.dev/errors`.
+> Crie um plano completo para esta implementação seguindo o template. Veja se é necessário dividir em fases; caso contrário, trate como uma única fase. Cada fase começa com uma explicação simples do que será desenvolvido, seguida do escopo detalhado (código, interface e testes), dos arquivos envolvidos, dos comandos que provam que funciona e do checklist de validação visual, dividido entre o que a IA confere sozinha e o que fica para o humano. Termine cada fase com a mensagem de commit no padrão `tipo: texto curto`. Registre o que fica fora do escopo e as restrições herdadas de `.dev/memory` e `.dev/errors`.
 
 O plano pronto tem:
 
@@ -40,7 +39,7 @@ O plano pronto tem:
 - **`## Fora do escopo`** com o que a conversa deixou de fora de propósito.
 - **`## Premissas`** com as decisões tomadas sem perguntar e de onde cada uma saiu. Omita a seção se não houver.
 - **`## Restrições herdadas`**: se existirem `.dev/memory/index.md` ou `.dev/errors/index.md`, leia os índices e liste só as entradas que se aplicam, com link. Se nenhuma se aplica, omita a seção.
-- **Em cada fase:** `### Objetivo` com até 3 linhas em linguagem simples; `### Escopo` com `#### Código` e, quando houver, `#### Interface` e `#### Testes` (omita o título que não se aplica); `### Validação visual` com instruções que o humano segue antes do commit.
+- **Em cada fase:** `### Objetivo` com até 3 linhas em linguagem simples; `### Escopo` com `#### Código` e, quando houver, `#### Interface` e `#### Testes` (omita o título que não se aplica); `### Validação visual` com o checklist, um item por linha começando por `(auto)` (a IA executa e anota a evidência: comando, teste, saída do CLI) ou `(humano)` (exige olho: aparência, sensação de uso, decisão de gosto). Prefira `(auto)` sempre que um comando prove o item; item sem marcador conta como `(humano)`.
 - **Só estrutura e prosa.** O status de cada fase vem dos commits, então o plano fica sem campos de status, hashes e caixas marcadas.
 
 ## 4. Grave o arquivo

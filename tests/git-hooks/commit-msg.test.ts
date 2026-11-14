@@ -38,8 +38,9 @@ afterEach(() => {
   removeRepo(root);
 });
 
-/** As três linhas de nota que a mensagem vazia recebe, como comentário do git. */
-const NOTE_COMMENTS = '# Feito: <o que foi feito>\n# Desvios: <o que mudou em relação ao plano>\n# Pendente: <o que ficou para depois>\n';
+/** As quatro linhas de nota que a mensagem vazia recebe, como comentário do git. */
+const NOTE_COMMENTS =
+  '# Feito: <o que foi feito>\n# Desvios: <o que mudou em relação ao plano>\n# Pendente: <o que ficou para depois>\n# Validado: <itens (auto) conferidos; quantos ficam para o humano>\n';
 
 const trailerCount = (text: string) => text.match(/^Plan-Step: /gim)?.length ?? 0;
 

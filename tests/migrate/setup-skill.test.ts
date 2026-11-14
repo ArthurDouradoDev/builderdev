@@ -203,16 +203,27 @@ describe('templates/CLAUDE.md', () => {
     expect(template).toContain('Closes-Idea: <slug>');
   });
 
-  it('ensina as três linhas de nota do commit da fase, antes do trailer', () => {
+  it('ensina as quatro linhas de nota do commit da fase, antes do trailer', () => {
     const flow = template.slice(template.indexOf('## Fluxo de fases'), template.indexOf('## Ao compactar'));
 
     expect(flow).toContain('`Feito:`');
     expect(flow).toContain('`Desvios:`');
     expect(flow).toContain('`Pendente:`');
+    expect(flow).toContain('`Validado:`');
     expect(flow).toContain('200 caracteres');
-    expect(flow).toContain('O commit não espera confirmação');
-    expect(flow).toContain('checklist de `### Validação visual`');
+    expect(flow).toContain('sem esperar confirmação em nenhum passo');
+    expect(flow).toContain('`### Validação visual`');
     expect(flow).toContain('builderdev approve');
     expect(flow.indexOf('as linhas de nota')).toBeLessThan(flow.indexOf('O trailer `Plan-Step` entra pelo git hook, depois delas'));
+  });
+
+  it('ensina a sequência de entrega: start, verify, itens (auto), commit e /wrap, sem marcar item (humano)', () => {
+    const flow = template.slice(template.indexOf('## Fluxo de fases'), template.indexOf('## Ao compactar'));
+    const order = ['`builderdev start <plano>/<fase>`', 'rode o `verify`', 'item `(auto)`', 'faça o commit', 'rode o `/wrap`'].map((s) => flow.indexOf(s));
+
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(flow).toContain('`post-commit`');
+    expect(flow).toContain('Item `(humano)`, ou sem marcador, nunca é dado como feito por você');
   });
 });

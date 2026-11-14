@@ -1542,7 +1542,7 @@ code {
   overflow-wrap: anywhere;
 }
 
-/* Feito, Desvios e Pendente do commit que fechou a fase */
+/* Feito, Desvios, Pendente e Validado do commit que fechou a fase */
 .notes {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

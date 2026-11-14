@@ -69,6 +69,8 @@ phases:
 
 ### Validação visual
 
-<!-- Instruções para o humano conferir antes do commit. O commit é a confirmação; isto não é estado. -->
+<!-- Checklist da entrega; não é estado. Cada item começa por (auto), que a IA executa e anota a evidência antes do
+     commit, ou (humano), que exige olho e fica para quem aprova a fase. Item sem marcador conta como (humano). -->
 
-- <Abrir X e conferir que Y acontece>
+- (auto) <Rodar X e conferir que a saída mostra Y>
+- (humano) <Abrir X e conferir que Y acontece>

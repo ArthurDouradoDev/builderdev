@@ -13,7 +13,7 @@ import { outlook, deadlineText } from '../plan/pace';
 import type { Plan } from '../plan/parse';
 import { changedFiles } from '../plan/scope';
 import { PRIORITY_LABEL, awaitingRefs, pacePlan, planStatusSafe, readPace, readPlanLog } from '../plan/status';
-import { readState } from '../state';
+import { readState, releaseStuckState, type StuckState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
 import { appendMetric, textList, type HookInput } from './common';
 
@@ -39,7 +39,13 @@ export function sessionStart(root: string, input: HookInput, now = new Date()): 
   } catch {
     // Um índice que não pôde ser regenerado não impede a sessão; o que estiver em disco é injetado.
   }
-  const context = buildContext(root, now);
+  let released: StuckState | null = null;
+  try {
+    released = releaseStuckState(root);
+  } catch {
+    // Estado que não pôde ser conferido fica como está; o `builderdev status` aponta.
+  }
+  const context = buildContext(root, now, released);
   appendMetric(root, { evento: 'session-start', source: input.source ?? null, caracteres: context.length, session_id: input.session_id ?? null }, now);
   return { context, output: { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } } };
 }
@@ -57,8 +63,9 @@ interface CuttableBlock {
  * caracteres. Ao passar do teto, corta primeiro o diff e depois o índice mais longo, linha a linha a partir do fim; o
  * cabeçalho (fase, próximo passo, avisos) só perde caracteres se ele sozinho passar do teto.
  */
-export function buildContext(root: string, now = new Date()): string {
-  const head = [...phaseLines(root), ...planningLines(root, now), ...hookWarning(root), ...versionWarning(root)];
+export function buildContext(root: string, now = new Date(), released: StuckState | null = null): string {
+  const [first = '', ...phase] = phaseLines(root);
+  const head = [first, ...(released ? [releasedLine(released)] : []), ...phase, ...planningLines(root, now), ...hookWarning(root), ...versionWarning(root)];
 
   const commits = gitLines(root, ['log', '--oneline', '-5']);
   if (commits.length) head.push('Últimos commits:', ...commits.map((l) => `  ${l}`));
@@ -204,17 +211,29 @@ function projectActivity(root: string): string | null {
   return valid.length ? new Date(Math.max(...valid)).toISOString() : null;
 }
 
+/** "Fase ativa demo/f2 encerrada: já entregue (abc1234)": o estado preso que o `SessionStart` acabou de limpar. */
+export function releasedLine({ state, status, commit }: StuckState): string {
+  return `Fase ativa ${state.plan}/${state.phase} encerrada: já ${status === 'concluida' ? 'concluída' : 'entregue'} (${commit.slice(0, 7)})`;
+}
+
 /**
- * Aviso quando o `prepare-commit-msg` não tem o bloco do builderdev (clone novo: o git não copia hooks).
- * Sem ele, os commits saem sem `Plan-Step` e as fases nunca aparecem como entregues. Fora do git, nada.
+ * Aviso quando um git hook não tem o bloco do builderdev (clone novo: o git não copia hooks). Sem o
+ * `prepare-commit-msg`, os commits saem sem `Plan-Step` e as fases nunca aparecem como entregues; esse aviso basta,
+ * porque sem trailer o `post-commit` não tem o que encerrar. Sem só o `post-commit`, a fase entregue continua ativa até
+ * a próxima sessão. Fora do git, nada.
  */
 function hookWarning(root: string): string[] {
   try {
-    if (isHookInstalled(root)) return [];
+    if (!isHookInstalled(root, 'prepare-commit-msg')) {
+      return ['Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)'];
+    }
+    if (!isHookInstalled(root, 'post-commit')) {
+      return ['Aviso: git hook post-commit ausente; a fase entregue só deixa de estar ativa na próxima sessão (builderdev hooks install)'];
+    }
   } catch {
-    return [];
+    // fora do git
   }
-  return ['Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)'];
+  return [];
 }
 
 /**

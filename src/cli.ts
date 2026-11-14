@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { prepareCommitMsg } from './commit-msg';
 import { DEFAULT_PORT, startServer } from './dashboard/server';
-import { installHook, uninstallHook } from './git/hooks-install';
+import { installHooks, uninstallHooks } from './git/hooks-install';
 import { GitError, lostTrailers } from './git/log';
 import { hookProjectRoot, parseHookInput, type HookInput } from './hooks/common';
 import { guardHook } from './hooks/guard';
@@ -29,6 +29,7 @@ import { approvePhases, rejectPhase } from './plan/approve';
 import { formatLostTrailer, recordPhase } from './plan/record';
 import { awaitingRefs, formatPlanStatus, pacePlan, planStatusSafe, readPace, readPlanLog } from './plan/status';
 import { buildProjectReport, formatProjectReport } from './report';
+import { postCommit } from './post-commit';
 import { clearState, readState, startPhase } from './state';
 import { buildReport, formatReport as formatStats, isIsoDate } from './stats/report';
 import { applySync, checkSync, formatCheck } from './sync';
@@ -70,9 +71,10 @@ comandos:
   dashboard [--root <pasta>] [--port <n>] [--no-open]
                               painel no navegador com um card por projeto das subpastas da raiz
                               (padrão: pasta atual, porta ${DEFAULT_PORT}; 0 escolhe uma livre)
-  hooks install|uninstall     instala ou remove o git hook prepare-commit-msg
+  hooks install|uninstall     instala ou remove os git hooks prepare-commit-msg e post-commit
   commit-msg <arquivo> [origem]
                               usado pelo git hook: preenche a mensagem e o trailer da fase ativa
+  post-commit                 usado pelo git hook: encerra a fase ativa quando o commit a entrega
   hook session-start|stop|post-compact|guard
                               usado pelos hooks do Claude Code, com o JSON do evento no stdin
 
@@ -377,21 +379,23 @@ const commands: Record<string, Command> = {
     if (rest.length || (sub !== 'install' && sub !== 'uninstall')) throw new UsageError('uso: builderdev hooks install | uninstall');
     const cwd = process.cwd();
     if (sub === 'install') {
-      const r = installHook(cwd);
-      const note = r.backup ? ` (hook anterior preservado; cópia em ${r.backup})` : '';
-      console.log(`${r.action.padEnd(12)}${r.path}${note}`);
+      for (const r of installHooks(cwd)) {
+        const note = r.backup ? ` (hook anterior preservado; cópia em ${r.backup})` : '';
+        console.log(`${r.action.padEnd(12)}${r.path}${note}`);
+      }
       if (!onPath('builderdev')) {
-        console.error('aviso: builderdev não está no PATH, e o hook fica inerte até isso mudar (rode npm link no repositório do builderdev)');
+        console.error('aviso: builderdev não está no PATH, e os hooks ficam inertes até isso mudar (rode npm link no repositório do builderdev)');
       }
     } else {
-      const r = uninstallHook(cwd);
-      const messages: Record<string, string> = {
-        removido: `removido    ${r.path}`,
-        restaurado: `restaurado  ${r.path} (hook anterior de volta; cópia .bak apagada)`,
-        'bloco removido': `bloco do builderdev removido de ${r.path}`,
-        ausente: `nada a fazer: ${r.path} não tem o bloco do builderdev`,
-      };
-      console.log(messages[r.action]);
+      for (const r of uninstallHooks(cwd)) {
+        const messages: Record<string, string> = {
+          removido: `removido    ${r.path}`,
+          restaurado: `restaurado  ${r.path} (hook anterior de volta; cópia .bak apagada)`,
+          'bloco removido': `bloco do builderdev removido de ${r.path}`,
+          ausente: `nada a fazer: ${r.path} não tem o bloco do builderdev`,
+        };
+        console.log(messages[r.action]);
+      }
     }
     return 0;
   },
@@ -428,6 +432,20 @@ const commands: Record<string, Command> = {
     } catch (err) {
       const hint = err instanceof ProjectError ? ' (fase ativa desatualizada? builderdev stop limpa)' : '';
       console.error(`builderdev commit-msg: ${(err as Error).message}${hint}; o commit segue sem o trailer`);
+    }
+    return 0;
+  },
+
+  // Chamado pelo git hook post-commit, com o commit já feito: avisa no stderr e nunca falha.
+  'post-commit'(args) {
+    try {
+      parseArgs({ args, allowPositionals: false, options: {} });
+      const result = postCommit();
+      if (result.action === 'encerrada') {
+        console.error(`builderdev: ${result.state!.plan}/${result.state!.phase} entregue; a fase deixou de estar ativa e espera validação`);
+      }
+    } catch (err) {
+      console.error(`builderdev post-commit: ${(err as Error).message}; a fase ativa continua como estava`);
     }
     return 0;
   },

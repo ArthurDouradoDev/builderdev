@@ -2,24 +2,39 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, w
 import { join, relative, resolve, sep } from 'node:path';
 import { git } from './log';
 
-export const HOOK_NAME = 'prepare-commit-msg';
+/** Git hooks que o builderdev instala: o trailer da fase ativa antes do commit e o encerramento dela depois. */
+export const HOOK_NAMES = ['prepare-commit-msg', 'post-commit'] as const;
+export type HookName = (typeof HOOK_NAMES)[number];
+
+export const HOOK_NAME: HookName = 'prepare-commit-msg';
 const BEGIN = '# builderdev:inicio';
 const END = '# builderdev:fim';
 const SHEBANG = '#!/bin/sh';
+
+/** Comando que cada hook chama. */
+const HOOK_COMMANDS: Record<HookName, string> = {
+  'prepare-commit-msg': 'builderdev commit-msg "$1" "$2"',
+  'post-commit': 'builderdev post-commit',
+};
 
 /**
  * Bloco instalado no hook. Só age se `builderdev` estiver no PATH e nunca bloqueia o commit:
  * ignora a falha do builderdev e devolve o código de saída do que veio antes no arquivo.
  */
-export const HOOK_BLOCK = [
-  `${BEGIN} · gerado por "builderdev hooks install"; remova com "builderdev hooks uninstall"`,
-  'builderdev_status=$?',
-  'if command -v builderdev >/dev/null 2>&1; then',
-  '  builderdev commit-msg "$1" "$2" || true',
-  'fi',
-  '(exit "$builderdev_status")',
-  END,
-].join('\n');
+export function hookBlock(name: HookName): string {
+  return [
+    `${BEGIN} · gerado por "builderdev hooks install"; remova com "builderdev hooks uninstall"`,
+    'builderdev_status=$?',
+    'if command -v builderdev >/dev/null 2>&1; then',
+    `  ${HOOK_COMMANDS[name]} || true`,
+    'fi',
+    '(exit "$builderdev_status")',
+    END,
+  ].join('\n');
+}
+
+/** Bloco do `prepare-commit-msg`. */
+export const HOOK_BLOCK = hookBlock('prepare-commit-msg');
 
 /** Pasta de hooks efetiva do repositório (respeita `core.hooksPath`). O git devolve o caminho relativo a `cwd`. */
 export function hooksDir(cwd: string): string {
@@ -38,22 +53,23 @@ export interface HookResult {
  * Hook ausente: cria. Hook com o bloco do builderdev: atualiza o bloco. Hook de outra ferramenta:
  * salva `<hook>.bak` e acrescenta o bloco no final.
  */
-export function installHook(cwd: string): HookResult {
+export function installHook(cwd: string, name: HookName = HOOK_NAME): HookResult {
   const dir = hooksDir(cwd);
-  const file = join(dir, HOOK_NAME);
+  const file = join(dir, name);
+  const block = hookBlock(name);
   const path = display(cwd, file);
 
   if (!existsSync(file)) {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(file, `${SHEBANG}\n${HOOK_BLOCK}\n`);
+    writeFileSync(file, `${SHEBANG}\n${block}\n`);
     chmodSync(file, 0o755);
     return { action: 'criado', path };
   }
 
   const current = readFileSync(file, 'utf8');
-  const block = findBlock(current);
-  if (block) {
-    const updated = `${current.slice(0, block.start)}${HOOK_BLOCK}${current.slice(block.end)}`;
+  const found = findBlock(current);
+  if (found) {
+    const updated = `${current.slice(0, found.start)}${block}${current.slice(found.end)}`;
     if (updated === current) return { action: 'inalterado', path };
     writeFileSync(file, updated);
     return { action: 'atualizado', path };
@@ -62,32 +78,37 @@ export function installHook(cwd: string): HookResult {
   const backup = `${file}.bak`;
   copyFileSync(file, backup);
   const separator = current.endsWith('\n') ? '\n' : '\n\n';
-  writeFileSync(file, `${current}${separator}${HOOK_BLOCK}\n`);
+  writeFileSync(file, `${current}${separator}${block}\n`);
   return { action: 'acrescentado', path, backup: display(cwd, backup) };
 }
 
-/** O `prepare-commit-msg` existe e tem o bloco do builderdev. Lança fora de um repositório git. */
-export function isHookInstalled(cwd: string): boolean {
-  const file = join(hooksDir(cwd), HOOK_NAME);
+/** Instala todos os hooks de `HOOK_NAMES`, na ordem. */
+export function installHooks(cwd: string): Array<HookResult & { name: HookName }> {
+  return HOOK_NAMES.map((name) => ({ name, ...installHook(cwd, name) }));
+}
+
+/** O hook existe e tem o bloco do builderdev. Lança fora de um repositório git. */
+export function isHookInstalled(cwd: string, name: HookName = HOOK_NAME): boolean {
+  const file = join(hooksDir(cwd), name);
   return existsSync(file) && findBlock(readFileSync(file, 'utf8')) !== null;
 }
 
-/** Bloco do builderdev no `prepare-commit-msg`: igual ao `HOOK_BLOCK`, diferente dele ou ausente. Lança fora de um repositório git. */
-export function hookStatus(cwd: string): 'atual' | 'desatualizado' | 'ausente' {
-  const file = join(hooksDir(cwd), HOOK_NAME);
+/** Bloco do builderdev no hook: igual ao `hookBlock(name)`, diferente dele ou ausente. Lança fora de um repositório git. */
+export function hookStatus(cwd: string, name: HookName = HOOK_NAME): 'atual' | 'desatualizado' | 'ausente' {
+  const file = join(hooksDir(cwd), name);
   if (!existsSync(file)) return 'ausente';
   const text = readFileSync(file, 'utf8');
   const block = findBlock(text);
   if (!block) return 'ausente';
-  return text.slice(block.start, block.end).replace(/\r\n/g, '\n') === HOOK_BLOCK ? 'atual' : 'desatualizado';
+  return text.slice(block.start, block.end).replace(/\r\n/g, '\n') === hookBlock(name) ? 'atual' : 'desatualizado';
 }
 
 /**
  * Remove só o bloco do builderdev. Se o hook era só o bloco, apaga o arquivo; se sobra exatamente
  * o hook alheio guardado no `.bak`, restaura-o byte a byte e apaga a cópia.
  */
-export function uninstallHook(cwd: string): HookResult {
-  const file = join(hooksDir(cwd), HOOK_NAME);
+export function uninstallHook(cwd: string, name: HookName = HOOK_NAME): HookResult {
+  const file = join(hooksDir(cwd), name);
   const path = display(cwd, file);
   if (!existsSync(file)) return { action: 'ausente', path };
 
@@ -116,6 +137,11 @@ export function uninstallHook(cwd: string): HookResult {
   }
   writeFileSync(file, rest);
   return { action: 'bloco removido', path };
+}
+
+/** Remove o bloco de todos os hooks de `HOOK_NAMES`, na ordem. */
+export function uninstallHooks(cwd: string): Array<HookResult & { name: HookName }> {
+  return HOOK_NAMES.map((name) => ({ name, ...uninstallHook(cwd, name) }));
 }
 
 /** Intervalo do bloco no texto: do início da linha `# builderdev:inicio` até o fim da linha `# builderdev:fim`. */

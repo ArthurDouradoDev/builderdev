@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
-import { hookStatus, installHook } from './git/hooks-install';
+import { HOOK_NAMES, hookStatus, installHook, type HookName } from './git/hooks-install';
 import { ensureIgnored, missingIgnoreRules, pluginTemplatesDir } from './init';
 import { ProjectError } from './plan/find';
 
@@ -82,7 +82,7 @@ const REMOVED = 'removido:';
 export type SyncState ='atual' | 'desatualizado' | 'editado' | 'conflito' | 'ausente';
 
 export interface SyncItem {
-  /** `.dev/templates/plan.md`, `.dev/CLAUDE.md#<seção>`, `.gitignore` ou `prepare-commit-msg`. */
+  /** `.dev/templates/plan.md`, `.dev/CLAUDE.md#<seção>`, `.gitignore`, `prepare-commit-msg` ou `post-commit`. */
   key: string;
   kind: 'arquivo' | 'secao' | 'gitignore' | 'hook';
   state: SyncState;
@@ -123,7 +123,7 @@ export function checkSync(root: string, plugin = currentPlugin(), managed?: Reco
   const missing = missingIgnoreRules(root);
   items.push({ key: '.gitignore', kind: 'gitignore', state: missing.length ? 'ausente' : 'atual', ...(missing.length ? { missing } : {}) });
   try {
-    items.push({ key: 'prepare-commit-msg', kind: 'hook', state: hookStatus(root) });
+    for (const name of HOOK_NAMES) items.push({ key: name, kind: 'hook', state: hookStatus(root, name) });
   } catch {
     // sem git: não há hook a conferir
   }
@@ -200,7 +200,7 @@ export function applySync(root: string, plugin = currentPlugin(), { keep = [], n
       continue;
     }
     if (item.kind === 'hook') {
-      if (item.state !== 'atual') actions.push(`${column(installHook(root).action)}git hook ${item.key}`);
+      if (item.state !== 'atual') actions.push(`${column(installHook(root, item.key as HookName).action)}git hook ${item.key}`);
       continue;
     }
 
