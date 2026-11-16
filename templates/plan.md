@@ -6,6 +6,7 @@ id: <slug-do-plano>
 title: <Título do plano>
 branch: <feat/nome-da-branch>
 created: <AAAA-MM-DD>
+# type: feature               # ausente = feature; demais perfis em templates/types/ no plugin
 # priority: alta              # opcional: alta | media | baixa; muda raramente
 # target: AAAA-MM-DD          # opcional: meta de entrega, não prazo de fase
 # approval: estrita           # opcional: otimista (padrão: a dependência entregue já libera) | estrita (só a aprovada)
@@ -13,6 +14,7 @@ phases:
   - id: f1                      # ids nunca são renumerados; fase nova recebe o próximo id livre
     title: <Título da fase>     # idêntico ao título "## f1 · ..." no corpo
     files: [<caminho/arquivo>]  # o que a IA carrega quando esta fase estiver ativa
+    # gates: [seguranca]        # seguranca | performance | design | ux; [] dispensa sugestões dos caminhos
     verify: ["<comando que prova que funciona>"]   # o hook Stop roda estes comandos
     commit_msg: "<tipo>: <texto curto>"            # feat | fix | refactor | test | docs | chore | perf | style | build | ci
   # - id: f2
@@ -28,6 +30,8 @@ phases:
 ## Contexto
 
 <!-- Obrigatório. 2–4 linhas: por que este plano existe. Vem da conversa que o originou. -->
+
+<!-- Acrescente as seções ## exigidas pelo perfil do tipo, quando houver. -->
 
 ## Fora do escopo
 
@@ -74,3 +78,6 @@ phases:
 
 - (auto) <Rodar X e conferir que a saída mostra Y>
 - (humano) <Abrir X e conferir que Y acontece>
+
+<!-- Para cada portão em gates, rode o checklist indicado por builderdev brief e registre no commit
+     uma linha Auditoria: seguranca ok · design 2 achados, com o resultado de cada portão. -->

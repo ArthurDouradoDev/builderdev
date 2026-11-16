@@ -1,4 +1,4 @@
-// Notas que a IA escreve: as quatro linhas do commit que fecha uma fase (Feito, Desvios, Pendente, Validado) e a nota local de
+// Notas que a IA escreve: as linhas do commit que fecha uma fase (Feito, Desvios, Pendente, Validado, Auditoria) e a nota local de
 // retomada da fase ativa. O texto é da IA; aqui ficam só o formato, o tamanho e onde ler e gravar.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,6 +23,8 @@ export interface PhaseNotes {
   pending?: string;
   /** `Validado:` o que a IA conferiu do checklist e o que ficou para o humano, por exemplo `3/3 auto; 2 para o humano`. */
   validated?: string;
+  /** `Auditoria:` resultado dos portões da fase, um por portão. */
+  audit?: string;
 }
 
 /** Prefixos das linhas de nota no corpo do commit, na ordem em que aparecem. */
@@ -31,15 +33,17 @@ export const NOTE_PREFIXES = [
   { key: 'deviations', label: 'Desvios', hint: 'o que mudou em relação ao plano' },
   { key: 'pending', label: 'Pendente', hint: 'o que ficou para depois' },
   { key: 'validated', label: 'Validado', hint: 'itens (auto) conferidos; quantos ficam para o humano' },
+  { key: 'audit', label: 'Auditoria', hint: 'resultado de cada portão, ex.: seguranca ok · design 2 achados' },
 ] as const satisfies ReadonlyArray<{ key: keyof PhaseNotes; label: string; hint: string }>;
 
-const NOTE_LINE = /^(feito|desvios?|pendente|validado):[ \t]*(.*\S)[ \t]*$/i;
+const NOTE_LINE = /^(feito|desvios?|pendente|validado|auditoria):[ \t]*(.*\S)[ \t]*$/i;
 const NOTE_KEY: Record<string, keyof PhaseNotes> = {
   feito: 'done',
   desvio: 'deviations',
   desvios: 'deviations',
   pendente: 'pending',
   validado: 'validated',
+  auditoria: 'audit',
 };
 
 /** Uma linha só e no máximo `NOTE_LINE_MAX` caracteres, com reticências no corte. */
@@ -49,7 +53,7 @@ function clip(text: string): string {
 }
 
 /**
- * As linhas `Feito:`, `Desvios:` (ou `Desvio:`), `Pendente:` e `Validado:` do corpo de um commit, sem diferenciar maiúsculas. Vale a
+ * As linhas de nota do corpo de um commit, sem diferenciar maiúsculas. Vale a
  * primeira de cada tipo; cada uma é cortada em `NOTE_LINE_MAX`. Corpo sem nenhuma devolve `{}`.
  */
 export function parsePhaseNotes(body: string): PhaseNotes {
@@ -62,12 +66,12 @@ export function parsePhaseNotes(body: string): PhaseNotes {
   return notes;
 }
 
-/** Notas de vários commits da mesma fase, do mais recente ao mais antigo: de cada tipo vale a mais recente. */
+/** Notas do commit mais recente que traz cada linha. A auditoria só vale para a última entrega. */
 export function mergeNotes(list: PhaseNotes[]): PhaseNotes {
   const merged: PhaseNotes = {};
   for (const { key } of NOTE_PREFIXES) {
-    const found = list.find((notes) => notes[key] !== undefined);
-    if (found) merged[key] = found[key];
+    const value = key === 'audit' ? list[0]?.audit : list.find((notes) => notes[key] !== undefined)?.[key];
+    if (value !== undefined) merged[key] = value;
   }
   return merged;
 }

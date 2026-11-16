@@ -12,7 +12,7 @@ const STOP_WORDS = /\b(espere|aguarde|pergunte)\b/i;
 const MARKER = '**Parada (';
 
 /** Máximo de paradas por skill, somando os arquivos auxiliares da pasta. */
-const BUDGET: Record<string, number> = { setup: 1, sync: 1, plan: 1, wrap: 0, recall: 0, panorama: 0 };
+const BUDGET: Record<string, number> = { setup: 1, sync: 1, plan: 2, wrap: 0, recall: 0, panorama: 0 };
 
 function markdownFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

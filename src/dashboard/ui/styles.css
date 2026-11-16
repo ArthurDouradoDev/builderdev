@@ -565,6 +565,18 @@ code {
   color: var(--muted);
 }
 
+.badge--plan-type {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.plan-head__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
 /* Bloco do BuilderDev */
 .bd {
   display: flex;
@@ -1283,6 +1295,18 @@ code {
   line-height: 1.3;
 }
 
+.node__gates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: auto;
+}
+
+.node__gates .badge {
+  border-radius: var(--radius-sm);
+  padding-inline: var(--space-1);
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -1433,6 +1457,15 @@ code {
   margin: 0;
   font-size: var(--text-md);
   font-weight: 650;
+}
+
+.validate__audit-warning {
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--atencao-border);
+  border-radius: var(--radius-sm);
+  background: var(--atencao-bg);
+  color: var(--atencao);
 }
 
 .validate__label {

@@ -1,4 +1,5 @@
 import { checklistItems } from '../../plan/checklist';
+import { auditNoteExample } from '../../plan/gates';
 import { formatDuration } from '../../plan/pace';
 import type { CommitRef, PhaseNotes, PhaseView, VerifyRecord } from './api';
 import { STATUS_LABEL, ago } from './cards';
@@ -104,8 +105,11 @@ function validationBlock(plan: string, phase: PhaseView, now: number, actions: P
     h('h3', { class: 'validate__title', id: `validate-title-${phase.id}` }, `Entregue${when}, aguardando a sua validação`),
   );
 
+  if (phase.missingAudits.length) {
+    block.append(h('p', { class: 'validate__audit-warning' }, `Falta resultado de auditoria para ${phase.missingAudits.join(', ')} no commit de entrega.`));
+  }
   const notes = notesList(phase.notes);
-  block.append(notes ?? h('p', { class: 'phase__empty' }, 'O commit de entrega não traz as notas Feito, Desvios, Pendente e Validado.'));
+  block.append(notes ?? h('p', { class: 'phase__empty' }, 'O commit de entrega não traz notas.'));
   if (phase.notes.validated === undefined && notes) block.append(h('p', { class: 'phase__empty' }, 'sem a linha Validado: no commit'));
 
   if (phase.outOfScope.length) {
@@ -292,9 +296,10 @@ const NOTE_LABELS: Array<{ key: keyof PhaseNotes; label: string }> = [
   { key: 'deviations', label: 'Desvios' },
   { key: 'pending', label: 'Pendente' },
   { key: 'validated', label: 'Validado' },
+  { key: 'audit', label: 'Auditoria' },
 ];
 
-/** Feito, Desvios, Pendente e Validado do commit que fechou a fase; `null` quando o commit não traz nenhum. */
+/** Notas da fase; `null` quando não há nenhuma. */
 function notesList(notes: PhaseNotes): HTMLElement | null {
   const rows = NOTE_LABELS.filter(({ key }) => notes[key]);
   if (!rows.length) return null;
@@ -313,7 +318,8 @@ function commitBlock(plan: string, phase: PhaseView, now: number): HTMLElement {
     // Na fase entregue, as notas já estão na tela de aprovação, no topo do painel.
     return h('div', {}, phase.status === 'entregue' ? null : notesList(phase.notes), h('ul', { class: 'commits' }, ...phase.commits.map((c) => commitItem(c, now))), ...approvals);
   }
-  const message = `${phase.commitMsg ?? '(sem commit_msg no YAML)'}\n\nPlan-Step: ${plan}/${phase.id}`;
+  const audit = phase.gates.length ? `${auditNoteExample(phase.gates)}\n\n` : '';
+  const message = `${phase.commitMsg ?? '(sem commit_msg no YAML)'}\n\n${audit}Plan-Step: ${plan}/${phase.id}`;
   return h('div', {}, h('p', { class: 'phase__hint' }, 'Mensagem sugerida'), h('pre', { class: 'commit-msg' }, h('code', {}, message)));
 }
 

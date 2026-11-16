@@ -108,6 +108,7 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
     sync: { project: '0.3.0', plugin: '0.3.0', recorded: true },
     pace: null,
     awaiting: [],
+    auditGaps: [],
     lostTrailers: [],
     ...over,
   };
@@ -116,6 +117,13 @@ function bdWith(over: Partial<BuilderdevInfo> = {}): BuilderdevInfo {
 const withBd = (bd: BuilderdevInfo) => ({ ...project(gitWith()), kind: 'builderdev' as const, builderdev: bd });
 
 describe('alertsFor com BuilderDev', () => {
+  it('portao-sem-auditoria traz atenção para o portão sem resultado', () => {
+    const bd = bdWith({ auditGaps: [{ ref: 'v2/f1', gates: ['seguranca', 'ux'] }] });
+    expect(alertsFor(withBd(bd), NOW)).toContainEqual({
+      code: 'portao-sem-auditoria', severity: 'atencao', message: 'v2/f1 sem resultado de auditoria para seguranca, ux no commit de entrega',
+    });
+    expect(alertsFor(withBd(bdWith()), NOW).map((alert) => alert.code)).not.toContain('portao-sem-auditoria');
+  });
   it('projeto BuilderDev em dia não tem alerta', () => {
     expect(alertsFor(withBd(bdWith()), NOW)).toEqual([]);
   });

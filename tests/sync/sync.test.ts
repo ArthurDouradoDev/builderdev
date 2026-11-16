@@ -290,7 +290,9 @@ describe('applySync com git', { timeout: 30_000 }, () => {
     const { actions } = applySync(repo, v1, { now: NOW });
 
     expect(actions).toContainEqual(expect.stringMatching(/^criado +git hook prepare-commit-msg$/));
+    expect(actions).toContainEqual(expect.stringMatching(/^criado +git hook commit-msg$/));
     expect(states(v1)['prepare-commit-msg']).toBe('atual');
+    expect(states(v1)['commit-msg']).toBe('atual');
     expect(Object.keys(readSyncRecord(repo)!.managed)).toEqual([TEMPLATE_FILE]);
   });
 });
@@ -302,8 +304,7 @@ describe('builderdev sync pelo CLI', { timeout: 30_000 }, () => {
   // O CLI acha templates/ e .claude-plugin/ um nível acima de onde está, como o dist/ do plugin.
   beforeAll(() => {
     cliDir = mkdtempSync(join(tmpdir(), 'builderdev-cli-'));
-    cli = buildCli(join(cliDir, 'dist'));
-    cpSync(pluginTemplatesDir(), join(cliDir, 'templates'), { recursive: true });
+    cli = buildCli(cliDir);
     cpSync(join(pluginTemplatesDir(), '..', '.claude-plugin'), join(cliDir, '.claude-plugin'), { recursive: true });
   });
 

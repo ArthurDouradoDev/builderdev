@@ -40,6 +40,7 @@ function plan(phases: PhaseSpec[], over: Partial<PacePlan> = {}): PacePlan {
       needs: null,
       dependsOn: p.dependsOn ?? [],
       blockedBy: [],
+      gates: [],
       commits: p.commits ?? [],
       approvals: [],
       deliveredAt: null,

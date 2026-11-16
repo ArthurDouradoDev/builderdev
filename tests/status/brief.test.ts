@@ -142,4 +142,19 @@ describe('builderdev brief (CLI)', { timeout: 30_000 }, () => {
 
     expect(runCli(cli, root, 'brief', 'demo/f1').stdout).toContain('## f1 · Primeira');
   });
+
+  it('mostra os checklists dos portões do plugin e o formato da evidência', () => {
+    writePlan(root, 'demo', planSource('demo', [{ id: 'f1', gates: ['seguranca', 'ux'] }]));
+    const result = runCli(cli, root, 'brief', 'demo/f1');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(join(cliDir, 'templates', 'gates', 'seguranca.md'));
+    expect(result.stdout).toContain(join(cliDir, 'templates', 'gates', 'ux.md'));
+    expect(result.stdout).toContain('Auditoria: seguranca <resultado> · ux <resultado>');
+  });
+
+  it('gates sugere os portões como lista que pode ser usada no YAML', () => {
+    const result = runCli(cli, root, 'gates', 'src\\api\\profile.ts', 'web/components/My Form.tsx');
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual(['seguranca', 'design']);
+  });
 });

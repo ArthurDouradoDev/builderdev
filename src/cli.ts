@@ -5,9 +5,9 @@ import { basename, delimiter, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
-import { prepareCommitMsg } from './commit-msg';
+import { prepareCommitMsg, validateDeliveryMessage } from './commit-msg';
 import { DEFAULT_PORT, startServer } from './dashboard/server';
-import { installHooks, uninstallHooks } from './git/hooks-install';
+import { MISSING_AUDIT_EXIT, installHooks, uninstallHooks } from './git/hooks-install';
 import { GitError, lostTrailers } from './git/log';
 import { hookProjectRoot, parseHookInput, type HookInput } from './hooks/common';
 import { guardHook } from './hooks/guard';
@@ -22,6 +22,7 @@ import { INDEX_MAX_LINES, reindex } from './memory/reindex';
 import { formatSplit, splitFiles } from './migrate/split';
 import { brief } from './plan/brief';
 import { PLANS_DIR, ProjectError, findPlan, findProjectRoot, listPlans, parsePhaseRef } from './plan/find';
+import { suggestGates } from './plan/gates';
 import { formatReport, lintPlanFile, type FileReport } from './plan/lint';
 import { isNotePath, lintNote, lintNotes } from './plan/notes';
 import { formatOutlookLine, outlook } from './plan/pace';
@@ -62,7 +63,8 @@ comandos:
   start <plano>/<fase>        grava a fase ativa em .dev/.local/state.json
         [--force]             ativa mesmo com dependências pendentes
   stop                        limpa a fase ativa
-  brief [plano/fase]          imprime só a fase ativa (ou a indicada), com Contexto e Fora do escopo
+  brief [plano/fase]          imprime a fase ativa (ou a indicada), com contexto e portões de auditoria
+  gates <caminhos...>          sugere os portões de auditoria pelos caminhos de files
   report [--json]             estado do projeto em até 4000 caracteres, para o /panorama: planos e previsão,
                               próximo passo, alertas, nota de retomada, notas dos últimos commits de fase
   stats [--project <caminho>] [--split-at <AAAA-MM-DD>] [--json]
@@ -71,9 +73,10 @@ comandos:
   dashboard [--root <pasta>] [--port <n>] [--no-open]
                               painel no navegador com um card por projeto das subpastas da raiz
                               (padrão: pasta atual, porta ${DEFAULT_PORT}; 0 escolhe uma livre)
-  hooks install|uninstall     instala ou remove os git hooks prepare-commit-msg e post-commit
+  hooks install|uninstall     instala ou remove os git hooks prepare-commit-msg, commit-msg e post-commit
   commit-msg <arquivo> [origem]
                               usado pelo git hook: preenche a mensagem e o trailer da fase ativa
+  validate-commit <arquivo>   usado pelo git hook: exige os resultados dos portões no commit de entrega
   post-commit                 usado pelo git hook: encerra a fase ativa quando o commit a entrega
   hook session-start|stop|post-compact|guard
                               usado pelos hooks do Claude Code, com o JSON do evento no stdin
@@ -251,6 +254,13 @@ const commands: Record<string, Command> = {
     parseArgs({ args, allowPositionals: false, options: {} });
     const previous = clearState(findProjectRoot());
     console.log(previous ? `fase ${previous.plan}/${previous.phase} desativada` : 'nenhuma fase ativa');
+    return 0;
+  },
+
+  gates(args) {
+    const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+    if (!positionals.length) throw new UsageError('uso: builderdev gates <caminhos...>');
+    console.log(JSON.stringify(suggestGates(positionals)));
     return 0;
   },
 
@@ -434,6 +444,15 @@ const commands: Record<string, Command> = {
       console.error(`builderdev commit-msg: ${(err as Error).message}${hint}; o commit segue sem o trailer`);
     }
     return 0;
+  },
+
+  'validate-commit'(args) {
+    const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+    if (positionals.length !== 1) throw new UsageError('uso: builderdev validate-commit <arquivo>');
+    const missing = validateDeliveryMessage(positionals[0]!);
+    if (!missing.length) return 0;
+    for (const problem of missing) console.error(`builderdev validate-commit: ${problem}`);
+    return MISSING_AUDIT_EXIT;
   },
 
   // Chamado pelo git hook post-commit, com o commit já feito: avisa no stderr e nunca falha.

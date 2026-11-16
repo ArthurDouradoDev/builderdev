@@ -225,6 +225,27 @@ describe('prepare-commit-msg com git de verdade', { timeout: 180_000 }, () => {
     expect(git(root, 'log', '-1', '--format=%(trailers:key=Plan-Step,valueonly)').trim()).toBe('demo/f1');
   });
 
+  it('o hook final confere os portões no commit antes de registrar a entrega', () => {
+    writePlan(root, 'demo', planSource('demo', [{ id: 'f1', gates: ['seguranca', 'design'] }]));
+    installHook(root, 'commit-msg');
+    commit(root, 'chore: base');
+    const base = git(root, 'rev-parse', 'HEAD');
+    startPhase(root, 'demo/f1');
+    const args = ['commit', '-q', '--allow-empty', '-m', 'feat: entrega com portões'];
+
+    const absent = gitWithCli(cli, root, ...args);
+    expect(absent.status).toBe(1);
+    expect(absent.stderr).toContain('demo/f1: falta resultado para seguranca, design na linha Auditoria:');
+    const partial = gitWithCli(cli, root, ...args, '-m', 'Auditoria: seguranca ok');
+    expect(partial.status).toBe(1);
+    expect(partial.stderr).toContain('demo/f1: falta resultado para design na linha Auditoria:');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(base);
+
+    run(...args, '-m', 'Validado: 1/1 auto\nAuditoria: seguranca ok · design 2 achados');
+    expect(message()).toContain('Auditoria: seguranca ok · design 2 achados');
+    expect(git(root, 'log', '-1', '--format=%(trailers:key=Plan-Step,valueonly)').trim()).toBe('demo/f1');
+  });
+
   it('commit -m: mantém a mensagem e acrescenta o trailer', () => {
     startPhase(root, 'demo/f1');
     run('commit', '-q', '--allow-empty', '-m', 'fix: ajuste pontual');

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { GATES, isGate, suggestGates } from './gates';
 import { PlanParseError, flattenSections, parsePlan, type BodyPhase, type Plan, type Section } from './parse';
+import { PLAN_TYPES, closestPlanType, planType, readPlanProfile } from './types';
 
 export type Severity = 'erro' | 'aviso';
 
@@ -74,6 +76,18 @@ export function lintPlan(plan: Plan): Problem[] {
   }
 
   const topSections = flattenSections(plan.sections).filter((s) => s.level === 2);
+  const type = planType(fm.type);
+  const typeLine = plan.frontmatterLines.type ?? 1;
+  if (type === null) {
+    const hint = typeof fm.type === 'string' ? `use "${closestPlanType(fm.type)}"` : `use ${PLAN_TYPES.join(', ')}`;
+    error(typeLine, 'type-invalid', `type ${show(fm.type)} fora dos valores aceitos: ${hint}`);
+  } else {
+    for (const section of readPlanProfile(type).sections) {
+      if (!topSections.some((s) => sameTitle(s.title, section))) {
+        error(typeLine, 'type-section-missing', `tipo ${type}: falta a seção "## ${section}"`);
+      }
+    }
+  }
   if (!topSections.some((s) => sameTitle(s.title, 'Contexto'))) {
     const h1 = plan.headings.find((h) => h.level === 1);
     error(h1?.line ?? plan.bodyStartLine, 'section-missing', 'falta a seção "## Contexto"');
@@ -119,6 +133,13 @@ export function lintPlan(plan: Plan): Problem[] {
     if (p.data.needs !== undefined && !(Array.isArray(p.data.needs) && p.data.needs.every((n) => typeof n === 'string'))) {
       error(at('needs'), 'needs-invalid', `${label}: "needs" deve ser uma lista de ids, ex.: [f1]`);
     }
+    const gates = p.data.gates;
+    if (gates !== undefined && !(Array.isArray(gates) && gates.every(isGate))) {
+      error(at('gates'), 'gate-invalid', `${label}: "gates" deve ser uma lista com valores entre ${GATES.join(', ')}`);
+    } else if (gates?.length !== 0 && Array.isArray(p.data.files)) {
+      const suggested = suggestGates(p.data.files.filter(nonEmptyString)).filter((gate) => !gates?.includes(gate));
+      if (suggested.length) warn(at(gates ? 'gates' : 'files'), 'gate-suggested', `${label}: os caminhos em files sugerem ${suggested.join(', ')}; para dispensar todos, declare gates: []`);
+    }
   });
 
   const validPhases = [...yamlIds].map(([id, index]) => ({ id, phase: plan.phases[index]! }));
@@ -159,6 +180,7 @@ export function lintPlan(plan: Plan): Problem[] {
   }
 
   // Seções obrigatórias de cada fase do corpo.
+  let hasTests = false;
   for (const b of bodyById.values()) {
     const find = (sections: Section[], level: number, title: string) =>
       sections.find((s) => s.level === level && sameTitle(s.title, title));
@@ -168,6 +190,11 @@ export function lintPlan(plan: Plan): Problem[] {
     if (!escopo) error(b.line, 'section-missing', `${b.id} sem "### Escopo"`);
     else if (!find(escopo.children, 4, 'Código')) error(escopo.line, 'section-missing', `${b.id} sem "#### Código" dentro de "### Escopo"`);
     if (!find(b.sections, 3, 'Validação visual')) error(b.line, 'section-missing', `${b.id} sem "### Validação visual"`);
+    if (escopo && yamlIds.has(b.id)) {
+      hasTests ||= !!find(escopo.children, 4, 'Testes');
+      const ui = find(escopo.children, 4, 'Interface');
+      if (type === 'refactor' && ui) warn(ui.line, 'refactor-interface', `${b.id}: confirme se a seção "#### Interface" preserva o comportamento declarado no refactor`);
+    }
 
     if (objetivo) {
       const count = textLines(plan.lines, objetivo);
@@ -175,6 +202,9 @@ export function lintPlan(plan: Plan): Problem[] {
         warn(objetivo.line, 'objective-too-long', `Objetivo da ${b.id} tem ${count} linhas (máximo ${OBJECTIVE_MAX_LINES})`);
       }
     }
+  }
+  if (type === 'bugfix' && !hasTests) {
+    error(typeLine, 'type-section-missing', 'tipo bugfix: falta uma seção "#### Testes" dentro de "### Escopo" em pelo menos uma fase');
   }
 
   return problems.sort((a, b) => a.line - b.line);

@@ -34,6 +34,7 @@ export type AlertCode =
   | 'fora-do-escopo'
   | 'builderdev-desatualizado'
   | 'aguardando-validacao'
+  | 'portao-sem-auditoria'
   | 'trailer-perdido';
 
 export interface Alert {
@@ -126,6 +127,9 @@ function builderdevAlerts(bd: BuilderdevInfo, lastActivity: string | null, now: 
   for (const lost of bd.lostTrailers) {
     const command = `builderdev record ${lost.ref}${lost.key === 'Plan-Approve' ? ' --approve' : ''}`;
     alerts.push({ code: 'trailer-perdido', severity: 'atencao', message: `trailer ${lost.key}: ${lost.ref} perdido em ${lost.short}: ${command}` });
+  }
+  for (const { ref, gates } of bd.auditGaps) {
+    alerts.push({ code: 'portao-sem-auditoria', severity: 'atencao', message: `${ref} sem resultado de auditoria para ${gates.join(', ')} no commit de entrega` });
   }
   const stalled = active?.status === 'ativa' ? stalledFor(active.startedAt, lastActivity, now) : null;
   if (active && stalled !== null) {

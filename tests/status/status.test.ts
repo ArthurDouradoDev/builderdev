@@ -210,7 +210,7 @@ describe('formatPlanStatus', { timeout: 30_000 }, () => {
 
     expect(formatPlanStatus(planStatus(findPlan(root, 'v1'), readPlanSteps(root), readState(root)))).toBe(
       [
-        'v1 · Plano v1',
+        'v1 · Plano v1 · feature',
         `  f1  concluída  Fundação         ${hash.slice(0, 7)}`,
         '  f2  ativa      Status derivado',
         '  f3  pendente   Memória',
@@ -244,8 +244,8 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
     const data = JSON.parse(r.stdout);
     expect(data.active).toMatchObject({ plan: 'par', phase: 'f2' });
     expect(data.plans).toHaveLength(1);
-    expect(data.plans[0]).toMatchObject({ id: 'par', title: 'Plano par', path: '.dev/plans/par.md' });
-    const none = { approvals: [], elsewhere: null };
+    expect(data.plans[0]).toMatchObject({ id: 'par', title: 'Plano par', path: '.dev/plans/par.md', type: 'feature' });
+    const none = { approvals: [], elsewhere: null, gates: [] };
     expect(data.plans[0].phases).toEqual([
       { id: 'f1', title: 'Fase f1', status: 'concluida', needs: null, dependsOn: [], blockedBy: [], commits: [hash], deliveredAt: expect.any(String), ...none },
       { id: 'f2', title: 'Fase f2', status: 'ativa', needs: null, dependsOn: ['f1'], blockedBy: [], commits: [], deliveredAt: null, ...none },
@@ -271,7 +271,15 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
   it('o cabeçalho mostra prioridade e meta', () => {
     writePlan(root, 'a', planSource('a', [{ id: 'f1' }]).replace('title: Plano a\n', 'title: Plano a\npriority: alta\ntarget: 2026-11-15\n'));
 
-    expect(runCli(cli, root, 'status', 'a').stdout.split('\n')[0]).toBe('a · Plano a · alta · meta 15/11/2026');
+    expect(runCli(cli, root, 'status', 'a').stdout.split('\n')[0]).toBe('a · Plano a · feature · alta · meta 15/11/2026');
+  });
+
+  it('mostra type declarado no cabeçalho e gates no JSON', () => {
+    writePlan(root, 'demo', planSource('demo', [{ id: 'f1', gates: ['design', 'ux'] }]).replace('phases:', 'type: ui\nphases:'));
+    expect(runCli(cli, root, 'status', 'demo').stdout.split('\n')[0]).toBe('demo · Plano demo · ui');
+    expect(JSON.parse(runCli(cli, root, 'status', 'demo', '--json').stdout).plans[0]).toMatchObject({
+      type: 'ui', phases: [{ gates: ['design', 'ux'] }],
+    });
   });
 
   describe('previsão pelo ritmo', () => {
@@ -300,7 +308,7 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
 
       const lines = runCli(cli, root, 'status', 'a').stdout.split('\n');
 
-      expect(lines[0]).toBe('a · Plano a · meta 31/12/2099');
+      expect(lines[0]).toBe('a · Plano a · feature · meta 31/12/2099');
       expect(lines[1]).toMatch(/^ {2}previsão \d{2}\/\d{2}(\/\d{4})? · no prazo \(meta 31\/12\/2099\) · ritmo 2,0 dias\/fase$/);
       expect(lines[2]).toMatch(/^ {2}f1 {2}concluída/);
     });
@@ -348,7 +356,7 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
     it('sem meta e sem ritmo, o plano não ganha linha nova', () => {
       writePlan(root, 'done', planSource('done', [{ id: 'f1' }]));
       git(root, 'commit', '-q', '--allow-empty', '-m', 'chore: base');
-      expect(runCli(cli, root, 'status').stdout).toBe('done · Plano done\n  f1  pendente  Fase f1\n');
+      expect(runCli(cli, root, 'status').stdout).toBe('done · Plano done · feature\n  f1  pendente  Fase f1\n');
     });
   });
 
@@ -361,7 +369,7 @@ describe('builderdev status (CLI)', { timeout: 30_000 }, () => {
     const r = runCli(cli, sub, 'status');
 
     expect(r.status).toBe(0);
-    expect(r.stdout).toBe('a · Plano a\n  f1  pendente  Fase f1\n\nb · Plano b\n  f1  pendente  Fase f1\n');
+    expect(r.stdout).toBe('a · Plano a · feature\n  f1  pendente  Fase f1\n\nb · Plano b · feature\n  f1  pendente  Fase f1\n');
   });
 
   it('start de fase bloqueada sai com 1 e explica; plano inexistente também', () => {

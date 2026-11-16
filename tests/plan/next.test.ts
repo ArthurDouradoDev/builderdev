@@ -27,6 +27,7 @@ function plan(id: string, phases: PhaseSpec[], over: Partial<NextPlan> = {}): Ne
       needs: null,
       dependsOn: [],
       blockedBy: p.blockedBy ?? [],
+      gates: [],
       commits: p.status === 'concluida' ? [`${id}${p.id}`] : [],
       approvals: [],
       deliveredAt: null,

@@ -92,9 +92,21 @@ describe('parsePhaseNotes', () => {
   it('sem Validado, as outras três continuam lidas', () => {
     expect(parsePhaseNotes('Feito: a\nDesvios: b\nPendente: c')).toEqual({ done: 'a', deviations: 'b', pending: 'c' });
   });
+
+  it('lê Auditoria como quinta linha da nota, também com CRLF', () => {
+    const body = ['Feito: a', 'Desvios: b', 'Pendente: c', 'Validado: 2/2 auto', 'Auditoria: seguranca ok · design 2 achados'].join('\r\n');
+    expect(parsePhaseNotes(body)).toEqual({
+      done: 'a', deviations: 'b', pending: 'c', validated: '2/2 auto', audit: 'seguranca ok · design 2 achados',
+    });
+    expect(parsePhaseNotes('Auditoria:  \n')).toEqual({});
+  });
 });
 
 describe('mergeNotes', () => {
+  it('só mantém Auditoria da última entrega', () => {
+    expect(mergeNotes([{ done: 'ajuste' }, { audit: 'seguranca ok' }])).toEqual({ done: 'ajuste' });
+    expect(mergeNotes([{ audit: 'seguranca 1 achado' }, { audit: 'seguranca ok' }])).toEqual({ audit: 'seguranca 1 achado' });
+  });
   it('de cada tipo vale a nota do commit mais recente que a tem', () => {
     // O primeiro da lista é o commit mais recente.
     expect(mergeNotes([{ done: 'ajuste' }, { done: 'original', pending: 'a doc' }, {}])).toEqual({ done: 'ajuste', pending: 'a doc' });

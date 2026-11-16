@@ -2,12 +2,14 @@ import { posix } from 'node:path';
 import { commitInfo, git } from '../git/log';
 import { textList } from '../hooks/common';
 import { findPlan, listPlans, planPhases } from '../plan/find';
+import { missingGateAudits, type Gate } from '../plan/gates';
 import type { Priority } from '../plan/lint';
 import { type PhaseNotes, mergeNotes, notesFor } from '../plan/notes';
 import { type DeadlineStatus, outlook } from '../plan/pace';
 import { outOfScope } from '../plan/scope';
 import { flattenSections, type Plan, type Section } from '../plan/parse';
 import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
+import type { PlanType } from '../plan/types';
 import { readState } from '../state';
 import { type VerifyRecord, lastVerify } from './builderdev';
 
@@ -33,6 +35,8 @@ export interface PhaseView {
   status: PhaseStatus;
   dependsOn: string[];
   blockedBy: string[];
+  gates: Gate[];
+  missingAudits: Gate[];
   files: string[];
   verify: string[];
   commitMsg: string | null;
@@ -47,7 +51,7 @@ export interface PhaseView {
   durationDays: number | null;
   /** Fase entregue: arquivos dos commits dela fora dos `files` declarados (`.dev/` e `dist/` não contam). */
   outOfScope: string[];
-  /** Fase entregue: as linhas `Feito:`, `Desvios:`, `Pendente:` e `Validado:` dos commits dela; vazio sem nenhuma. */
+  /** Notas dos commits de entrega; a auditoria vem da entrega mais recente. */
   notes: PhaseNotes;
   /** Commits de entrega, do mais recente ao mais antigo. */
   commits: CommitRef[];
@@ -77,6 +81,7 @@ export interface PlanView {
   title: string;
   /** Caminho do plano relativo à raiz do projeto. */
   path: string;
+  type: PlanType | null;
   branch: string | null;
   created: string | null;
   priority: Priority | null;
@@ -145,12 +150,15 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     const body = plan.bodyPhases.find((b) => b.id === p.id);
     const { sections, extras } = phaseSections(plan, body?.sections ?? []);
     const files = textList(data.files);
+    const evidence = isDelivered(p) ? mergeNotes(p.commits.map((hash) => notes.get(hash) ?? {})) : {};
     return {
       id: p.id,
       title: p.title,
       status: p.status,
       dependsOn: p.dependsOn,
       blockedBy: p.blockedBy,
+      gates: p.gates,
+      missingAudits: isDelivered(p) ? missingGateAudits(p.gates, evidence.audit) : [],
       files,
       verify: textList(data.verify),
       commitMsg: typeof data.commit_msg === 'string' && data.commit_msg.trim() ? data.commit_msg.trim() : null,
@@ -166,7 +174,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
       durationDays: isDelivered(p) ? (durationOf.get(p.id) ?? null) : null,
       outOfScope: isDelivered(p) ? outOfScope(files, commitFiles(dir, p.commits)) : [],
-      notes: isDelivered(p) ? mergeNotes(p.commits.map((hash) => notes.get(hash) ?? {})) : {},
+      notes: evidence,
       commits: refs(p.commits),
       approvals: refs(p.approvals),
       deliveredAt: p.deliveredAt,
@@ -178,6 +186,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     id: entry.id,
     title: status.title,
     path: entry.path,
+    type: status.type,
     branch: stringField(plan.frontmatter.branch),
     created: dateField(plan.frontmatter.created),
     priority: status.priority,

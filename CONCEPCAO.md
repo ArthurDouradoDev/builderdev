@@ -76,6 +76,7 @@ id: e4-comparacao-espacial
 title: Comparação espacial com e sem edificações
 branch: feat/e4-viewshed
 created: 2026-09-22
+type: feature
 phases:
   - id: f1
     title: Máscara de edificações no viewshed
@@ -85,6 +86,7 @@ phases:
   - id: f2
     title: Endpoint de diff A/B
     files: [api/routes/analysis.py]
+    gates: [seguranca]
     verify: ["pytest tests/api/test_analysis.py -q"]
     commit_msg: "feat: endpoint de comparação A/B"
   - id: f3
@@ -99,6 +101,10 @@ phases:
 Não há `status` nem hash de commit. As duas referências maduras (compound e superpowers) proíbem estado mutável dentro do plano: ele deriva e diverge. No BuilderDev há um motivo a mais — colaboração via git, e dois devs movendo `status:` no mesmo YAML é conflito de merge.
 
 `needs:` é opcional. O caso comum (fases em sequência) não declara nada e a UI desenha uma cadeia; bifurcações aparecem só quando declaradas. `needs:` continua sendo o que separa isso de um Trello: bloqueio explícito e caminho crítico saem de graça.
+
+O campo `type` aceita `feature`, `bugfix`, `refactor`, `ui`, `performance`, `migracao` e `investigacao`. Planos sem o campo usam `feature`. Cada [perfil](templates/types/) vive no plugin e declara seções adicionais do corpo, portões padrão, papéis sugeridos e se a skill pesquisa referências. A skill `/plan` lê o perfil do tipo escolhido e o lint verifica suas seções obrigatórias.
+
+Cada fase pode declarar `gates` com `seguranca`, `performance`, `design` ou `ux`. O comando `builderdev gates <caminhos...>` sugere portões pelos arquivos da fase, e o lint avisa quando uma sugestão falta. Declare `gates: []` para dispensar todas as sugestões daquela fase.
 
 ### 3.2 Corpo — o que o humano lê
 
@@ -139,13 +145,15 @@ Precedência: concluída > ativa > entregue > bloqueada > pendente. A ativa só 
 
 O modo de aprovação é intenção, no frontmatter do plano: `approval: otimista` (padrão) deixa a fase seguinte começar com a anterior só entregue; `approval: estrita` exige a anterior concluída. A compatibilidade fica no `.dev/builderdev.json`: `approval_since` é a data desde a qual o projeto exige aprovação. Fase entregue antes dela conta como concluída, e projeto sem o campo se comporta como antes; o `builderdev sync` grava a data do dia quando falta.
 
+Para entregar uma fase com portões, execute os [checklists do plugin](templates/gates/) que o `builderdev brief` indica. O hook `commit-msg`, instalado por `builderdev sync` ou `builderdev hooks install`, exige uma nota `Auditoria:` com o resultado de cada portão no commit, como `Auditoria: seguranca ok · design 2 achados`. O painel emite o alerta `portao-sem-auditoria` quando falta evidência na entrega mais recente do histórico.
+
 Trailers não sobrevivem a tudo. O squash local passa pelo `prepare-commit-msg`, que recolhe os trailers das mensagens agrupadas e os reescreve no fim. Para o resto (squash fora do hook, cherry-pick, reescrita de histórico), `builderdev status` e o painel apontam o trailer que ficou no corpo sem ser reconhecido, com o `builderdev record <plano>/<fase> [--approve]` que o repõe num commit vazio. Fase entregue só em outra branch aparece como "entregue na branch <nome>".
 
 ### 3.4 Os três consumidores
 
 1. **A IA** recebe só a fase ativa: o bloco `## f2` e a entrada `f2` do YAML, extraídos por script — nunca o plano inteiro, nunca o histórico.
 2. **A UI** lê `phases` e `needs` como grafo e cada seção fixa como um componente (§6.3).
-3. **Os hooks** fecham o ciclo: `prepare-commit-msg` preenche `commit_msg` + trailer `Plan-Step` da fase ativa (e, num squash, reescreve os trailers agrupados); `Stop` roda `verify`; `PreToolUse` impede a IA de aprovar ou rejeitar fases; o status sai do `git log`.
+3. **Os hooks** fecham o ciclo: `prepare-commit-msg` preenche `commit_msg` + trailer `Plan-Step` da fase ativa (e, num squash, reescreve os trailers agrupados); `commit-msg` confere os resultados dos portões na entrega; `Stop` roda `verify`; `PreToolUse` impede a IA de aprovar ou rejeitar fases; o status sai do `git log`.
 
 ### 3.5 Ideias e o funil derivado *(rev. 2)*
 
@@ -387,6 +395,8 @@ O painel deixa de ser só leitura, mas continua sem status editável: ele escrev
 | Commit da meta | `docs: meta do plano <id>`, só com o arquivo do plano, sem trailer | O histórico da linha `target` é o que mostra "meta adiada N vezes" |
 
 Aprovar e Rejeitar ficam no painel da fase, ao lado da evidência (notas do commit, linha `Validado:`, arquivos fora do escopo e os itens `(humano)` do checklist), nunca numa lista.
+
+O cabeçalho do plano informa o tipo e o nó de cada fase mostra seus portões. A tela de aprovação exibe a nota `Auditoria:` e destaca os portões sem resultado no commit mais recente.
 
 **Proteção.** O servidor escuta só em `127.0.0.1` e aceita `POST` apenas com o `Host` do próprio painel, o `Origin` igual a ele e o token gerado a cada execução, entregue numa `<meta>` da página; qualquer falha é 403 sem detalhe. Isso barra outro site aberto no navegador e o DNS rebinding. Contra a IA, que roda na mesma máquina e poderia ler o token, valem duas camadas: o servidor iniciado numa sessão de agente recusa aprovar e rejeitar (a mesma recusa do CLI), e o hook `PreToolUse` nega comando de shell com as rotas `/phases/<fase>/approve` e `/reject`.
 

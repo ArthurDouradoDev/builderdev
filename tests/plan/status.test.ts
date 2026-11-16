@@ -60,17 +60,17 @@ describe('priority e target no status', { timeout: 30_000 }, () => {
 
 describe('cabeçalho do status', { timeout: 30_000 }, () => {
   it('mostra prioridade e meta depois do título, com a prioridade na forma exibida', () => {
-    expect(formatPlanStatus(statusWith('priority: alta', 'target: 2026-11-15')).split('\n')[0]).toBe('p · Plano p · alta · meta 15/11/2026');
-    expect(formatPlanStatus(statusWith('priority: media')).split('\n')[0]).toBe('p · Plano p · média');
-    expect(formatPlanStatus(statusWith('target: 2026-11-15')).split('\n')[0]).toBe('p · Plano p · meta 15/11/2026');
+    expect(formatPlanStatus(statusWith('priority: alta', 'target: 2026-11-15')).split('\n')[0]).toBe('p · Plano p · feature · alta · meta 15/11/2026');
+    expect(formatPlanStatus(statusWith('priority: media')).split('\n')[0]).toBe('p · Plano p · feature · média');
+    expect(formatPlanStatus(statusWith('target: 2026-11-15')).split('\n')[0]).toBe('p · Plano p · feature · meta 15/11/2026');
   });
 
-  it('sem os campos, o cabeçalho continua igual', () => {
-    expect(formatPlanStatus(statusWith())).toBe('p · Plano p\n  f1  pendente  Fase f1');
+  it('sem os campos, o cabeçalho mostra o tipo padrão', () => {
+    expect(formatPlanStatus(statusWith())).toBe('p · Plano p · feature\n  f1  pendente  Fase f1');
   });
 
   it('valor inválido não aparece no cabeçalho', () => {
-    expect(formatPlanStatus(statusWith('priority: média', 'target: amanhã')).split('\n')[0]).toBe('p · Plano p');
+    expect(formatPlanStatus(statusWith('priority: média', 'target: amanhã')).split('\n')[0]).toBe('p · Plano p · feature');
   });
 });
 

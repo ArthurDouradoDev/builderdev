@@ -31,7 +31,8 @@
 - Uma fase termina em um commit só, e esse commit a marca como entregue e encerra a fase ativa (git hook `post-commit`). Commit de outra coisa com fase ativa: `builderdev stop` antes.
 - Entrega, sem esperar confirmação em nenhum passo: rode o `verify` da fase; execute cada item `(auto)` de `### Validação visual` e anote a evidência; faça o commit com as notas; rode o `/wrap`. Item `(humano)`, ou sem marcador, nunca é dado como feito por você.
 - Depois do commit, diga que a fase está entregue e liste os itens `(humano)` que faltam conferir. A fase só fica concluída quando o humano aprova (`builderdev approve`, no terminal dele, ou o painel). Aprovar e rejeitar não são seus: o hook nega esses comandos.
-- Notas do commit da fase: até quatro linhas de até 200 caracteres, escritas por você a partir da sessão: `Feito:` (o que foi feito), `Desvios:` (o que mudou em relação ao plano), `Pendente:` (o que ficou para depois) e `Validado:` (por exemplo `3/3 auto; 2 para o humano`). Omita a que não se aplica.
+- Notas do commit da fase, uma linha de até 200 caracteres para cada rótulo que se aplica: `Feito:` (o que foi feito), `Desvios:` (o que mudou em relação ao plano), `Pendente:` (o que ficou para depois) e `Validado:` (por exemplo `3/3 auto; 2 para o humano`).
+- Se a fase declara portões, execute os checklists indicados por `builderdev brief` antes da entrega. Registre uma quinta linha, `Auditoria:`, com o resultado de cada portão, por exemplo `Auditoria: seguranca ok · design 2 achados`. Corrija os achados que bloqueiam a entrega e anote em `Pendente:` os que ficaram para depois.
 - Mensagem do commit: o `commit_msg` da fase e, em outro `-m`, as linhas de nota, uma por linha. O trailer `Plan-Step` entra pelo git hook, depois delas; sem o hook instalado (`builderdev hooks install`), acrescente `Plan-Step: <plano>/<fase>` à mão.
 - Mudança pequena que fecha uma ideia sem plano: trailer `Closes-Idea: <slug>`.
 

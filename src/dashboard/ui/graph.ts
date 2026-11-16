@@ -1,5 +1,5 @@
 import { formatDuration } from '../../plan/pace';
-import { type LayoutNode, layoutGraph } from '../layout';
+import { NODE_HEIGHT, type LayoutNode, layoutGraph } from '../layout';
 import type { PhaseStatus, PhaseView } from './api';
 import { STATUS_LABEL } from './cards';
 import { h, svg } from './dom';
@@ -25,7 +25,7 @@ export interface GraphView {
  * (direita/esquerda trocam de camada, cima/baixo andam na camada); Enter ou clique selecionam.
  */
 export function renderGraph(phases: PhaseView[], selected: string, onSelect: (id: string) => void): GraphView {
-  const layout = layoutGraph(phases);
+  const layout = layoutGraph(phases, phases.some((phase) => phase.gates.length) ? NODE_HEIGHT + 48 : NODE_HEIGHT);
   const byId = new Map(phases.map((p) => [p.id, p]));
   const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
 
@@ -117,7 +117,8 @@ function nodeButton(phase: PhaseView): HTMLButtonElement {
   const took = phase.status === 'concluida' && phase.durationDays !== null ? `levou ${formatDuration(phase.durationDays)}` : '';
   const awaiting = phase.status === 'entregue' ? 'aguarda validação' : '';
   const branch = phase.elsewhere ? `entregue na branch ${phase.elsewhere}` : '';
-  const extra = [awaiting || waiting || took, branch].filter(Boolean).join(', ');
+  const gates = phase.gates.length ? `portões de auditoria: ${phase.gates.join(', ')}` : '';
+  const extra = [awaiting || waiting || took, branch, gates].filter(Boolean).join(', ');
   return h(
     'button',
     {
@@ -139,6 +140,8 @@ function nodeButton(phase: PhaseView): HTMLButtonElement {
       ),
     ),
     h('span', { class: 'node__title', 'aria-hidden': 'true' }, phase.title || 'sem título'),
+    phase.gates.length ? h('span', { class: 'node__gates', 'aria-hidden': 'true' },
+      ...phase.gates.map((gate) => h('span', { class: 'badge badge--plan-type' }, gate))) : null,
   );
 }
 

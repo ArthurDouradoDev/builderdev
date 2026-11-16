@@ -2,8 +2,10 @@ import { commitDates, readPlanStepLog, readStepsElsewhere, type PlanStepLog } fr
 import type { ActiveState } from '../state';
 import { readApprovalSince } from '../sync';
 import { planPhases, type PlanEntry } from './find';
+import { phaseGates, type Gate } from './gates';
 import { planApproval, planDate, planPriority, type ApprovalMode, type Priority } from './lint';
 import { phaseDurations, projectPace, type PacePlan, type PhaseDuration } from './pace';
+import { planType, type PlanType } from './types';
 
 /** Valores estáveis, sem acento, para o JSON; `STATUS_LABEL` tem a forma exibida. */
 export type PhaseStatus = 'concluida' | 'ativa' | 'entregue' | 'bloqueada' | 'pendente';
@@ -38,6 +40,7 @@ export interface PhaseState {
   dependsOn: string[];
   /** Dependências que ainda não liberam a fase: sem entrega (modo `otimista`) ou sem aprovação (modo `estrita`). */
   blockedBy: string[];
+  gates: Gate[];
   /** Commits de entrega (trailer `Plan-Step`), do mais recente ao mais antigo. */
   commits: string[];
   /** Aprovações que valem para a última entrega, da mais recente à mais antiga. Vazio também quando a fase é anterior ao `approval_since`. */
@@ -52,6 +55,8 @@ export interface PlanStatus {
   id: string;
   title: string;
   path: string;
+  /** Do frontmatter; ausente vale feature e inválido vira null. */
+  type: PlanType | null;
   /** Do frontmatter; valor ausente ou inválido vira `null` (quem acusa é o lint). */
   priority: Priority | null;
   /** Meta de entrega do frontmatter, sempre `AAAA-MM-DD`; `null` quando ausente ou inválida. */
@@ -126,7 +131,7 @@ function deliveryOf(log: PlanLog, ref: string): Delivery {
 export function planStatus(entry: PlanEntry, source: Map<string, string[]> | PlanLog, active: ActiveState | null): PlanStatus {
   const log = asLog(source);
   const title = typeof entry.plan?.frontmatter.title === 'string' ? entry.plan.frontmatter.title.trim() : '';
-  if (!entry.plan) return { id: entry.id, title, path: entry.path, priority: null, target: null, approval: 'otimista', phases: [], error: entry.error };
+  if (!entry.plan) return { id: entry.id, title, path: entry.path, type: null, priority: null, target: null, approval: 'otimista', phases: [], error: entry.error };
 
   const approval = planApproval(entry.plan.frontmatter.approval) ?? 'otimista';
   const phases = planPhases(entry.plan);
@@ -139,6 +144,7 @@ export function planStatus(entry: PlanEntry, source: Map<string, string[]> | Pla
     id: entry.id,
     title,
     path: entry.path,
+    type: planType(entry.plan.frontmatter.type),
     priority: planPriority(entry.plan.frontmatter.priority),
     target: planDate(entry.plan.frontmatter.target),
     approval,
@@ -160,7 +166,8 @@ export function planStatus(entry: PlanEntry, source: Map<string, string[]> | Pla
               ? 'bloqueada'
               : 'pendente';
       const elsewhere = d.delivered ? null : (log.elsewhere.get(`${entry.id}/${phase.id}`) ?? null);
-      return { id: phase.id, title: phase.title, status, needs, dependsOn, blockedBy, commits: d.commits, approvals: d.approvals, deliveredAt: d.deliveredAt, elsewhere };
+      const gates = phaseGates(phase.yaml.data.gates);
+      return { id: phase.id, title: phase.title, status, needs, dependsOn, blockedBy, gates, commits: d.commits, approvals: d.approvals, deliveredAt: d.deliveredAt, elsewhere };
     }),
   };
 }
@@ -182,7 +189,7 @@ export function planStatusSafe(entry: PlanEntry, source: Map<string, string[]> |
   try {
     return planStatus(entry, source, active);
   } catch (err) {
-    return { id: entry.id, title: '', path: entry.path, priority: null, target: null, approval: 'otimista', phases: [], error: (err as Error).message };
+    return { id: entry.id, title: '', path: entry.path, type: null, priority: null, target: null, approval: 'otimista', phases: [], error: (err as Error).message };
   }
 }
 
@@ -222,6 +229,7 @@ export function readPace(
 export function formatPlanStatus(status: PlanStatus, outlook: string | null = null): string {
   const header = [
     status.title ? `${status.id} · ${status.title}` : status.id,
+    ...(status.type ? [status.type] : []),
     ...(status.priority ? [PRIORITY_LABEL[status.priority]] : []),
     ...(status.target ? [`meta ${formatDate(status.target)}`] : []),
     ...(status.approval === 'estrita' ? ['aprovação estrita'] : []),

@@ -51,7 +51,7 @@ export const PADDING = 8;
  * num ciclo (que o `lint` acusa), a aresta que fecha o ciclo não conta para a camada.
  * Cada camada é centrada na vertical em relação à mais alta, então um plano linear vira uma linha só.
  */
-export function layoutGraph(phases: LayoutInput[]): GraphLayout {
+export function layoutGraph(phases: LayoutInput[], nodeHeight = NODE_HEIGHT): GraphLayout {
   const byId = new Map(phases.map((p) => [p.id, p]));
   const layerOf = new Map<string, number>();
   const visiting = new Set<string>();
@@ -78,7 +78,7 @@ export function layoutGraph(phases: LayoutInput[]): GraphLayout {
   }
   // Camadas vazias não acontecem (cada camada > 0 tem quem a alimente), mas o desenho não depende disso.
   const tallest = Math.max(0, ...columns.map((c) => c?.length ?? 0));
-  const columnHeight = (rows: number) => rows * NODE_HEIGHT + Math.max(0, rows - 1) * ROW_GAP;
+  const columnHeight = (rows: number) => rows * nodeHeight + Math.max(0, rows - 1) * ROW_GAP;
 
   const nodes: LayoutNode[] = [];
   const nodeById = new Map<string, LayoutNode>();
@@ -91,9 +91,9 @@ export function layoutGraph(phases: LayoutInput[]): GraphLayout {
         layer: layerIndex,
         row,
         x: PADDING + layerIndex * (NODE_WIDTH + LAYER_GAP),
-        y: PADDING + offset + row * (NODE_HEIGHT + ROW_GAP),
+        y: PADDING + offset + row * (nodeHeight + ROW_GAP),
         width: NODE_WIDTH,
-        height: NODE_HEIGHT,
+        height: nodeHeight,
       };
       nodes.push(node);
       nodeById.set(id, node);

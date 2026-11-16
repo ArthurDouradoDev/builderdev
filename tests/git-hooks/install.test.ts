@@ -121,26 +121,28 @@ describe('hooks uninstall', { timeout: 30_000 }, () => {
   });
 });
 
-describe('os dois hooks: prepare-commit-msg e post-commit', { timeout: 30_000 }, () => {
+describe('hooks de entrega de fase', { timeout: 30_000 }, () => {
   const file = (name: string) => join(root, '.git/hooks', name);
 
   it('o bloco de cada hook chama o comando dele', () => {
-    expect(HOOK_NAMES).toEqual(['prepare-commit-msg', 'post-commit']);
+    expect(HOOK_NAMES).toEqual(['prepare-commit-msg', 'post-commit', 'commit-msg']);
     expect(hookBlock('prepare-commit-msg')).toBe(HOOK_BLOCK);
     expect(hookBlock('prepare-commit-msg')).toContain('  builderdev commit-msg "$1" "$2" || true');
     expect(hookBlock('post-commit')).toContain('  builderdev post-commit || true');
+    expect(hookBlock('commit-msg')).toContain('  builderdev validate-commit "$1"');
   });
 
-  it('hooks ausentes: cria os dois', () => {
+  it('cria os hooks ausentes', () => {
     expect(installHooks(root)).toEqual([
       { name: 'prepare-commit-msg', action: 'criado', path: '.git/hooks/prepare-commit-msg' },
       { name: 'post-commit', action: 'criado', path: '.git/hooks/post-commit' },
+      { name: 'commit-msg', action: 'criado', path: '.git/hooks/commit-msg' },
     ]);
     for (const name of HOOK_NAMES) {
       expect(readFileSync(file(name), 'utf8')).toBe(`#!/bin/sh\n${hookBlock(name)}\n`);
       expect(hookStatus(root, name)).toBe('atual');
     }
-    expect(installHooks(root).map((r) => r.action)).toEqual(['inalterado', 'inalterado']);
+    expect(installHooks(root).map((r) => r.action)).toEqual(['inalterado', 'inalterado', 'inalterado']);
   });
 
   it('bloco antigo no post-commit: atualiza só ele', () => {
@@ -148,7 +150,7 @@ describe('os dois hooks: prepare-commit-msg e post-commit', { timeout: 30_000 },
     writeFileSync(file('post-commit'), `#!/bin/sh\necho antes\n${hookBlock('post-commit').replace('post-commit ||', 'post-commit --velho ||')}\n`);
     expect(hookStatus(root, 'post-commit')).toBe('desatualizado');
 
-    expect(installHooks(root).map((r) => r.action)).toEqual(['inalterado', 'atualizado']);
+    expect(installHooks(root).map((r) => r.action)).toEqual(['inalterado', 'atualizado', 'criado']);
     expect(readFileSync(file('post-commit'), 'utf8')).toBe(`#!/bin/sh\necho antes\n${hookBlock('post-commit')}\n`);
   });
 
@@ -163,23 +165,23 @@ describe('os dois hooks: prepare-commit-msg e post-commit', { timeout: 30_000 },
     expect(existsSync(`${hook}.bak`)).toBe(false);
   });
 
-  it('uninstall remove os dois blocos e preserva o hook alheio', () => {
+  it('uninstall remove os blocos do BuilderDev e preserva o hook alheio', () => {
     writeFileSync(file('post-commit'), FOREIGN);
     installHooks(root);
 
-    expect(uninstallHooks(root).map((r) => r.action)).toEqual(['removido', 'restaurado']);
+    expect(uninstallHooks(root).map((r) => r.action)).toEqual(['removido', 'restaurado', 'removido']);
     expect(existsSync(hook)).toBe(false);
     expect(readFileSync(file('post-commit'), 'utf8')).toBe(FOREIGN);
     expect(existsSync(`${file('post-commit')}.bak`)).toBe(false);
-    expect(uninstallHooks(root).map((r) => r.action)).toEqual(['ausente', 'ausente']);
+    expect(uninstallHooks(root).map((r) => r.action)).toEqual(['ausente', 'ausente', 'ausente']);
   });
 
-  it('o comando hooks install instala os dois', () => {
+  it('o comando hooks install instala os três', () => {
     const r = runCli(cli, root, 'hooks', 'install');
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/^criado +\.git\/hooks\/prepare-commit-msg\r?\ncriado +\.git\/hooks\/post-commit\r?\n$/);
+    expect(r.stdout).toMatch(/^criado +\.git\/hooks\/prepare-commit-msg\r?\ncriado +\.git\/hooks\/post-commit\r?\ncriado +\.git\/hooks\/commit-msg\r?\n$/);
     const u = runCli(cli, root, 'hooks', 'uninstall');
-    expect(u.stdout).toMatch(/^removido +\.git\/hooks\/prepare-commit-msg\r?\nremovido +\.git\/hooks\/post-commit\r?\n$/);
+    expect(u.stdout).toMatch(/^removido +\.git\/hooks\/prepare-commit-msg\r?\nremovido +\.git\/hooks\/post-commit\r?\nremovido +\.git\/hooks\/commit-msg\r?\n$/);
   });
 
   let cliDir: string;
@@ -193,7 +195,7 @@ describe('os dois hooks: prepare-commit-msg e post-commit', { timeout: 30_000 },
   });
 });
 
-describe('o hook instalado nunca bloqueia um commit', { timeout: 60_000 }, () => {
+describe('os hooks preservam commits sem erro de auditoria', { timeout: 60_000 }, () => {
   let cliDir: string;
   let cli: BuiltCli;
   let failing: BuiltCli;

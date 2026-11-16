@@ -2,8 +2,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, w
 import { join, relative, resolve, sep } from 'node:path';
 import { git } from './log';
 
-/** Git hooks que o builderdev instala: o trailer da fase ativa antes do commit e o encerramento dela depois. */
-export const HOOK_NAMES = ['prepare-commit-msg', 'post-commit'] as const;
+/** Git hooks que o builderdev instala para preparar, validar e registrar a entrega. */
+export const HOOK_NAMES = ['prepare-commit-msg', 'post-commit', 'commit-msg'] as const;
 export type HookName = (typeof HOOK_NAMES)[number];
 
 export const HOOK_NAME: HookName = 'prepare-commit-msg';
@@ -12,21 +12,28 @@ const END = '# builderdev:fim';
 const SHEBANG = '#!/bin/sh';
 
 /** Comando que cada hook chama. */
-const HOOK_COMMANDS: Record<HookName, string> = {
-  'prepare-commit-msg': 'builderdev commit-msg "$1" "$2"',
-  'post-commit': 'builderdev post-commit',
+/** Só uma auditoria ausente deve barrar o commit pelo bloco do builderdev. */
+export const MISSING_AUDIT_EXIT = 3;
+const HOOK_COMMANDS: Record<HookName, string[]> = {
+  'prepare-commit-msg': ['  builderdev commit-msg "$1" "$2" || true'],
+  'post-commit': ['  builderdev post-commit || true'],
+  'commit-msg': [
+    '  builderdev validate-commit "$1" || {',
+    `    if [ "$?" -eq ${MISSING_AUDIT_EXIT} ]; then exit 1; fi`,
+    '  }',
+  ],
 };
 
 /**
- * Bloco instalado no hook. Só age se `builderdev` estiver no PATH e nunca bloqueia o commit:
- * ignora a falha do builderdev e devolve o código de saída do que veio antes no arquivo.
+ * Bloco instalado no hook. Só age se `builderdev` estiver no PATH. Preserva o código de saída
+ * do hook anterior e recusa uma entrega quando faltam resultados dos portões.
  */
 export function hookBlock(name: HookName): string {
   return [
     `${BEGIN} · gerado por "builderdev hooks install"; remova com "builderdev hooks uninstall"`,
     'builderdev_status=$?',
     'if command -v builderdev >/dev/null 2>&1; then',
-    `  ${HOOK_COMMANDS[name]} || true`,
+    ...HOOK_COMMANDS[name],
     'fi',
     '(exit "$builderdev_status")',
     END,

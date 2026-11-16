@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
@@ -12,11 +12,11 @@ export interface BuiltCli {
 }
 
 /**
- * Gera o CLI a partir do código-fonte, como o `npm run build`, dentro de `dir`.
+ * Gera o CLI a partir do código-fonte, como o `npm run build`, em `dir/dist`, ao lado dos templates.
  * Os testes de ponta a ponta usam isto em vez do `dist/`, que só é atualizado no build.
  */
 export function buildCli(dir: string): BuiltCli {
-  const script = join(dir, 'cli.mjs');
+  const script = join(dir, 'dist', 'cli.mjs');
   buildSync({
     entryPoints: [fileURLToPath(new URL('../../src/cli.ts', import.meta.url))],
     bundle: true,
@@ -27,6 +27,7 @@ export function buildCli(dir: string): BuiltCli {
     logLevel: 'silent',
     banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
   });
+  cpSync(fileURLToPath(new URL('../../templates/', import.meta.url)), join(dir, 'templates'), { recursive: true });
   const binDir = join(dir, 'bin');
   mkdirSync(binDir, { recursive: true });
   const shim = join(binDir, 'builderdev');

@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { GATES } from '../../src/plan/gates';
+import { PLAN_TYPES, readPlanProfile } from '../../src/plan/types';
 
 // Corpo de skill até 8 KB (CONCEPCAO §4.4): o Codex corta em 8.000 bytes e o Claude Code
 // reanexa só o começo de cada skill depois de compactar.
@@ -21,5 +23,20 @@ describe('tamanho das skills', () => {
     // CRLF conta como LF: o tamanho não pode depender do checkout no Windows.
     const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(SKILL_MAX_BYTES);
+  });
+});
+
+describe('tamanho dos perfis e checklists', () => {
+  it.each(PLAN_TYPES)('perfil %s tem até 40 linhas de corpo', (type) => {
+    const { guidance } = readPlanProfile(type);
+    expect(guidance.length).toBeGreaterThan(0);
+    expect(guidance.split('\n').length).toBeLessThanOrEqual(40);
+  });
+
+  it.each(GATES)('checklist %s tem até 25 itens', (gate) => {
+    const text = readFileSync(new URL(`../../templates/gates/${gate}.md`, import.meta.url), 'utf8');
+    const items = text.match(/^\s*(?:[-*+]|\d+[.)])[ \t]+\S/gm) ?? [];
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThanOrEqual(25);
   });
 });

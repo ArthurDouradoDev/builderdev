@@ -3,11 +3,39 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { builderdevInfo } from '../../src/dashboard/builderdev';
 import { commitFiles, planView, resolveLinks } from '../../src/dashboard/plan-view';
 import { ProjectError } from '../../src/plan/find';
 import { commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
 
 useIsolatedGit();
+
+describe('auditoria na view do plano', { timeout: 30_000 }, () => {
+  it('mostra as notas e sinaliza os portões sem resultado da última entrega', () => {
+    const repo = makeRepo('builderdev-audit-view-');
+    const audit = 'seguranca ok · design 2 achados';
+    try {
+      const source = planSource('audit', [{ id: 'f1', gates: ['seguranca', 'design'] }, { id: 'f2', gates: ['ux'] }])
+        .replace('phases:', 'type: ui\nphases:')
+        .replace('## Fora do escopo', '## Referências visuais\n\nComponentes atuais.\n\n## Fora do escopo');
+      writePlan(repo, 'audit', source);
+      writeFileSync(join(repo, '.dev', 'builderdev.json'), JSON.stringify({ approval_since: '2026-01-01' }));
+      git(repo, 'commit', '-q', '--allow-empty', '-m', 'feat: primeiro commit', '-m', `Auditoria: ${audit}`, '--trailer', 'Plan-Step: audit/f1');
+
+      const view = planView(repo, 'audit');
+      expect(view.type).toBe('ui');
+      expect(view.phases[0]).toMatchObject({ status: 'entregue', gates: ['seguranca', 'design'], missingAudits: [], notes: { audit } });
+      expect(view.phases[1]).toMatchObject({ gates: ['ux'], missingAudits: [] });
+      expect(builderdevInfo(repo).auditGaps).toEqual([]);
+
+      commit(repo, 'fix: ajusta o escopo entregue', 'audit/f1');
+      expect(planView(repo, 'audit').phases[0]).toMatchObject({ status: 'entregue', notes: {}, missingAudits: ['seguranca', 'design'] });
+      expect(builderdevInfo(repo).auditGaps).toEqual([{ ref: 'audit/f1', gates: ['seguranca', 'design'] }]);
+    } finally {
+      removeRepo(repo);
+    }
+  });
+});
 
 const FIXTURE = fileURLToPath(new URL('../fixtures/dashboard/projeto', import.meta.url));
 

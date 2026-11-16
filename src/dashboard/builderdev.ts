@@ -5,12 +5,13 @@ import { METRICS_FILE, textList } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
 import { humanChecks } from '../plan/checklist';
 import { listPlans, planPhases, type PlanEntry } from '../plan/find';
+import { missingGateAudits, type Gate } from '../plan/gates';
 import { lintPlanFile, type Priority } from '../plan/lint';
 import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
-import { noteHeadline, readResumeNote, type Confidence } from '../plan/notes';
+import { noteHeadline, notesFor, readResumeNote, type Confidence } from '../plan/notes';
 import { outlook, type DeadlineStatus } from '../plan/pace';
 import { changedFiles, outOfScope } from '../plan/scope';
-import { pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
+import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
 
@@ -121,6 +122,8 @@ export interface BuilderdevInfo {
   pace: number | null;
   /** Fases entregues esperando validação, de todos os planos, da entrega mais antiga para a mais nova. */
   awaiting: AwaitingPhase[];
+  /** Portões sem resultado no commit de entrega mais recente, por fase entregue. */
+  auditGaps: Array<{ ref: string; gates: Gate[] }>;
   /** Trailers `Plan-Step`/`Plan-Approve` que um squash ou uma reescrita tirou do lugar (ver `lostTrailers`). */
   lostTrailers: LostTrailer[];
 }
@@ -197,6 +200,15 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     })
     .sort((a, b) => (Date.parse(a.deliveredAt) || 0) - (Date.parse(b.deliveredAt) || 0));
 
+  const audited = statuses.flatMap((s) => s.phases
+    .filter((p) => isDelivered(p) && p.gates.length)
+    .map((p) => ({ ref: `${s.id}/${p.id}`, gates: p.gates, commit: p.commits[0]! })));
+  const notes = notesFor(dir, audited.map(({ commit }) => commit));
+  const auditGaps = audited.flatMap(({ ref, gates, commit }) => {
+    const missing = missingGateAudits(gates, notes.get(commit)?.audit);
+    return missing.length ? [{ ref, gates: missing }] : [];
+  });
+
   return {
     plans,
     currentPlan,
@@ -209,6 +221,7 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     sync: syncVersions(dir),
     pace,
     awaiting,
+    auditGaps,
     lostTrailers: lostTrailers(dir, log),
   };
 }

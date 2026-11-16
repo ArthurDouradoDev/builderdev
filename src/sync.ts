@@ -82,7 +82,7 @@ const REMOVED = 'removido:';
 export type SyncState ='atual' | 'desatualizado' | 'editado' | 'conflito' | 'ausente';
 
 export interface SyncItem {
-  /** `.dev/templates/plan.md`, `.dev/CLAUDE.md#<seção>`, `.gitignore`, `prepare-commit-msg` ou `post-commit`. */
+  /** `.dev/templates/plan.md`, `.dev/CLAUDE.md#<seção>`, `.gitignore` ou o nome de um git hook. */
   key: string;
   kind: 'arquivo' | 'secao' | 'gitignore' | 'hook';
   state: SyncState;

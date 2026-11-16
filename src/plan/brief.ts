@@ -1,5 +1,8 @@
+import { join } from 'node:path';
 import { stringify } from 'yaml';
+import { pluginTemplatesDir } from '../init';
 import { findPhase, planPhases, type PlanEntry } from './find';
+import { auditNoteExample, phaseGates } from './gates';
 import { flattenSections, type Plan } from './parse';
 
 const PLAN_SECTIONS = ['Contexto', 'Fora do escopo'];
@@ -23,6 +26,14 @@ export function brief(entry: PlanEntry & { plan: Plan }, phaseId: string): strin
   }
 
   out.push('', '## Entrada no YAML', '', '```yaml', yamlEntry(plan, phase.id), '```');
+
+  const gates = phaseGates(phase.yaml.data.gates);
+  if (gates.length) {
+    out.push('', '## Portões de auditoria', '');
+    for (const gate of gates) out.push(`- ${gate} · ${join(pluginTemplatesDir(), 'gates', `${gate}.md`)}`);
+    out.push('', 'Execute os checklists e acrescente ao commit uma linha com o resultado de cada portão, separados por ·.',
+      auditNoteExample(gates));
+  }
 
   const body = plan.bodyPhases.find((b) => b.id === phase.id);
   out.push('', body ? slice(body.line, body.endLine) : `(sem "## ${phase.id} · ..." no corpo do plano)`);

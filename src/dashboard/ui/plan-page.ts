@@ -68,7 +68,9 @@ export function renderPlanPage(
       'header',
       { class: 'page__head plan-head' },
       h('h1', { class: 'page__title' }, view.title || view.id),
-      h('p', { class: 'page__sub' }, h('span', { class: 'mono' }, view.id), ` · ${meta}`),
+      h('p', { class: 'page__sub plan-head__summary' },
+        view.type ? h('span', { class: 'badge badge--plan-type' }, view.type) : null,
+        h('span', {}, h('span', { class: 'mono' }, view.id), ` · ${meta}`)),
       writeToken() ? renderMetaEditor(project, view, now, onChanged) : outlookLine(view, now, 'page__sub plan-head__outlook'),
     ),
   );

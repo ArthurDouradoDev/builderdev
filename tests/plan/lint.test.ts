@@ -10,9 +10,9 @@ const lint = (name: string) => lintPlanFile(fixture(name));
 const summary = (name: string) => lint(name).map((p) => [p.line, p.severity, p.code]);
 
 describe('lintPlan', () => {
-  it('aceita um plano válido de três fases', () => {
-    expect(lint('valid.md')).toEqual([]);
-    expect(lint('single-phase.md')).toEqual([]);
+  it('aceita um plano de três fases, com sugestão de portão para a API', () => {
+    expect(summary('valid.md')).toEqual([[14, 'aviso', 'gate-suggested']]);
+    expect(summary('single-phase.md')).toEqual([[9, 'aviso', 'gate-suggested']]);
   });
 
   it('aceita o template preenchido com exemplo', () => {
@@ -37,7 +37,7 @@ describe('lintPlan', () => {
   });
 
   it('acusa título de fase divergente, apontando a linha do corpo e os dois títulos', () => {
-    expect(lint('title-mismatch.md')).toEqual([
+    expect(lint('title-mismatch.md').filter((p) => p.severity === 'erro')).toEqual([
       {
         line: 39,
         severity: 'erro',
@@ -214,7 +214,6 @@ describe('priority e target', () => {
 
   it('plano sem os dois campos continua sem problema novo', () => {
     expect(problems()).toEqual([]);
-    expect(lint('valid.md')).toEqual([]);
   });
 });
 

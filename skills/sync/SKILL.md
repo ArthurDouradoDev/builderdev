@@ -31,7 +31,7 @@ Se a última linha for `tudo em dia`, diga isso e termine aqui.
 builderdev sync
 ```
 
-O script substitui os itens desatualizados, cria o template ausente, completa o `.gitignore` e instala ou atualiza os git hooks (`prepare-commit-msg` e `post-commit`). Ele nunca toca em item `editado` ou `conflito`.
+O script substitui os itens desatualizados, cria o template ausente, completa o `.gitignore` e instala ou atualiza os git hooks (`prepare-commit-msg`, `commit-msg` e `post-commit`). Ele nunca toca em item `editado` ou `conflito`.
 
 ## 3. Funda cada conflito
 

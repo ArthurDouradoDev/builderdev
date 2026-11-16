@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { APPROVE_KEY, TRAILER_KEY, git } from './git/log';
-import { findPhase, findPlan, findProjectRoot } from './plan/find';
-import { NOTE_PREFIXES } from './plan/notes';
+import { findPhase, findPlan, findProjectRoot, listPlans, planPhases } from './plan/find';
+import { auditNoteExample, missingGateAudits, phaseGates } from './plan/gates';
+import { NOTE_PREFIXES, parsePhaseNotes } from './plan/notes';
 import { readState } from './state';
 
 export interface CommitMsgResult {
@@ -18,7 +19,7 @@ const REPLAY_STATE = ['rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVER
  * Merge comum fica intocado. Squash (`git merge --squash`) recolhe os `Plan-Step` e `Plan-Approve` das mensagens
  * agrupadas, que o git indenta no corpo, e os reescreve como trailers no fim (ver `carrySquashTrailers`). Sem fase
  * ativa, ou reaplicando commits (rebase, cherry-pick), não faz nada. Mensagem vazia recebe o `commit_msg` da fase,
- * seguido das linhas `Feito:`, `Desvios:`, `Pendente:` e `Validado:` como comentário; em todos os casos tratados, o trailer
+ * seguido das linhas de nota como comentário; em todos os casos tratados, o trailer
  * `Plan-Step: <plano>/<fase>` entra uma vez só.
  */
 export function prepareCommitMsg(file: string, source?: string, cwd = process.cwd()): CommitMsgResult {
@@ -48,8 +49,11 @@ export function prepareCommitMsg(file: string, source?: string, cwd = process.cw
   if (typeof commitMsg === 'string' && commitMsg.trim() && isEmptyMessage(original, comment)) {
     const rest = original.startsWith('\n') || original === '' ? original : `\n${original}`;
     // As notas vão como comentário: quem as quer tira o prefixo, e as que sobrarem somem do commit.
-    const notes = NOTE_PREFIXES.map(({ label, hint }) => `${comment} ${label}: <${hint}>\n`).join('');
-    writeFileSync(path, `${commitMsg.trim()}\n\n${notes}${rest}`);
+    const gates = phaseGates(phase.yaml.data.gates);
+    const notes = NOTE_PREFIXES.filter(({ key }) => key !== 'audit').map(({ label, hint }) => `${label}: <${hint}>`);
+    if (gates.length) notes.push(auditNoteExample(gates));
+    const commented = notes.map((note) => `${comment} ${note}\n`).join('');
+    writeFileSync(path, `${commitMsg.trim()}\n\n${commented}${rest}`);
     filled = true;
   }
 
@@ -57,6 +61,35 @@ export function prepareCommitMsg(file: string, source?: string, cwd = process.cw
 
   if (filled) return { action: 'preenchido' };
   return readFileSync(path, 'utf8') === original ? { action: 'inalterado' } : { action: 'trailer' };
+}
+
+/** Valida a mensagem final, depois do editor. Merge, squash e reaplicação preservam o histórico. */
+export function validateDeliveryMessage(file: string, cwd = process.cwd()): string[] {
+  const root = findProjectRoot(cwd);
+  const path = resolve(cwd, file);
+  const message = readFileSync(path, 'utf8');
+  if (!message.toLowerCase().includes(TRAILER_KEY.toLowerCase())) return [];
+  const plans = listPlans(root);
+  if (!plans.length) return [];
+
+  const gitDir = git(['rev-parse', '--absolute-git-dir'], cwd).trim();
+  if ([...REPLAY_STATE, 'MERGE_HEAD', 'SQUASH_MSG'].some((name) => existsSync(join(gitDir, name)))) return [];
+
+  const refs = new Set(git(['interpret-trailers', '--parse', path], cwd).split(/\r?\n/).flatMap((line) => {
+    const at = line.indexOf(':');
+    return at >= 0 && line.slice(0, at).toLowerCase() === TRAILER_KEY.toLowerCase() ? [line.slice(at + 1).trim()] : [];
+  }));
+  if (!refs.size) return [];
+
+  const comment = commentPrefix(cwd);
+  const body = message.split(`\n${comment} ------------------------ >8 ------------------------`, 1)[0]!;
+  const audit = parsePhaseNotes(body.split(/\r?\n/).filter((line) => !line.startsWith(comment)).join('\n')).audit;
+  return plans.flatMap((entry) => entry.plan ? planPhases(entry.plan).flatMap((phase) => {
+    const ref = `${entry.id}/${phase.id}`;
+    if (!refs.has(ref)) return [];
+    const missing = missingGateAudits(phaseGates(phase.yaml.data.gates), audit);
+    return missing.length ? [`${ref}: falta resultado para ${missing.join(', ')} na linha Auditoria:`] : [];
+  }) : []);
 }
 
 const SQUASHED_TRAILER = /^\s*(plan-step|plan-approve)\s*:\s*(\S+\/\S+)\s*$/i;
