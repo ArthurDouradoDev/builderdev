@@ -2,6 +2,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { LineCounter, isMap, isScalar, parseDocument } from 'yaml';
 import type { Problem } from '../plan/lint';
+import { planType } from '../plan/types';
+import { isRole } from '../skills/roles';
 
 export type Track = 'conhecimento' | 'bug';
 export const TRACKS: readonly Track[] = ['conhecimento', 'bug'];
@@ -13,6 +15,9 @@ export const TYPES: Record<Track, readonly string[]> = {
 
 /** Pasta de cada trilha, relativa à raiz do projeto. */
 export const TRACK_DIRS: Record<Track, string> = { conhecimento: '.dev/memory', bug: '.dev/errors' };
+export type Collection = Track | 'refs';
+export const COLLECTIONS: readonly Collection[] = [...TRACKS, 'refs'];
+export const COLLECTION_DIRS: Record<Collection, string> = { ...TRACK_DIRS, refs: '.dev/refs' };
 export const INDEX_FILE = 'index.md';
 
 export const SUMMARY_MAX = 120;
@@ -60,6 +65,7 @@ export interface EntryFields {
   module: string;
   summary: string;
   tags: string[];
+  feeds: string[];
   appliesWhen: string[];
   symptoms: string[];
 }
@@ -141,6 +147,7 @@ export function entryFields(entry: Entry): EntryFields {
     module: text(fm.module),
     summary: text(fm.summary),
     tags: list(fm.tags),
+    feeds: list(fm.feeds),
     appliesWhen: list(fm.applies_when),
     symptoms: list(fm.symptoms),
   };
@@ -241,6 +248,31 @@ export function validateEntry(entry: Entry): Problem[] {
       error(field, `${field.replace('_', '-')}-count`, `"${field}" tem ${value.length} ${value.length === 1 ? 'item' : 'itens'} (de ${min} a ${max})`);
     }
   }
+}
+
+export function validateReference(entry: Entry): Problem[] {
+  const fm = entry.frontmatter;
+  const problems: Problem[] = [];
+  const error = (field: string, code: string, message: string) =>
+    problems.push({ line: entry.fieldLines[field] ?? 1, severity: 'erro', code, message });
+
+  if (typeof fm.source !== 'string' || !URL.canParse(fm.source) || !/^https?:\/\//i.test(fm.source)) {
+    error('source', 'reference-source-invalid', '"source" deve ser uma URL HTTP ou HTTPS');
+  }
+  if (!isDate(fm.read)) error('read', 'date-invalid', '"read" deve ser uma data AAAA-MM-DD');
+  if (fm.revision !== undefined && !(
+    (typeof fm.revision === 'string' && fm.revision.trim()) || Number.isFinite(fm.revision)
+  )) error('revision', 'field-invalid', '"revision" deve indicar um commit ou uma versão');
+  if (typeof fm.summary !== 'string' || !fm.summary.trim() || /[\r\n]/.test(fm.summary.trim()) || fm.summary.trim().length > SUMMARY_MAX) {
+    error('summary', 'field-invalid', `"summary" deve ter uma linha com até ${SUMMARY_MAX} caracteres`);
+  }
+  if (!Array.isArray(fm.tags) || fm.tags.length < 1 || fm.tags.length > TAGS_MAX || !fm.tags.every((tag) => typeof tag === 'string' && TAG.test(tag))) {
+    error('tags', 'field-invalid', `"tags" deve listar de 1 a ${TAGS_MAX} tags em minúsculas, separando palavras com hífen`);
+  }
+  if (!Array.isArray(fm.feeds) || !fm.feeds.length || !fm.feeds.every((feed) => isRole(feed) || (typeof feed === 'string' && planType(feed) !== null))) {
+    error('feeds', 'reference-feeds-invalid', '"feeds" deve listar papéis ou tipos de plano');
+  }
+  return problems;
 }
 
 function isDate(value: unknown): boolean {

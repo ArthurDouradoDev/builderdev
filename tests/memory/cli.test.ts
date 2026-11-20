@@ -51,7 +51,7 @@ describe('memória pelo CLI', { timeout: 30_000 }, () => {
     expect(run('lint')).toMatchObject({ status: 0, stdout: '0 erros, 0 avisos\n' });
 
     expect(run('reindex').stdout).toBe(
-      'atualizado  .dev/memory/index.md (2 entradas)\natualizado  .dev/errors/index.md (2 entradas)\n',
+      'atualizado  .dev/memory/index.md (2 entradas)\natualizado  .dev/errors/index.md (2 entradas)\natualizado  .dev/refs/index.md (0 entradas)\n',
     );
     expect(run('reindex').stdout).toContain('sem mudança .dev/memory/index.md (2 entradas)');
     expect(readFileSync(join(root, '.dev/errors/index.md'), 'utf8')).toContain(
@@ -87,6 +87,21 @@ describe('memória pelo CLI', { timeout: 30_000 }, () => {
         '',
       ].join('\n'),
     );
+  });
+
+  it('valida referências e permite buscar só nelas pelo CLI', () => {
+    init(root);
+    const note = '---\nsource: https://example.org/viewshed\nread: 2026-11-20\nsummary: Guia de viewshed\ntags: [viewshed]\nfeeds: [feature]\n---\n';
+    writeFileSync(join(root, '.dev/refs/guia.md'), note + '\n# Guia\n');
+    expect(run('lint', '.dev/refs')).toMatchObject({ status: 0, stdout: '0 erros, 0 avisos\n' });
+    expect(run('recall', '--refs', 'viewshed', '--full').stdout).toContain(note);
+    expect(run('recall', 'viewshed').stdout).toBe('nenhuma entrada coincide com: viewshed\n');
+
+    writeFileSync(join(root, '.dev/refs/guia.md'), note.replace('[feature]', '[inexistente]') + 'linha\n'.repeat(41));
+    const invalid = run('lint', '.dev/refs/guia.md');
+    expect(invalid.status).toBe(1);
+    expect(invalid.stdout).toContain('reference-feeds-invalid');
+    expect(invalid.stdout).toContain('entry-too-long');
   });
 
   it('acusa .dev/CLAUDE.md acima de 150 linhas', () => {

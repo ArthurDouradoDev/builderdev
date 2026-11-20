@@ -124,4 +124,19 @@ describe('reindex', () => {
 
     expect(reindex(root).map((r) => r.track)).toEqual(['conhecimento']);
   });
+
+  it('gera o índice de referências pelo slug, com os papéis, tipos e tags', () => {
+    mkdirSync(join(root, '.dev/refs'));
+    for (const name of ['zebra', 'abelha']) {
+      writeFileSync(join(root, `.dev/refs/${name}.md`), `---\nsummary: Nota sobre ${name}\ntags: [frontend]\nfeeds: [design, ui]\n---\n`);
+    }
+    const [refs] = reindex(root).filter((result) => result.track === 'refs');
+    expect(refs).toMatchObject({ path: '.dev/refs/index.md', entries: 2, changed: true });
+    expect(read('.dev/refs/index.md')).toBe([
+      INDEX_HEADER, '# Referências · 2 entradas', '',
+      '- [abelha](abelha.md) · design, ui · frontend - Nota sobre abelha',
+      '- [zebra](zebra.md) · design, ui · frontend - Nota sobre zebra', '',
+    ].join('\n'));
+    expect(reindex(root).find((result) => result.track === 'refs')?.changed).toBe(false);
+  });
 });

@@ -10,10 +10,12 @@ export const FULL_LIMIT = 3;
 const FIELDS = [
   { name: 'tags', weight: 6, kind: 'keyword' },
   { name: 'module', weight: 5, kind: 'keyword' },
+  { name: 'feeds', weight: 5, kind: 'keyword' },
   { name: 'applies_when', weight: 4, kind: 'text' },
   { name: 'summary', weight: 3, kind: 'text' },
   { name: 'title', weight: 2, kind: 'text' },
   { name: 'symptoms', weight: 1, kind: 'text' },
+  { name: 'source', weight: 1, kind: 'text' },
 ] as const;
 
 type FieldName = (typeof FIELDS)[number]['name'];
@@ -50,10 +52,11 @@ export function parseTerms(args: string[]): string[] {
 }
 
 /** Busca nas duas trilhas pelo frontmatter (e pelo título). Devolve até `limit` entradas com pontuação positiva. */
-export function recall(root: string, terms: string[], limit = RECALL_LIMIT): RecallHit[] {
-  const entries = TRACKS.flatMap((track) => loadTrack(root, track).entries);
+export function recall(root: string, terms: string[], limit = RECALL_LIMIT, options: { refs?: boolean } = {}): RecallHit[] {
+  const tracks = options.refs ? ['refs'] as const : TRACKS;
+  const entries = tracks.flatMap((track) => loadTrack(root, track).entries);
   return entries
-    .map((entry) => scoreEntry(entry, terms))
+    .map((entry) => scoreEntry(entry, terms, options.refs))
     .filter((hit) => hit.score > 0)
     .sort(
       (a, b) =>
@@ -64,15 +67,17 @@ export function recall(root: string, terms: string[], limit = RECALL_LIMIT): Rec
     .slice(0, limit);
 }
 
-export function scoreEntry(entry: Entry, terms: string[]): RecallHit {
+export function scoreEntry(entry: Entry, terms: string[], reference = false): RecallHit {
   const f = entryFields(entry);
   const values: Record<FieldName, string[]> = {
     tags: f.tags,
     module: f.module ? [f.module] : [],
+    feeds: reference ? f.feeds : [],
     applies_when: f.appliesWhen,
     summary: f.summary ? [f.summary] : [],
     title: [entry.title, entry.slug.replace(/-/g, ' ')],
     symptoms: f.symptoms,
+    source: reference && typeof entry.frontmatter.source === 'string' ? [entry.frontmatter.source] : [],
   };
 
   const found = new Map<FieldName, string[]>();
@@ -147,7 +152,10 @@ export function formatRecall(root: string, hits: RecallHit[], options: { full?: 
   hits.forEach((hit, i) => {
     const f = entryFields(hit.entry);
     const indent = ' '.repeat(`${i + 1}. `.length);
-    out.push(`${i + 1}. ${paths[i]!.padEnd(width)}   ${f.track || '?'}/${f.type || '?'} · ${f.module || '?'}`);
+    const label = paths[i]!.startsWith('.dev/refs/')
+      ? `referência · ${f.feeds.join(', ') || '?'}`
+      : `${f.track || '?'}/${f.type || '?'} · ${f.module || '?'}`;
+    out.push(`${i + 1}. ${paths[i]!.padEnd(width)}   ${label}`);
     out.push(`${indent}${f.summary || '(sem summary)'}`);
     out.push(`${indent}coincidiu: ${hit.matches.map((m) => `${m.field}(${m.values.join(', ')})`).join(', ')}`);
   });

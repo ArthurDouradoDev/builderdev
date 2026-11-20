@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Problem } from '../plan/lint';
 import { PLACEHOLDERS } from './entry';
-import { INDEX_FILE, TRACKS, TRACK_DIRS, EntryParseError, bodyLines, listEntryFiles, readEntry, slugProblems, validateEntry, type Entry, type Track } from './schema';
+import { COLLECTIONS, COLLECTION_DIRS, INDEX_FILE, TRACKS, TRACK_DIRS, EntryParseError, bodyLines, listEntryFiles, readEntry, slugProblems, validateEntry, validateReference, type Entry, type Collection, type Track } from './schema';
 import { INDEX_MAX_LINES, buildIndex, indexLineCount } from './reindex';
 
 export const ENTRY_MAX_LINES = 40;
@@ -14,11 +14,12 @@ export interface MemoryReport {
   problems: Problem[];
 }
 
-const DIR_TRACKS: Record<string, Track> = { memory: 'conhecimento', errors: 'bug' };
+const DIR_TRACKS: Record<string, Collection> = { memory: 'conhecimento', errors: 'bug', refs: 'refs' };
 
 /** Trilha esperada pela pasta do arquivo (`memory/` ou `errors/`); `null` fora delas. */
-export function trackOfPath(path: string): Track | null {
-  return DIR_TRACKS[basename(dirname(resolve(path)))] ?? null;
+export function trackOfPath(path: string): Collection | null {
+  const directory = basename(dirname(resolve(path)));
+  return Object.hasOwn(DIR_TRACKS, directory) ? DIR_TRACKS[directory]! : null;
 }
 
 /** Arquivo de entrada: `.md` dentro de uma pasta `memory/` ou `errors/`, exceto o índice gerado. */
@@ -28,12 +29,12 @@ export function isEntryPath(path: string): boolean {
 
 /** Problemas de uma entrada isolada: schema, nome do arquivo, pasta da trilha, tamanho e texto do modelo esquecido. */
 export function lintEntry(entry: Entry): Problem[] {
-  const problems = validateEntry(entry);
+  const expected = trackOfPath(entry.path);
+  const problems = expected === 'refs' ? validateReference(entry) : validateEntry(entry);
   for (const message of slugProblems(entry.slug)) problems.push({ line: 1, severity: 'erro', code: 'slug-invalid', message });
 
-  const expected = trackOfPath(entry.path);
   const track = entry.frontmatter.track;
-  if (expected && (TRACKS as readonly unknown[]).includes(track) && track !== expected) {
+  if (expected && expected !== 'refs' && (TRACKS as readonly unknown[]).includes(track) && track !== expected) {
     problems.push({
       line: entry.fieldLines.track ?? 1,
       severity: 'erro',
@@ -62,7 +63,7 @@ export function lintEntry(entry: Entry): Problem[] {
  * e o orçamento do índice é checado nas pastas onde há algum alvo.
  */
 export function lintMemory(root: string, targets?: string[]): MemoryReport[] {
-  const dirs = TRACKS.map((track) => ({ track, dir: resolve(root, TRACK_DIRS[track]) }));
+  const dirs = COLLECTIONS.map((track) => ({ track, dir: resolve(root, COLLECTION_DIRS[track]) }));
   const projectFiles = dirs.flatMap(({ dir }) => listEntryFiles(dir).map((f) => resolve(f)));
   const targetFiles = targets ? targets.map((t) => resolve(t)) : projectFiles;
 
@@ -77,7 +78,7 @@ export function lintMemory(root: string, targets?: string[]): MemoryReport[] {
     }
   }
 
-  const corpus = corpusProblems([...entries.values()]);
+  const corpus = corpusProblems([...entries.values()].filter((entry) => trackOfPath(entry.path) !== 'refs'));
   const out: MemoryReport[] = targetFiles.map((file) => {
     const entry = entries.get(file);
     const problems = entry ? [...lintEntry(entry), ...(corpus.get(file) ?? [])].sort((a, b) => a.line - b.line) : (reports.get(file) ?? []);
@@ -85,6 +86,7 @@ export function lintMemory(root: string, targets?: string[]): MemoryReport[] {
   });
 
   for (const { track, dir } of dirs) {
+    if (track === 'refs') continue;
     if (targets && !targetFiles.some((f) => dirname(f) === dir)) continue;
     const inDir = [...entries.values()].filter((e) => dirname(resolve(e.path)) === dir);
     const lines = indexLineCount(buildIndex(track, inDir));

@@ -7,9 +7,9 @@ argument-hint: "[arquivos de memória além dos que o reconhecimento achar]"
 
 # Setup de um projeto existente
 
-Migre este projeto para o BuilderDev seguindo os onze passos abaixo, nesta ordem. Arquivos de memória indicados pelo usuário (pode estar vazio): $ARGUMENTS
+Siga os onze passos em ordem. Arquivos de memória indicados pelo usuário: $ARGUMENTS
 
-Decida pelos arquivos e registre como premissa o que inferir; a única parada é a do projeto sem código, no passo 3.
+Decida pelos arquivos e registre o que inferir em Premissas.
 
 Antes do passo 1, confira com `git status` o repositório e a branch. Sem repositório, rode `git init`; na branch principal, rode `git switch -c chore/builderdev-setup`. Avise em uma linha e siga; com a árvore suja, commite só os arquivos do setup.
 
@@ -115,6 +115,8 @@ git commit -m "chore: remove MEMORY.md e ERRORS.md migrados para .dev/" -- MEMOR
 Inclua os outros arquivos de memória migrados no passo 4, e só os que existiam. O conteúdo continua no histórico do git.
 
 ## 9. Valide e instale os hooks
+
+Mapeie os papéis conforme `${CLAUDE_PLUGIN_ROOT}/skills/setup/papeis.md`.
 
 ```bash
 builderdev lint

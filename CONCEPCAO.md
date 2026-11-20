@@ -106,6 +106,8 @@ O campo `type` aceita `feature`, `bugfix`, `refactor`, `ui`, `performance`, `mig
 
 Cada fase pode declarar `gates` com `seguranca`, `performance`, `design` ou `ux`. O comando `builderdev gates <caminhos...>` sugere portões pelos arquivos da fase, e o lint avisa quando uma sugestão falta. Declare `gates: []` para dispensar todas as sugestões daquela fase.
 
+O campo `skills` da fase lista papéis de trabalho. Se omitido, herda `roles` do perfil. Cada portão também acrescenta o papel de mesmo nome. A fase usa a skill indicada em `.dev/skills.yml` ou o checklist correspondente em `templates/gates/`. O `brief` e o contexto de abertura mostram só a resolução da fase, e a nota `Auditoria:` continua registrando o resultado por portão.
+
 ### 3.2 Corpo — o que o humano lê
 
 Títulos fixos, em ordem fixa, derivados do prompt de planejamento que já funciona na prática:
@@ -220,6 +222,9 @@ CLAUDE.md / AGENTS.md    shim de 1–3 linhas: @.dev/CLAUDE.md (hosts não leem 
     index.md             GERADO · gitignored
     grafo-de-imports.md  slug · problema, porquê, referências
   plans/                 planos no formato da §3 (sem active/ e done/: status é derivado)
+  refs/                  notas de pesquisa versionadas · fora do contexto da sessão
+    index.md             GERADO · gitignored
+  skills.yml             mapa de papéis e motivos · versionado
   templates/plan.md      copiado do plugin pelo /setup
   builderdev.json        versão do plugin e hashes do que ele entregou (§4.5) · versionado
   map.md
@@ -231,7 +236,9 @@ CLAUDE.md / AGENTS.md    shim de 1–3 linhas: @.dev/CLAUDE.md (hosts não leem 
 
 **Frontmatter das ideias** *(rev. 2)*: `summary` (vira a linha do índice), `tags`, `module` (opcional), `created` e, se necessário, `priority`. Um arquivo por ideia, e não um `IDEAS.md` único, pelos mesmos motivos que derrubaram o monólito na §1: crescimento sem fim e conflito de merge. O `index.md` de ideias **não** entra na abertura de sessão; ideias só entram sob demanda, via `/plan` ou `/recall`.
 
-**Índices gerados:** `builderdev reindex` monta `index.md` a partir do frontmatter, e o hook de sessão regenera a cada abertura. Ninguém edita e o arquivo fica fora do git, então não apodrece nem gera conflito de merge.
+**Índices gerados:** `builderdev reindex` monta cada `index.md` a partir do frontmatter. O hook de sessão regenera os de memória e erros a cada abertura. Os índices ficam fora do git.
+
+**Biblioteca de referências.** Cada nota em `.dev/refs/` registra `source` (URL), `read` (data), `revision` (commit ou versão, opcional), `summary`, `tags` e `feeds` (papéis ou tipos de plano). O lint limita o corpo a 40 linhas. Perfis com `research: true` consultam o índice antes de pesquisar fora, e `builderdev recall --refs <termos>` busca só nessa biblioteca.
 
 **Abertura de sessão:** `CLAUDE.md` + estado injetado pelo hook + os dois `index.md` ≈ **3k tokens**, no lugar dos 33–71k atuais. O resto entra sob demanda.
 
@@ -281,6 +288,8 @@ Padrão obrigatório dos auditores: **script coleta evidência, modelo só julga
 - `/refresh [escopo]` *(novo)* — manutenção contra o apodrecimento, adaptado do `ce-compound-refresh`. Cada entrada recebe um de cinco desfechos: **Keep, Update, Consolidate, Replace, Delete**. Não existe `_archived/`: o git é o arquivo. Idade sozinha não é obsolescência; afirmação não verificável não é falsa. Delete automático só quando a implementação sumiu, o problema sumiu e nenhuma entrada depende dela.
 
 ### 4.4 Regras de escrita das skills e do CLAUDE.md
+
+`builderdev skills [--json]` inventaria os arquivos `SKILL.md` do projeto, do usuário e dos plugins instalados pelo Claude Code. A cópia em `.dev/.local/skills.md` é local e fica fora do contexto da sessão. `/setup` e `/plan` cruzam o inventário com a stack e registram `skill` e `why` por papel em `.dev/skills.yml`. Os papéis aceitos são `design`, `identidade-visual`, `ux`, `seguranca`, `performance`, `testes` e `docs`. Instalações variam por máquina, por isso o lint emite um aviso quando o vínculo não consta do inventário local.
 
 Medidas pelas referências e aplicáveis a todo texto que o plugin coloca em contexto:
 

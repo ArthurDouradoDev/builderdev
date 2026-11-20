@@ -15,6 +15,8 @@ phases:
     title: <Título da fase>     # idêntico ao título "## f1 · ..." no corpo
     files: [<caminho/arquivo>]  # o que a IA carrega quando esta fase estiver ativa
     # gates: [seguranca]        # seguranca | performance | design | ux; [] dispensa sugestões dos caminhos
+    # skills: [testes]          # papéis; ausente = roles do perfil; portões acrescentam seus papéis
+    # papéis: design | identidade-visual | ux | seguranca | performance | testes | docs
     verify: ["<comando que prova que funciona>"]   # o hook Stop roda estes comandos
     commit_msg: "<tipo>: <texto curto>"            # feat | fix | refactor | test | docs | chore | perf | style | build | ci
   # - id: f2

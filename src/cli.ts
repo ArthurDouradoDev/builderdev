@@ -31,6 +31,8 @@ import { formatLostTrailer, recordPhase } from './plan/record';
 import { awaitingRefs, formatPlanStatus, pacePlan, planStatusSafe, readPace, readPlanLog } from './plan/status';
 import { buildProjectReport, formatProjectReport } from './report';
 import { postCommit } from './post-commit';
+import { discoverSkills, formatSkills, indexSkills } from './skills/index';
+import { readRoles, ROLES_FILE } from './skills/roles';
 import { clearState, readState, startPhase } from './state';
 import { buildReport, formatReport as formatStats, isIsoDate } from './stats/report';
 import { applySync, checkSync, formatCheck } from './sync';
@@ -39,7 +41,7 @@ import { defaultProjectsDir } from './stats/transcripts';
 const USAGE = `uso: builderdev <comando> [opções]
 
 comandos:
-  lint [caminhos...]          valida planos, entradas de memory/ e errors/, o .dev/CLAUDE.md e as notas de retomada
+  lint [caminhos...]          valida planos, memória, erros, referências, papéis de skills, .dev/CLAUDE.md e notas de retomada
                               (padrão: o projeto inteiro); sai com 1 se houver erro
   init [pasta]                cria a estrutura .dev/ no projeto (padrão: pasta atual)
   sync [--check] [--json]     compara com o plugin instalado o que ele copiou para o projeto e atualiza
@@ -48,8 +50,10 @@ comandos:
        [--keep-all]           mantém a versão do projeto de todos os itens em conflito
   entry new --track conhecimento|bug --slug <slug>
                               cria a entrada em .dev/memory/ ou .dev/errors/, pronta para preencher
-  reindex                     gera .dev/memory/index.md e .dev/errors/index.md a partir do frontmatter
-  recall <termos...> [--full] busca entradas pelo frontmatter; --full imprime as 3 primeiras inteiras
+  skills [--json]             lista skills instaladas e atualiza .dev/.local/skills.md
+  reindex                     gera os índices de .dev/{memory,errors,refs}/ a partir do frontmatter
+  recall <termos...> [--full] [--refs]
+                              busca entradas pelo frontmatter; --refs busca só referências; --full imprime até 3 inteiras
   status [plano] [--json]     status de cada fase, derivado dos commits com os trailers Plan-Step (entregue)
                               e Plan-Approve (concluída), com a previsão de entrega pelo ritmo das fases entregues
          [--all]              considera commits de todas as branches, não só de HEAD
@@ -99,6 +103,8 @@ const commands: Record<string, Command> = {
     const entries: string[] = [];
     const claudeMds: string[] = [];
     const notes: string[] = [];
+    const rolesPath = join(root, ROLES_FILE);
+    let lintRoles = !positionals.length && existsSync(rolesPath);
     let missing = 0;
     if (!positionals.length && existsSync(join(root, PLANS_DIR))) plans.push(...mdFiles(join(root, PLANS_DIR)));
     for (const target of positionals) {
@@ -109,7 +115,8 @@ const commands: Record<string, Command> = {
         continue;
       }
       for (const file of statSync(abs).isDirectory() ? mdFiles(abs) : [abs]) {
-        if (isEntryPath(file)) entries.push(file);
+        if (relative(rolesPath, file) === '') lintRoles = true;
+        else if (isEntryPath(file)) entries.push(file);
         else if (isNotePath(file)) notes.push(file);
         else if (trackOfPath(file)) continue; // index.md gerado
         else if (basename(file) === 'CLAUDE.md') claudeMds.push(file);
@@ -122,6 +129,10 @@ const commands: Record<string, Command> = {
       ...(positionals.length ? (entries.length ? lintMemory(root, entries) : []) : lintMemory(root)),
       ...claudeMds.map((file) => ({ file, problems: lintClaudeMd(file) })),
       ...(positionals.length ? notes.map((file) => ({ file, problems: lintNote(readFileSync(file, 'utf8')) })) : lintNotes(root)),
+      ...(lintRoles ? [{
+        file: rolesPath,
+        problems: readRoles(root, new Set(discoverSkills(root).map(({ id }) => id))).problems,
+      }] : []),
     ].map((r) => ({ ...r, file: relative(cwd, r.file).split(sep).join('/') }));
     if (!reports.length) {
       if (!missing) console.log('nada a validar: nenhum plano nem entrada de memória encontrado');
@@ -270,14 +281,21 @@ const commands: Record<string, Command> = {
     const root = findProjectRoot();
     const ref = positionals[0] ? parsePhaseRef(positionals[0]) : readState(root);
     if (!ref) throw new ProjectError('nenhuma fase ativa: use builderdev start <plano>/<fase> ou builderdev brief <plano>/<fase>');
-    process.stdout.write(brief(findPlan(root, ref.plan), ref.phase));
+    process.stdout.write(brief(findPlan(root, ref.plan), ref.phase, root));
+    return 0;
+  },
+
+  skills(args) {
+    const { values } = parseArgs({ args, allowPositionals: false, options: { json: { type: 'boolean' } } });
+    const skills = indexSkills(findProjectRoot());
+    process.stdout.write(values.json ? `${JSON.stringify(skills, null, 2)}\n` : formatSkills(skills));
     return 0;
   },
 
   reindex(args) {
     parseArgs({ args, allowPositionals: false, options: {} });
     const results = reindex(findProjectRoot());
-    if (!results.length) throw new ProjectError('nem .dev/memory nem .dev/errors existem: rode builderdev init');
+    if (!results.length) throw new ProjectError('nenhuma pasta de memória, erros ou referências encontrada: rode builderdev init');
     let failed = false;
     for (const r of results) {
       const count = `${r.entries} ${r.entries === 1 ? 'entrada' : 'entradas'}`;
@@ -301,11 +319,11 @@ const commands: Record<string, Command> = {
   },
 
   recall(args) {
-    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { full: { type: 'boolean' } } });
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { full: { type: 'boolean' }, refs: { type: 'boolean' } } });
     const terms = parseTerms(positionals);
-    if (!terms.length) throw new UsageError('uso: builderdev recall <termos...> [--full]');
+    if (!terms.length) throw new UsageError('uso: builderdev recall <termos...> [--full] [--refs]');
     const root = findProjectRoot();
-    const hits = recall(root, terms);
+    const hits = recall(root, terms, undefined, { refs: values.refs });
     console.log(hits.length ? formatRecall(root, hits, { full: values.full }) : `nenhuma entrada coincide com: ${terms.join(' ')}`);
     return 0;
   },

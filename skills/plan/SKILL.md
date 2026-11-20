@@ -26,7 +26,9 @@ Escolha o tipo pela entrega principal combinada na conversa. Use `feature` para 
 
 **Parada (negocio):** se dois tipos levam a entregas materialmente diferentes e as decisões da conversa não desempataram, mostre a diferença e pergunte qual é a entrega principal.
 
-Diga em uma linha como entendeu a mudança, por exemplo “Entendi como refactor”. Registre o tipo e o motivo em `## Premissas`. Leia apenas `${CLAUDE_PLUGIN_ROOT}/templates/types/<tipo>.md` e siga as seções e orientações do perfil. Com `research: true`, consulte referências relevantes para a mudança e cite as fontes na seção pedida pelo perfil.
+Diga em uma linha como entendeu a mudança, por exemplo “Entendi como refactor”. Registre o tipo e o motivo em `## Premissas`. Leia apenas `${CLAUDE_PLUGIN_ROOT}/templates/types/<tipo>.md` e siga as seções e orientações do perfil.
+
+Com `research: true`, siga `${CLAUDE_PLUGIN_ROOT}/skills/plan/referencias.md` antes de pesquisar fora.
 
 ## 4. Preencha o template
 
@@ -45,6 +47,7 @@ O plano pronto tem:
 - **`needs`** só quando há paralelismo real. Sem `needs`, a fase depende da anterior.
 - **`files`**: arquivos e pastas que a fase cria ou altera; é o que será carregado quando ela estiver ativa.
 - O campo **`gates`** reúne os portões padrão do perfil que se aplicam à fase e os sugeridos por `builderdev gates <caminhos de files...>`. Execute o comando para os caminhos de cada fase. Se dispensar todos os sugeridos, declare `gates: []` e registre o motivo em `## Premissas`.
+- Declare **`skills`** com os papéis do perfil que se aplicam à fase (por padrão, todos os papéis do perfil). Cada portão também aciona seu papel. Use `skills: []` se a fase só precisar dos papéis trazidos pelos portões.
 - **`verify`**: comandos que já existem no projeto (ou que a própria fase cria), rodam sem interação e falham quando algo está errado.
 - **`commit_msg`** no formato `tipo: texto curto`, com tipo `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`, `style`, `build` ou `ci`.
 - **`## Contexto`** com 2 a 4 linhas sobre por que o plano existe, tiradas da conversa.
@@ -53,6 +56,10 @@ O plano pronto tem:
 - **`## Restrições herdadas`**: se existirem `.dev/memory/index.md` ou `.dev/errors/index.md`, leia os índices e liste só as entradas que se aplicam, com link. Se nenhuma se aplica, omita a seção.
 - **Em cada fase:** `### Objetivo` com até 3 linhas em linguagem simples; `### Escopo` com `#### Código` e, quando houver, `#### Interface` e `#### Testes` (omita o título que não se aplica); `### Validação visual` com o checklist, um item por linha começando por `(auto)` (a IA executa e anota a evidência: comando, teste, saída do CLI) ou `(humano)` (exige olho: aparência, sensação de uso, decisão de gosto). Prefira `(auto)` sempre que um comando prove o item; item sem marcador conta como `(humano)`.
 - **Só estrutura e prosa.** O status de cada fase vem dos commits, então o plano fica sem campos de status, hashes e caixas marcadas.
+
+Para os papéis necessários sem dono em `.dev/skills.yml`, rode `builderdev skills` e compare as candidatas com a stack e as convenções do projeto. Acrescente ao mapa versionado cada papel com `skill` (o identificador listado, com prefixo se houver) e `why` (a evidência da escolha). Preserve os demais vínculos. Papel sem candidata vira premissa, com a indicação do checklist do plugin.
+
+**Parada (gosto):** se duas skills instaladas disputam um papel necessário e a stack e as convenções não dão uma diferença objetiva, mostre as duas abordagens e peça a preferência.
 
 ## 5. Grave o arquivo
 
@@ -63,5 +70,7 @@ Grave em `.dev/plans/<id>.md`. Se a pasta `.dev/` não existir, rode `builderdev
 ## 6. Valide com o lint
 
 Rode `builderdev lint .dev/plans/<id>.md`. Corrija cada erro apontado e rode de novo, até a última linha mostrar `0 erros`. Corrija também os avisos, a menos que haja motivo claro para mantê-los.
+
+Se alterou `.dev/skills.yml`, valide-o também com `builderdev lint .dev/skills.yml`.
 
 Termine respondendo com o caminho do arquivo, a lista de fases (`id · título`), uma por linha, e as premissas. Sem `target`, acrescente a previsão pelo ritmo (a linha do plano em `builderdev status <id>`) e como definir a meta: `target: AAAA-MM-DD` no frontmatter.

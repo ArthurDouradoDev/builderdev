@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { brief } from '../../src/plan/brief';
+import { pluginTemplatesDir } from '../../src/init';
 import { findPlan } from '../../src/plan/find';
 import { startPhase } from '../../src/state';
 import { buildCli, runCli, type BuiltCli } from '../helpers/cli';
@@ -51,6 +52,9 @@ describe('brief', { timeout: 30_000 }, () => {
         '  verify: ["npm test -- f2"]',
         '  commit_msg: "feat: entrega da f2"',
         '```',
+        '',
+        'Skills da fase: testes → checklist (testes.md)',
+        `- testes · ${join(pluginTemplatesDir(), 'gates', 'testes.md')}`,
         '',
         '## f2 · Segunda',
         '',
@@ -138,7 +142,7 @@ describe('builderdev brief (CLI)', { timeout: 30_000 }, () => {
     startPhase(root, 'demo/f2');
     const active = runCli(cli, root, 'brief');
     expect(active.status).toBe(0);
-    expect(active.stdout).toBe(brief(findPlan(root, 'demo'), 'f2'));
+    expect(active.stdout).toBe(brief(findPlan(root, 'demo'), 'f2', root).replace(pluginTemplatesDir(), join(cliDir, 'templates')));
 
     expect(runCli(cli, root, 'brief', 'demo/f1').stdout).toContain('## f1 · Primeira');
   });
@@ -150,6 +154,17 @@ describe('builderdev brief (CLI)', { timeout: 30_000 }, () => {
     expect(result.stdout).toContain(join(cliDir, 'templates', 'gates', 'seguranca.md'));
     expect(result.stdout).toContain(join(cliDir, 'templates', 'gates', 'ux.md'));
     expect(result.stdout).toContain('Auditoria: seguranca <resultado> · ux <resultado>');
+  });
+
+  it('resolve papéis explícitos e portões pelo mapa do projeto, com fallback por papel', () => {
+    writePlan(root, 'demo', planSource('demo', [{ id: 'f1', skills: ['design'], gates: ['seguranca', 'ux'] }]));
+    writeFileSync(join(root, '.dev/skills.yml'), 'design:\n  skill: frontend-design\n  why: front em React\nseguranca:\n  skill: review:security\n  why: autenticação na API\n');
+    const result = runCli(cli, root, 'brief', 'demo/f1');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Skills da fase: design → frontend-design · seguranca → review:security · ux → checklist (ux.md)');
+    expect(result.stdout).toContain('- seguranca · review:security (checklist se indisponível:');
+    expect(result.stdout).toContain('Auditoria: seguranca <resultado> · ux <resultado>');
+    expect(result.stdout).not.toContain('testes →');
   });
 
   it('gates sugere os portões como lista que pode ser usada no YAML', () => {

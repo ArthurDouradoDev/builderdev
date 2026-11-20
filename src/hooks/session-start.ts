@@ -11,6 +11,7 @@ import { nextPhases, nextPlans, nextState } from '../plan/next';
 import { injectableNote, notePath, readResumeNote } from '../plan/notes';
 import { outlook, deadlineText } from '../plan/pace';
 import type { Plan } from '../plan/parse';
+import { phaseSkillsLine, resolvePhaseSkills } from '../plan/phase-skills';
 import { changedFiles } from '../plan/scope';
 import { PRIORITY_LABEL, awaitingRefs, pacePlan, planStatusSafe, readPace, readPlanLog } from '../plan/status';
 import { readState, releaseStuckState, type StuckState } from '../state';
@@ -35,7 +36,7 @@ export interface SessionStartResult {
  */
 export function sessionStart(root: string, input: HookInput, now = new Date()): SessionStartResult {
   try {
-    reindex(root);
+    reindex(root, TRACKS);
   } catch {
     // Um índice que não pôde ser regenerado não impede a sessão; o que estiver em disco é injetado.
   }
@@ -112,6 +113,8 @@ function phaseLines(root: string): string[] {
     const entry = findPlan(root, state.plan);
     const phase = findPhase(entry, state.phase);
     const lines = [`${prefix}fase ativa ${ref} - ${phase.title}`];
+    const skills = phaseSkillsLine(resolvePhaseSkills(root, entry.plan, phase.yaml));
+    if (skills) lines.push(skills);
     const objective = phaseObjective(entry.plan, phase.id);
     if (objective) lines.push(`Objetivo: ${objective}`);
     const files = textList(phase.yaml.data.files);

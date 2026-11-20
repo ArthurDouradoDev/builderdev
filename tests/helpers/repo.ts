@@ -79,6 +79,7 @@ export interface PhaseSpec {
   commitMsg?: string;
   files?: string[];
   gates?: string[];
+  skills?: string[];
   verify?: string[];
 }
 
@@ -91,6 +92,7 @@ export function planSource(id: string, phases: PhaseSpec[]): string {
     ...(p.needs ? [`    needs: [${p.needs.join(', ')}]`] : []),
     `    files: ${p.files ? JSON.stringify(p.files) : `[src/${p.id}.ts]`}`,
     ...(p.gates ? [`    gates: ${JSON.stringify(p.gates)}`] : []),
+      ...(p.skills ? [`    skills: ${JSON.stringify(p.skills)}`] : []),
     `    verify: ${JSON.stringify(p.verify ?? [`npm test -- ${p.id}`])}`,
     `    commit_msg: "${p.commitMsg ?? `feat: entrega da ${p.id}`}"`,
   ]);

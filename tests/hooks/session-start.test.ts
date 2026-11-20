@@ -80,18 +80,19 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
     expect(output.hookSpecificOutput.hookEventName).toBe('SessionStart');
 
     const lines = output.hookSpecificOutput.additionalContext.split('\n');
-    expect(lines.slice(0, 5)).toEqual([
+    expect(lines.slice(0, 6)).toEqual([
       '[builderdev] branch main · fase ativa demo/f2 - Segunda',
+      'Skills da fase: testes → checklist (testes.md)',
       'Objetivo: Texto exclusivo da f2.',
       'Arquivos: src/f2.ts, tests/f2/',
       'Verificação: npm run typecheck · npx vitest run tests/f2',
       'Detalhes da fase: builderdev brief',
     ]);
-    expect(lines[5]).toBe('Últimos commits:');
-    expect(lines[6]).toMatch(/^ {2}[0-9a-f]{7,} chore: aprova demo\/f1$/);
-    expect(lines[7]).toMatch(/^ {2}[0-9a-f]{7,} feat: primeira fase$/);
-    expect(lines[8]).toBe('Mudanças não commitadas (git diff --stat):');
-    expect(lines[9]).toMatch(/src\/f2\.ts \| 3 /);
+    expect(lines[6]).toBe('Últimos commits:');
+    expect(lines[7]).toMatch(/^ {2}[0-9a-f]{7,} chore: aprova demo\/f1$/);
+    expect(lines[8]).toMatch(/^ {2}[0-9a-f]{7,} feat: primeira fase$/);
+    expect(lines[9]).toBe('Mudanças não commitadas (git diff --stat):');
+    expect(lines[10]).toMatch(/src\/f2\.ts \| 3 /);
     expect(lines).toContain('Memória (2 entradas, .dev/memory/index.md):');
     expect(lines).toContain('Erros (2 entradas, .dev/errors/index.md):');
     expect(lines).toContain(
@@ -115,6 +116,17 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
     expect(metrics(root).map((m) => m.source)).toEqual(['startup', 'compact']);
   });
 
+  it('inclui os papéis da fase ativa sem trazer os índices de skills e referências', () => {
+    writePlan(root, 'demo', planSource('demo', [PHASES[0]!, { ...PHASES[1]!, skills: ['design'], gates: ['ux'] }]));
+    writeFileSync(join(root, '.dev/skills.yml'), 'design:\n  skill: frontend-design\n  why: front em React\n');
+    writeFileSync(join(root, '.dev/.local/skills.md'), '- OUTRA-SKILL\n');
+    writeFileSync(join(root, '.dev/refs/index.md'), '- OUTRA-REFERÊNCIA\n');
+    const context = sessionStart(root, { source: 'startup' }).context;
+    expect(context).toContain('Skills da fase: design → frontend-design · ux → checklist (ux.md)');
+    expect(context).not.toMatch(/OUTRA-SKILL|OUTRA-REFERÊNCIA/);
+    expect(context.length).toBeLessThanOrEqual(CONTEXT_MAX);
+  });
+
   it('sem fase ativa, diz isso e ainda injeta commits e índices', () => {
     rmSync(join(root, '.dev/.local/state.json'));
 
@@ -133,7 +145,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
     uninstallHook(root);
     const lines = buildContext(root).split('\n');
 
-    expect(lines.slice(4, 6)).toEqual([
+    expect(lines.slice(5, 7)).toEqual([
       'Detalhes da fase: builderdev brief',
       'Aviso: git hook prepare-commit-msg ausente; os commits saem sem o trailer Plan-Step (builderdev hooks install)',
     ]);
@@ -148,7 +160,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
     writeFileSync(join(root, SYNC_FILE), JSON.stringify({ version: '0.0.1', synced: '2026-01-01', managed: {} }));
     expect(versionLine()).toBe(`Aviso: projeto no builderdev 0.0.1, plugin ${plugin}; /builderdev:sync compara e atualiza`);
     // Logo depois das linhas da fase.
-    expect(buildContext(root).split('\n')[5]).toBe(versionLine());
+    expect(buildContext(root).split('\n')[6]).toBe(versionLine());
 
     writeFileSync(join(root, SYNC_FILE), JSON.stringify({ version: null, synced: '2026-01-01', managed: {} }));
     expect(versionLine()).toContain('projeto com sincronização pendente');
@@ -169,7 +181,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
 
       const lines = buildContext(root).split('\n');
 
-      expect(lines.slice(3, 6)).toEqual([
+      expect(lines.slice(4, 7)).toEqual([
         'Verificação: npm run typecheck · npx vitest run tests/f2',
         `${PREFIX}Parou: no cálculo de folga · Próximo: tratar plano sem meta · Trava: nada · Confiança: média`,
         'Detalhes da fase: builderdev brief',
@@ -253,7 +265,7 @@ describe('hook SessionStart', { timeout: 30_000 }, () => {
 
     it('plano atrasado gera a linha Atenção, logo depois das linhas da fase', () => {
       setMeta('target: 2026-10-01');
-      expect(lines().slice(4, 6)).toEqual(['Detalhes da fase: builderdev brief', 'Atenção: demo atrasado: meta 01/10']);
+      expect(lines().slice(5, 7)).toEqual(['Detalhes da fase: builderdev brief', 'Atenção: demo atrasado: meta 01/10']);
 
       rmSync(join(root, '.dev/.local/state.json'));
       expect(lines().slice(1, 3)).toEqual(['Próximo: demo/f2 - Segunda (atrasado)', 'Atenção: demo atrasado: meta 01/10']);

@@ -248,7 +248,7 @@ describe('applySync', { timeout: 30_000 }, () => {
 
     const { actions } = applySync(root, v1, { now: NOW });
 
-    expect(actions).toEqual([`criado      ${TEMPLATE_FILE}`, 'atualizado  .gitignore (.dev/memory/index.md, .dev/errors/index.md)']);
+    expect(actions).toEqual([`criado      ${TEMPLATE_FILE}`, 'atualizado  .gitignore (.dev/memory/index.md, .dev/errors/index.md, .dev/refs/index.md)']);
     expect(readFileSync(join(root, TEMPLATE_FILE), 'utf8')).toBe('template v1\n');
   });
 

@@ -49,9 +49,9 @@ var require_identity = __commonJS({
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap3 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap4 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
-    var isScalar3 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isScalar4 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
     var isSeq2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
@@ -73,7 +73,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    var hasAnchor = (node) => (isScalar3(node) || isCollection(node)) && !!node.anchor;
+    var hasAnchor = (node) => (isScalar4(node) || isCollection(node)) && !!node.anchor;
     exports.ALIAS = ALIAS;
     exports.DOC = DOC;
     exports.MAP = MAP;
@@ -85,10 +85,10 @@ var require_identity = __commonJS({
     exports.isAlias = isAlias;
     exports.isCollection = isCollection;
     exports.isDocument = isDocument;
-    exports.isMap = isMap3;
+    exports.isMap = isMap4;
     exports.isNode = isNode;
     exports.isPair = isPair;
-    exports.isScalar = isScalar3;
+    exports.isScalar = isScalar4;
     exports.isSeq = isSeq2;
   }
 });
@@ -3999,10 +3999,10 @@ var require_resolve_block_map = __commonJS({
       let offset = bm.offset;
       let commentEnd = null;
       for (const collItem of bm.items) {
-        const { start, key: key2, sep: sep6, value } = collItem;
+        const { start, key: key2, sep: sep7, value } = collItem;
         const keyProps = resolveProps.resolveProps(start, {
           indicator: "explicit-key-ind",
-          next: key2 ?? sep6?.[0],
+          next: key2 ?? sep7?.[0],
           offset,
           onError,
           parentIndent: bm.indent,
@@ -4016,7 +4016,7 @@ var require_resolve_block_map = __commonJS({
             else if ("indent" in key2 && key2.indent !== bm.indent)
               onError(offset, "BAD_INDENT", startColMsg);
           }
-          if (!keyProps.anchor && !keyProps.tag && !sep6) {
+          if (!keyProps.anchor && !keyProps.tag && !sep7) {
             commentEnd = keyProps.end;
             if (keyProps.comment) {
               if (map.comment)
@@ -4040,7 +4040,7 @@ var require_resolve_block_map = __commonJS({
         ctx.atKey = false;
         if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        const valueProps = resolveProps.resolveProps(sep6 ?? [], {
+        const valueProps = resolveProps.resolveProps(sep7 ?? [], {
           indicator: "map-value-ind",
           next: value,
           offset: keyNode.range[2],
@@ -4056,7 +4056,7 @@ var require_resolve_block_map = __commonJS({
             if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
               onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep6, null, valueProps, onError);
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep7, null, valueProps, onError);
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
@@ -4147,7 +4147,7 @@ var require_resolve_end = __commonJS({
       let comment = "";
       if (end) {
         let hasSpace = false;
-        let sep6 = "";
+        let sep7 = "";
         for (const token of end) {
           const { source, type } = token;
           switch (type) {
@@ -4161,13 +4161,13 @@ var require_resolve_end = __commonJS({
               if (!comment)
                 comment = cb;
               else
-                comment += sep6 + cb;
-              sep6 = "";
+                comment += sep7 + cb;
+              sep7 = "";
               break;
             }
             case "newline":
               if (comment)
-                sep6 += source;
+                sep7 += source;
               hasSpace = true;
               break;
             default:
@@ -4197,9 +4197,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap3 = fc.start.source === "{";
-      const fcName = isMap3 ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap3 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const isMap4 = fc.start.source === "{";
+      const fcName = isMap4 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap4 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -4210,18 +4210,18 @@ var require_resolve_flow_collection = __commonJS({
       let offset = fc.offset + fc.start.source.length;
       for (let i = 0; i < fc.items.length; ++i) {
         const collItem = fc.items[i];
-        const { start, key: key2, sep: sep6, value } = collItem;
+        const { start, key: key2, sep: sep7, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
           indicator: "explicit-key-ind",
-          next: key2 ?? sep6?.[0],
+          next: key2 ?? sep7?.[0],
           offset,
           onError,
           parentIndent: fc.indent,
           startOnNewline: false
         });
         if (!props.found) {
-          if (!props.anchor && !props.tag && !sep6 && !value) {
+          if (!props.anchor && !props.tag && !sep7 && !value) {
             if (i === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
             else if (i < fc.items.length - 1)
@@ -4235,7 +4235,7 @@ var require_resolve_flow_collection = __commonJS({
             offset = props.end;
             continue;
           }
-          if (!isMap3 && ctx.options.strict && utilContainsNewline.containsNewline(key2))
+          if (!isMap4 && ctx.options.strict && utilContainsNewline.containsNewline(key2))
             onError(
               key2,
               // checked by containsNewline()
@@ -4275,8 +4275,8 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap3 && !sep6 && !props.found) {
-          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep6, null, props, onError);
+        if (!isMap4 && !sep7 && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep7, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
           if (isBlock(value))
@@ -4288,7 +4288,7 @@ var require_resolve_flow_collection = __commonJS({
           if (isBlock(key2))
             onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
           ctx.atKey = false;
-          const valueProps = resolveProps.resolveProps(sep6 ?? [], {
+          const valueProps = resolveProps.resolveProps(sep7 ?? [], {
             flow: fcName,
             indicator: "map-value-ind",
             next: value,
@@ -4298,9 +4298,9 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap3 && !props.found && ctx.options.strict) {
-              if (sep6)
-                for (const st of sep6) {
+            if (!isMap4 && !props.found && ctx.options.strict) {
+              if (sep7)
+                for (const st of sep7) {
                   if (st === valueProps.found)
                     break;
                   if (st.type === "newline") {
@@ -4317,7 +4317,7 @@ var require_resolve_flow_collection = __commonJS({
             else
               onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep6, null, valueProps, onError) : null;
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep7, null, valueProps, onError) : null;
           if (valueNode) {
             if (isBlock(value))
               onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -4330,7 +4330,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap3) {
+          if (isMap4) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -4346,7 +4346,7 @@ var require_resolve_flow_collection = __commonJS({
           offset = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap3 ? "}" : "]";
+      const expectedEnd = isMap4 ? "}" : "]";
       const [ce, ...ee] = fc.end;
       let cePos = offset;
       if (ce?.source === expectedEnd)
@@ -4497,7 +4497,7 @@ var require_resolve_block_scalar = __commonJS({
           chompStart = i + 1;
       }
       let value = "";
-      let sep6 = "";
+      let sep7 = "";
       let prevMoreIndented = false;
       for (let i = 0; i < contentStart; ++i)
         value += lines[i][0].slice(trimIndent) + "\n";
@@ -4514,24 +4514,24 @@ var require_resolve_block_scalar = __commonJS({
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
-          value += sep6 + indent.slice(trimIndent) + content;
-          sep6 = "\n";
+          value += sep7 + indent.slice(trimIndent) + content;
+          sep7 = "\n";
         } else if (indent.length > trimIndent || content[0] === "	") {
-          if (sep6 === " ")
-            sep6 = "\n";
-          else if (!prevMoreIndented && sep6 === "\n")
-            sep6 = "\n\n";
-          value += sep6 + indent.slice(trimIndent) + content;
-          sep6 = "\n";
+          if (sep7 === " ")
+            sep7 = "\n";
+          else if (!prevMoreIndented && sep7 === "\n")
+            sep7 = "\n\n";
+          value += sep7 + indent.slice(trimIndent) + content;
+          sep7 = "\n";
           prevMoreIndented = true;
         } else if (content === "") {
-          if (sep6 === "\n")
+          if (sep7 === "\n")
             value += "\n";
           else
-            sep6 = "\n";
+            sep7 = "\n";
         } else {
-          value += sep6 + content;
-          sep6 = " ";
+          value += sep7 + content;
+          sep7 = " ";
           prevMoreIndented = false;
         }
       }
@@ -4714,25 +4714,25 @@ var require_resolve_flow_scalar = __commonJS({
         trimBoth = /^[ \t]+|[ \t]+$/g;
       }
       let res = match[1].replace(trimEnd, "");
-      let sep6 = " ";
+      let sep7 = " ";
       let pos = line.lastIndex;
       while (match = line.exec(source)) {
         const lm = match[1].replace(trimBoth, "");
         if (lm === "") {
-          if (sep6 === "\n")
-            res += sep6;
+          if (sep7 === "\n")
+            res += sep7;
           else
-            sep6 = "\n";
+            sep7 = "\n";
         } else {
-          res += sep6 + lm;
-          sep6 = " ";
+          res += sep7 + lm;
+          sep7 = " ";
         }
         pos = line.lastIndex;
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
       match = last.exec(source);
-      return res + sep6 + (match?.[1] ?? "");
+      return res + sep7 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
@@ -5542,14 +5542,14 @@ var require_cst_stringify = __commonJS({
         }
       }
     }
-    function stringifyItem({ start, key: key2, sep: sep6, value }) {
+    function stringifyItem({ start, key: key2, sep: sep7, value }) {
       let res = "";
       for (const st of start)
         res += st.source;
       if (key2)
         res += stringifyToken(key2);
-      if (sep6)
-        for (const st of sep6)
+      if (sep7)
+        for (const st of sep7)
           res += st.source;
       if (value)
         res += stringifyToken(value);
@@ -5633,7 +5633,7 @@ var require_cst = __commonJS({
     var FLOW_END = "";
     var SCALAR = "";
     var isCollection = (token) => !!token && "items" in token;
-    var isScalar3 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    var isScalar4 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
     function prettyToken(token) {
       switch (token) {
         case BOM:
@@ -5717,7 +5717,7 @@ var require_cst = __commonJS({
     exports.FLOW_END = FLOW_END;
     exports.SCALAR = SCALAR;
     exports.isCollection = isCollection;
-    exports.isScalar = isScalar3;
+    exports.isScalar = isScalar4;
     exports.prettyToken = prettyToken;
     exports.tokenType = tokenType;
   }
@@ -6316,7 +6316,7 @@ var require_lexer = __commonJS({
 var require_line_counter = __commonJS({
   "node_modules/yaml/dist/parse/line-counter.js"(exports) {
     "use strict";
-    var LineCounter3 = class {
+    var LineCounter4 = class {
       constructor() {
         this.lineStarts = [];
         this.addNewLine = (offset) => this.lineStarts.push(offset);
@@ -6339,7 +6339,7 @@ var require_line_counter = __commonJS({
         };
       }
     };
-    exports.LineCounter = LineCounter3;
+    exports.LineCounter = LineCounter4;
   }
 });
 
@@ -6716,18 +6716,18 @@ var require_parser = __commonJS({
         if (this.type === "map-value-ind") {
           const prev = getPrevProps(this.peek(2));
           const start = getFirstKeyStartProps(prev);
-          let sep6;
+          let sep7;
           if (scalar.end) {
-            sep6 = scalar.end;
-            sep6.push(this.sourceToken);
+            sep7 = scalar.end;
+            sep7.push(this.sourceToken);
             delete scalar.end;
           } else
-            sep6 = [this.sourceToken];
+            sep7 = [this.sourceToken];
           const map = {
             type: "block-map",
             offset: scalar.offset,
             indent: scalar.indent,
-            items: [{ start, key: scalar, sep: sep6 }]
+            items: [{ start, key: scalar, sep: sep7 }]
           };
           this.onKeyLine = true;
           this.stack[this.stack.length - 1] = map;
@@ -6880,15 +6880,15 @@ var require_parser = __commonJS({
                 } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
                   const start2 = getFirstKeyStartProps(it.start);
                   const key2 = it.key;
-                  const sep6 = it.sep;
-                  sep6.push(this.sourceToken);
+                  const sep7 = it.sep;
+                  sep7.push(this.sourceToken);
                   delete it.key;
                   delete it.sep;
                   this.stack.push({
                     type: "block-map",
                     offset: this.offset,
                     indent: this.indent,
-                    items: [{ start: start2, key: key2, sep: sep6 }]
+                    items: [{ start: start2, key: key2, sep: sep7 }]
                   });
                 } else if (start.length > 0) {
                   it.sep = it.sep.concat(start, this.sourceToken);
@@ -7082,13 +7082,13 @@ var require_parser = __commonJS({
             const prev = getPrevProps(parent);
             const start = getFirstKeyStartProps(prev);
             fixFlowSeqItems(fc);
-            const sep6 = fc.end.splice(1, fc.end.length);
-            sep6.push(this.sourceToken);
+            const sep7 = fc.end.splice(1, fc.end.length);
+            sep7.push(this.sourceToken);
             const map = {
               type: "block-map",
               offset: fc.offset,
               indent: fc.indent,
-              items: [{ start, key: fc, sep: sep6 }]
+              items: [{ start, key: fc, sep: sep7 }]
             };
             this.onKeyLine = true;
             this.stack[this.stack.length - 1] = map;
@@ -7247,7 +7247,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument3(source, options = {}) {
+    function parseDocument4(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7273,7 +7273,7 @@ var require_public_api = __commonJS({
       } else if (options === void 0 && reviver && typeof reviver === "object") {
         options = reviver;
       }
-      const doc = parseDocument3(src, options);
+      const doc = parseDocument4(src, options);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -7309,7 +7309,7 @@ var require_public_api = __commonJS({
     }
     exports.parse = parse;
     exports.parseAllDocuments = parseAllDocuments;
-    exports.parseDocument = parseDocument3;
+    exports.parseDocument = parseDocument4;
     exports.stringify = stringify3;
   }
 });
@@ -7368,8 +7368,8 @@ var require_dist = __commonJS({
 
 // src/cli.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync22, readFileSync as readFileSync20, readdirSync as readdirSync7, statSync as statSync8 } from "node:fs";
-import { basename as basename6, delimiter, join as join28, relative as relative6, resolve as resolve10, sep as sep5 } from "node:path";
+import { existsSync as existsSync24, readFileSync as readFileSync22, readdirSync as readdirSync8, statSync as statSync8 } from "node:fs";
+import { basename as basename7, delimiter, join as join30, relative as relative7, resolve as resolve11, sep as sep6 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -7403,8 +7403,8 @@ var package_default = {
 };
 
 // src/commit-msg.ts
-import { existsSync as existsSync7, readFileSync as readFileSync8, writeFileSync as writeFileSync5 } from "node:fs";
-import { join as join8, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync8, readFileSync as readFileSync9, writeFileSync as writeFileSync5 } from "node:fs";
+import { join as join9, resolve as resolve4 } from "node:path";
 
 // src/git/log.ts
 import { execFile, execFileSync } from "node:child_process";
@@ -7431,7 +7431,7 @@ function git(args, cwd) {
 }
 var GIT_ASYNC_TIMEOUT_MS = 1e4;
 function gitAsync(args, cwd, env) {
-  return new Promise((resolve11, reject) => {
+  return new Promise((resolve12, reject) => {
     execFile(
       "git",
       args,
@@ -7444,7 +7444,7 @@ function gitAsync(args, cwd, env) {
         env: env && { ...process.env, ...env }
       },
       (err, stdout, stderr) => {
-        if (!err) return resolve11(stdout);
+        if (!err) return resolve12(stdout);
         const reason = err.killed ? `tempo esgotado (${GIT_ASYNC_TIMEOUT_MS / 1e3} s)` : gitReason({ stderr, message: err.message });
         reject(new GitError(`git ${args[0]}: ${reason}`, args));
       }
@@ -7951,8 +7951,8 @@ function isNotePath(path) {
 }
 
 // src/state.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync7, rmSync as rmSync2, writeFileSync as writeFileSync4 } from "node:fs";
-import { dirname as dirname4, join as join7 } from "node:path";
+import { existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync8, rmSync as rmSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { dirname as dirname4, join as join8 } from "node:path";
 
 // src/sync.ts
 import { createHash } from "node:crypto";
@@ -8081,8 +8081,8 @@ function display(cwd, file) {
 import { constants, copyFileSync as copyFileSync2, existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname2, join as join4, resolve as resolve3 } from "node:path";
 import { fileURLToPath } from "node:url";
-var DEV_DIRS = [".dev", ".dev/plans", ".dev/memory", ".dev/errors", ".dev/templates", ".dev/.local"];
-var IGNORED = [".dev/.local/", ".dev/memory/index.md", ".dev/errors/index.md"];
+var DEV_DIRS = [".dev", ".dev/plans", ".dev/memory", ".dev/errors", ".dev/refs", ".dev/templates", ".dev/.local"];
+var IGNORED = [".dev/.local/", ".dev/memory/index.md", ".dev/errors/index.md", ".dev/refs/index.md"];
 function pluginTemplatesDir() {
   return resolve3(dirname2(fileURLToPath(import.meta.url)), "..", "templates");
 }
@@ -8375,19 +8375,67 @@ function noteOf(item, hasRecord) {
 }
 
 // src/plan/lint.ts
-import { readFileSync as readFileSync6 } from "node:fs";
+import { readFileSync as readFileSync7 } from "node:fs";
+
+// src/skills/roles.ts
+var import_yaml2 = __toESM(require_dist(), 1);
+import { existsSync as existsSync6, readFileSync as readFileSync6 } from "node:fs";
+import { join as join6 } from "node:path";
+var ROLES = ["design", "identidade-visual", "ux", "seguranca", "performance", "testes", "docs"];
+var ROLES_FILE = ".dev/skills.yml";
+function isRole(value) {
+  return ROLES.some((role) => role === value);
+}
+function readRoles(root, installed) {
+  const roles = /* @__PURE__ */ new Map();
+  const problems = [];
+  const path = join6(root, ROLES_FILE);
+  if (!existsSync6(path)) return { roles, problems };
+  const counter = new import_yaml2.LineCounter();
+  const doc = (0, import_yaml2.parseDocument)(readFileSync6(path, "utf8"), { lineCounter: counter });
+  const issue = (offset, code, message, severity = "erro") => {
+    problems.push({ line: counter.linePos(offset).line, code, message, severity });
+  };
+  const firstError = doc.errors[0];
+  if (firstError) {
+    issue(firstError.pos[0], "roles-yaml-invalid", firstError.message.split("\n")[0]);
+  } else if (doc.contents && !(0, import_yaml2.isMap)(doc.contents)) {
+    issue(0, "roles-yaml-invalid", "skills.yml deve ser um mapa de pap\xE9is");
+  } else if ((0, import_yaml2.isMap)(doc.contents)) {
+    for (const { key: key2, value } of doc.contents.items) {
+      const offset = (0, import_yaml2.isScalar)(key2) ? key2.range?.[0] ?? 0 : 0;
+      const role = (0, import_yaml2.isScalar)(key2) ? key2.value : void 0;
+      if (!isRole(role)) {
+        issue(offset, "role-invalid", `papel "${String(role)}" inv\xE1lido. Use ${ROLES.join(", ")}`);
+        continue;
+      }
+      const skill = (0, import_yaml2.isMap)(value) ? value.get("skill") : void 0;
+      const why = (0, import_yaml2.isMap)(value) ? value.get("why") : void 0;
+      if (typeof skill !== "string" || !/^\S+$/.test(skill.trim()) || typeof why !== "string" || !why.trim()) {
+        issue(offset, "role-assignment-invalid", `${role} deve ter "skill" com o nome da skill e "why" com o motivo da escolha`);
+        continue;
+      }
+      const name = skill.trim();
+      roles.set(role, { skill: name, why: why.trim() });
+      if (installed && !installed.has(name)) {
+        issue(offset, "role-skill-missing", `${role}: skill "${name}" ausente do \xEDndice local. Confira com builderdev skills`, "aviso");
+      }
+    }
+  }
+  return { roles, problems };
+}
 
 // src/plan/types.ts
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 var PLAN_TYPES = ["feature", "bugfix", "refactor", "ui", "performance", "migracao", "investigacao"];
 function planType(value) {
   if (value === void 0) return "feature";
   return PLAN_TYPES.find((t) => t === value) ?? null;
 }
 function readPlanProfile(type) {
-  const path = join6(pluginTemplatesDir(), "types", `${type}.md`);
+  const path = join7(pluginTemplatesDir(), "types", `${type}.md`);
   const { frontmatter: { sections, gates, roles, research }, lines, bodyStartLine } = readPlan(path);
-  if (!isTextList(sections) || !isTextList(roles) || !Array.isArray(gates) || !gates.every(isGate) || typeof research !== "boolean") {
+  if (!isTextList(sections) || !Array.isArray(roles) || !roles.every(isRole) || !Array.isArray(gates) || !gates.every(isGate) || typeof research !== "boolean") {
     throw new Error(`perfil de plano inv\xE1lido em ${path}`);
   }
   return { sections, gates, roles, research, guidance: lines.slice(bodyStartLine - 1).join("\n").trim() };
@@ -8421,7 +8469,7 @@ var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 var PHASE_ID = /^f\d+$/;
 var OBJECTIVE_MAX_LINES = 3;
 function lintPlanFile(path) {
-  return lintPlanSource(readFileSync6(path, "utf8"));
+  return lintPlanSource(readFileSync7(path, "utf8"));
 }
 function lintPlanSource(source) {
   try {
@@ -8515,6 +8563,10 @@ function lintPlan(plan) {
       error(at("needs"), "needs-invalid", `${label}: "needs" deve ser uma lista de ids, ex.: [f1]`);
     }
     const gates = p.data.gates;
+    const skills = p.data.skills;
+    if (skills !== void 0 && !(Array.isArray(skills) && skills.every(isRole))) {
+      error(at("skills"), "role-invalid", `${label}: "skills" deve ser uma lista com valores entre ${ROLES.join(", ")}`);
+    }
     if (gates !== void 0 && !(Array.isArray(gates) && gates.every(isGate))) {
       error(at("gates"), "gate-invalid", `${label}: "gates" deve ser uma lista com valores entre ${GATES.join(", ")}`);
     } else if (gates?.length !== 0 && Array.isArray(p.data.files)) {
@@ -8914,10 +8966,10 @@ function awaitingRefs(statuses) {
 // src/state.ts
 var STATE_FILE = ".dev/.local/state.json";
 function readState(root) {
-  const file = join7(root, STATE_FILE);
-  if (!existsSync6(file)) return null;
+  const file = join8(root, STATE_FILE);
+  if (!existsSync7(file)) return null;
   try {
-    const data = JSON.parse(readFileSync7(file, "utf8"));
+    const data = JSON.parse(readFileSync8(file, "utf8"));
     if (typeof data.plan !== "string" || typeof data.phase !== "string") return null;
     return { plan: data.plan, phase: data.phase, startedAt: typeof data.startedAt === "string" ? data.startedAt : "" };
   } catch {
@@ -8925,14 +8977,14 @@ function readState(root) {
   }
 }
 function writeState(root, state) {
-  const file = join7(root, STATE_FILE);
+  const file = join8(root, STATE_FILE);
   mkdirSync4(dirname4(file), { recursive: true });
   writeFileSync4(file, `${JSON.stringify(state, null, 2)}
 `);
 }
 function clearState(root) {
   const previous = readState(root);
-  rmSync2(join7(root, STATE_FILE), { force: true });
+  rmSync2(join8(root, STATE_FILE), { force: true });
   return previous;
 }
 function stuckState(root, log = readPlanLog(root)) {
@@ -8980,17 +9032,17 @@ var REPLAY_STATE = ["rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_
 function prepareCommitMsg(file, source, cwd = process.cwd()) {
   if (source === "merge") return { action: "ignorado", reason: source };
   const gitDir = git(["rev-parse", "--absolute-git-dir"], cwd).trim();
-  const squashMsg = join8(gitDir, "SQUASH_MSG");
-  if (source === "squash" || existsSync7(squashMsg)) return carrySquashTrailers(resolve4(cwd, file), squashMsg, cwd);
+  const squashMsg = join9(gitDir, "SQUASH_MSG");
+  if (source === "squash" || existsSync8(squashMsg)) return carrySquashTrailers(resolve4(cwd, file), squashMsg, cwd);
   const root = findProjectRoot(cwd);
   const state = readState(root);
   if (!state) return { action: "ignorado", reason: "nenhuma fase ativa" };
-  const replay = REPLAY_STATE.find((name) => existsSync7(join8(gitDir, name)));
+  const replay = REPLAY_STATE.find((name) => existsSync8(join9(gitDir, name)));
   if (replay) return { action: "ignorado", reason: replay };
   const entry = findPlan(root, state.plan);
   const phase = findPhase(entry, state.phase);
   const path = resolve4(cwd, file);
-  const original = readFileSync8(path, "utf8");
+  const original = readFileSync9(path, "utf8");
   let filled = false;
   const commitMsg = phase.yaml.data.commit_msg;
   const comment = commentPrefix(cwd);
@@ -9009,17 +9061,17 @@ ${commented}${rest}`);
   }
   git(["interpret-trailers", "--in-place", "--if-exists", "doNothing", "--trailer", `${TRAILER_KEY}: ${entry.id}/${phase.id}`, path], cwd);
   if (filled) return { action: "preenchido" };
-  return readFileSync8(path, "utf8") === original ? { action: "inalterado" } : { action: "trailer" };
+  return readFileSync9(path, "utf8") === original ? { action: "inalterado" } : { action: "trailer" };
 }
 function validateDeliveryMessage(file, cwd = process.cwd()) {
   const root = findProjectRoot(cwd);
   const path = resolve4(cwd, file);
-  const message = readFileSync8(path, "utf8");
+  const message = readFileSync9(path, "utf8");
   if (!message.toLowerCase().includes(TRAILER_KEY.toLowerCase())) return [];
   const plans = listPlans(root);
   if (!plans.length) return [];
   const gitDir = git(["rev-parse", "--absolute-git-dir"], cwd).trim();
-  if ([...REPLAY_STATE, "MERGE_HEAD", "SQUASH_MSG"].some((name) => existsSync7(join8(gitDir, name)))) return [];
+  if ([...REPLAY_STATE, "MERGE_HEAD", "SQUASH_MSG"].some((name) => existsSync8(join9(gitDir, name)))) return [];
   const refs = new Set(git(["interpret-trailers", "--parse", path], cwd).split(/\r?\n/).flatMap((line) => {
     const at = line.indexOf(":");
     return at >= 0 && line.slice(0, at).toLowerCase() === TRAILER_KEY.toLowerCase() ? [line.slice(at + 1).trim()] : [];
@@ -9038,9 +9090,9 @@ ${comment} ------------------------ >8 ------------------------`, 1)[0];
 }
 var SQUASHED_TRAILER = /^\s*(plan-step|plan-approve)\s*:\s*(\S+\/\S+)\s*$/i;
 function carrySquashTrailers(path, squashMsg, cwd) {
-  const original = readFileSync8(path, "utf8");
+  const original = readFileSync9(path, "utf8");
   const text = `${original}
-${existsSync7(squashMsg) ? readFileSync8(squashMsg, "utf8") : ""}`;
+${existsSync8(squashMsg) ? readFileSync9(squashMsg, "utf8") : ""}`;
   const trailers = [];
   for (const line of text.split(/\r?\n/)) {
     const m = SQUASHED_TRAILER.exec(line);
@@ -9050,7 +9102,7 @@ ${existsSync7(squashMsg) ? readFileSync8(squashMsg, "utf8") : ""}`;
   }
   if (!trailers.length) return { action: "ignorado", reason: "squash sem trailers" };
   git(["interpret-trailers", "--in-place", "--if-exists", "addIfDifferent", ...trailers.flatMap((t) => ["--trailer", t]), path], cwd);
-  return readFileSync8(path, "utf8") === original ? { action: "inalterado", reason: "squash" } : { action: "trailer", reason: "squash" };
+  return readFileSync9(path, "utf8") === original ? { action: "inalterado", reason: "squash" } : { action: "trailer", reason: "squash" };
 }
 function isEmptyMessage(text, comment) {
   const lines = text.split(/\r?\n/);
@@ -9072,14 +9124,14 @@ function commentPrefix(cwd) {
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile, stat as stat2 } from "node:fs/promises";
 import { createServer } from "node:http";
-import { basename as basename3, extname, isAbsolute, join as join16, relative as relative3, resolve as resolve6 } from "node:path";
+import { basename as basename3, extname, isAbsolute, join as join17, relative as relative3, resolve as resolve6 } from "node:path";
 
 // src/dashboard/plan-view.ts
 import { posix } from "node:path";
 
 // src/hooks/common.ts
-import { appendFileSync, existsSync as existsSync8, mkdirSync as mkdirSync5, statSync as statSync2 } from "node:fs";
-import { dirname as dirname5, join as join9 } from "node:path";
+import { appendFileSync, existsSync as existsSync9, mkdirSync as mkdirSync5, statSync as statSync2 } from "node:fs";
+import { dirname as dirname5, join as join10 } from "node:path";
 var METRICS_FILE = ".dev/.local/metrics.jsonl";
 function parseHookInput(text) {
   const json = text.replace(/^﻿/, "");
@@ -9094,15 +9146,15 @@ function parseHookInput(text) {
 function hookProjectRoot(input, env = process.env) {
   const start = input.cwd || env.CLAUDE_PROJECT_DIR || process.cwd();
   const root = findProjectRoot(start);
-  const dev = join9(root, ".dev");
-  return existsSync8(dev) && statSync2(dev).isDirectory() ? root : null;
+  const dev = join10(root, ".dev");
+  return existsSync9(dev) && statSync2(dev).isDirectory() ? root : null;
 }
 function textList(value) {
   if (typeof value === "string") return value.trim() ? [value.trim()] : [];
   return Array.isArray(value) ? value.filter((v) => typeof v === "string" && v.trim() !== "").map((v) => v.trim()) : [];
 }
 function appendMetric(root, record, now = /* @__PURE__ */ new Date()) {
-  const file = join9(root, METRICS_FILE);
+  const file = join10(root, METRICS_FILE);
   mkdirSync5(dirname5(file), { recursive: true });
   appendFileSync(file, `${JSON.stringify({ ...record, ts: now.toISOString() })}
 `);
@@ -9115,13 +9167,13 @@ function outOfScope(files, changed, { ignoreCase = process.platform === "win32" 
   const fold2 = (path) => ignoreCase ? normalize(path).toLowerCase() : normalize(path);
   const items = files.map(fold2).filter(Boolean);
   if (!items.length) return [];
-  const folders = items.filter((item) => item.endsWith("/"));
+  const folders2 = items.filter((item) => item.endsWith("/"));
   const exact = new Set(items.filter((item) => !item.endsWith("/")));
   const out = /* @__PURE__ */ new Set();
   for (const path of changed) {
     const key2 = fold2(path);
     if (!key2 || IGNORED_DIRS.some((dir) => key2.startsWith(dir))) continue;
-    if (exact.has(key2) || folders.some((dir) => key2.startsWith(dir))) continue;
+    if (exact.has(key2) || folders2.some((dir) => key2.startsWith(dir))) continue;
     out.add(normalize(path));
   }
   return [...out];
@@ -9147,19 +9199,21 @@ function changedFiles(cwd) {
 }
 
 // src/dashboard/builderdev.ts
-import { closeSync, existsSync as existsSync10, fstatSync, openSync, readSync } from "node:fs";
-import { join as join11 } from "node:path";
+import { closeSync, existsSync as existsSync11, fstatSync, openSync, readSync } from "node:fs";
+import { join as join12 } from "node:path";
 
 // src/memory/schema.ts
-var import_yaml2 = __toESM(require_dist(), 1);
-import { existsSync as existsSync9, readFileSync as readFileSync9, readdirSync as readdirSync3, statSync as statSync3 } from "node:fs";
-import { basename as basename2, join as join10 } from "node:path";
+var import_yaml3 = __toESM(require_dist(), 1);
+import { existsSync as existsSync10, readFileSync as readFileSync10, readdirSync as readdirSync3, statSync as statSync3 } from "node:fs";
+import { basename as basename2, join as join11 } from "node:path";
 var TRACKS = ["conhecimento", "bug"];
 var TYPES = {
   conhecimento: ["convencao", "decisao", "padrao", "ferramenta", "fluxo", "pratica"],
   bug: ["build", "teste", "runtime", "performance", "dados", "seguranca", "ui", "integracao", "logica"]
 };
 var TRACK_DIRS = { conhecimento: ".dev/memory", bug: ".dev/errors" };
+var COLLECTIONS = [...TRACKS, "refs"];
+var COLLECTION_DIRS = { ...TRACK_DIRS, refs: ".dev/refs" };
 var INDEX_FILE = "index.md";
 var SUMMARY_MAX = 120;
 var TAGS_MAX = 8;
@@ -9182,7 +9236,7 @@ var EntryParseError = class extends Error {
   line;
 };
 function readEntry(path) {
-  return parseEntry(readFileSync9(path, "utf8"), path);
+  return parseEntry(readFileSync10(path, "utf8"), path);
 }
 function parseEntry(source, path) {
   const lines = source.replace(/^﻿/, "").split(/\r?\n/);
@@ -9191,18 +9245,18 @@ function parseEntry(source, path) {
   }
   const closeIndex = lines.findIndex((l, i) => i > 0 && (l.trim() === "---" || l.trim() === "..."));
   if (closeIndex < 0) throw new EntryParseError("frontmatter sem fechamento: falta a linha '---' que encerra o YAML", 1);
-  const lineCounter = new import_yaml2.LineCounter();
-  const doc = (0, import_yaml2.parseDocument)(lines.slice(1, closeIndex).join("\n"), { lineCounter });
+  const lineCounter = new import_yaml3.LineCounter();
+  const doc = (0, import_yaml3.parseDocument)(lines.slice(1, closeIndex).join("\n"), { lineCounter });
   const fileLine = (offset) => lineCounter.linePos(offset).line + 1;
   const firstError = doc.errors[0];
   if (firstError) {
     const reason = (firstError.message.split("\n")[0] ?? "").replace(/ at line \d+, column \d+:?$/, "");
     throw new EntryParseError(`frontmatter inv\xE1lido: ${reason}`, fileLine(firstError.pos[0]));
   }
-  if (!(0, import_yaml2.isMap)(doc.contents)) throw new EntryParseError("frontmatter inv\xE1lido: o YAML deve ser um mapeamento (chave: valor)", 2);
+  if (!(0, import_yaml3.isMap)(doc.contents)) throw new EntryParseError("frontmatter inv\xE1lido: o YAML deve ser um mapeamento (chave: valor)", 2);
   const fieldLines = {};
   for (const { key: key2 } of doc.contents.items) {
-    if ((0, import_yaml2.isScalar)(key2) && key2.range) fieldLines[String(key2.value)] = fileLine(key2.range[0]);
+    if ((0, import_yaml3.isScalar)(key2) && key2.range) fieldLines[String(key2.value)] = fileLine(key2.range[0]);
   }
   const slug = basename2(path).replace(/\.md$/, "");
   return {
@@ -9251,13 +9305,14 @@ function entryFields(entry) {
     module: text(fm.module),
     summary: text(fm.summary),
     tags: list(fm.tags),
+    feeds: list(fm.feeds),
     appliesWhen: list(fm.applies_when),
     symptoms: list(fm.symptoms)
   };
 }
 function listEntryFiles(dir) {
-  if (!existsSync9(dir) || !statSync3(dir).isDirectory()) return [];
-  return readdirSync3(dir).filter((f) => f.endsWith(".md") && f !== INDEX_FILE).sort().map((f) => join10(dir, f));
+  if (!existsSync10(dir) || !statSync3(dir).isDirectory()) return [];
+  return readdirSync3(dir).filter((f) => f.endsWith(".md") && f !== INDEX_FILE).sort().map((f) => join11(dir, f));
 }
 function slugProblems(slug) {
   if (!SLUG.test(slug)) return [`"${slug}" n\xE3o \xE9 um slug: use min\xFAsculas sem acento, n\xFAmeros e h\xEDfen (ex.: viewshed-crs-metrico)`];
@@ -9333,6 +9388,26 @@ function validateEntry(entry) {
       error(field2, `${field2.replace("_", "-")}-count`, `"${field2}" tem ${value.length} ${value.length === 1 ? "item" : "itens"} (de ${min} a ${max})`);
     }
   }
+}
+function validateReference(entry) {
+  const fm = entry.frontmatter;
+  const problems = [];
+  const error = (field2, code, message) => problems.push({ line: entry.fieldLines[field2] ?? 1, severity: "erro", code, message });
+  if (typeof fm.source !== "string" || !URL.canParse(fm.source) || !/^https?:\/\//i.test(fm.source)) {
+    error("source", "reference-source-invalid", '"source" deve ser uma URL HTTP ou HTTPS');
+  }
+  if (!isDate(fm.read)) error("read", "date-invalid", '"read" deve ser uma data AAAA-MM-DD');
+  if (fm.revision !== void 0 && !(typeof fm.revision === "string" && fm.revision.trim() || Number.isFinite(fm.revision))) error("revision", "field-invalid", '"revision" deve indicar um commit ou uma vers\xE3o');
+  if (typeof fm.summary !== "string" || !fm.summary.trim() || /[\r\n]/.test(fm.summary.trim()) || fm.summary.trim().length > SUMMARY_MAX) {
+    error("summary", "field-invalid", `"summary" deve ter uma linha com at\xE9 ${SUMMARY_MAX} caracteres`);
+  }
+  if (!Array.isArray(fm.tags) || fm.tags.length < 1 || fm.tags.length > TAGS_MAX || !fm.tags.every((tag) => typeof tag === "string" && TAG.test(tag))) {
+    error("tags", "field-invalid", `"tags" deve listar de 1 a ${TAGS_MAX} tags em min\xFAsculas, separando palavras com h\xEDfen`);
+  }
+  if (!Array.isArray(fm.feeds) || !fm.feeds.length || !fm.feeds.every((feed) => isRole(feed) || typeof feed === "string" && planType(feed) !== null)) {
+    error("feeds", "reference-feeds-invalid", '"feeds" deve listar pap\xE9is ou tipos de plano');
+  }
+  return problems;
 }
 function isDate(value) {
   const m = typeof value === "string" ? DATE.exec(value) : null;
@@ -9440,7 +9515,7 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
   const pacePlans = entries.map((entry, i) => pacePlan(entry, statuses[i]));
   const { pace } = readPace(dir, pacePlans, dates);
   const plans = entries.map((entry, i) => {
-    const lintErrors = countLintErrors(join11(dir, entry.path));
+    const lintErrors = countLintErrors(join12(dir, entry.path));
     const created = createdOf(entry.plan?.frontmatter.created);
     const status = statuses[i];
     const { forecast: forecast2, deadline } = outlook(pacePlans[i], pace, state, now);
@@ -9539,7 +9614,7 @@ function createdOf(value) {
   return null;
 }
 function lastVerify(dir, ref) {
-  const lines = tailLines(join11(dir, METRICS_FILE), METRICS_TAIL_BYTES);
+  const lines = tailLines(join12(dir, METRICS_FILE), METRICS_TAIL_BYTES);
   for (let i = lines.length - 1; i >= 0; i--) {
     let record;
     try {
@@ -9561,7 +9636,7 @@ function lastVerify(dir, ref) {
   return null;
 }
 function tailLines(file, bytes) {
-  if (!existsSync10(file)) return [];
+  if (!existsSync11(file)) return [];
   let fd;
   try {
     fd = openSync(file, "r");
@@ -9579,7 +9654,7 @@ function tailLines(file, bytes) {
   }
 }
 function memoryCounts(dir) {
-  const bugFiles = listEntryFiles(join11(dir, TRACK_DIRS.bug));
+  const bugFiles = listEntryFiles(join12(dir, TRACK_DIRS.bug));
   let repeated = 0;
   for (const file of bugFiles) {
     try {
@@ -9588,7 +9663,7 @@ function memoryCounts(dir) {
     } catch {
     }
   }
-  return { knowledge: listEntryFiles(join11(dir, TRACK_DIRS.conhecimento)).length, bugs: bugFiles.length, repeated };
+  return { knowledge: listEntryFiles(join12(dir, TRACK_DIRS.conhecimento)).length, bugs: bugFiles.length, repeated };
 }
 
 // src/dashboard/plan-view.ts
@@ -9606,7 +9681,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
   const { forecast: forecast2, deadline } = outlook(pacePlans[plans.indexOf(entry)], pace, state, now);
   const durationOf = new Map(durations.filter((d) => d.plan === entry.id).map((d) => [d.phase, d.days]));
   const yaml = new Map(planPhases(plan).map((p) => [p.id, p.yaml.data]));
-  const resolve11 = (md) => md === null ? null : resolveLinks(md, posix.dirname(entry.path));
+  const resolve12 = (md) => md === null ? null : resolveLinks(md, posix.dirname(entry.path));
   const known = new Set(status.phases.map((p) => p.id));
   const orphanRefs = [...steps.keys()].filter((ref) => ref.startsWith(`${entry.id}/`) && !known.has(ref.slice(entry.id.length + 1))).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
   const hashes = [...status.phases.flatMap((p) => [...p.commits, ...p.approvals]), ...orphanRefs.flatMap((ref) => steps.get(ref))];
@@ -9614,7 +9689,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
   const refs = (list) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: "", date: "" });
   const notes = notesFor(dir, status.phases.filter(isDelivered).flatMap((p) => p.commits));
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
-  const planSection = (name) => resolve11(sectionText2(plan, level2.find((s) => sameTitle2(s.title, name))));
+  const planSection = (name) => resolve12(sectionText2(plan, level2.find((s) => sameTitle2(s.title, name))));
   const phases = status.phases.map((p) => {
     const data = yaml.get(p.id) ?? {};
     const body = plan.bodyPhases.find((b) => b.id === p.id);
@@ -9633,13 +9708,13 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
       verify: textList(data.verify),
       commitMsg: typeof data.commit_msg === "string" && data.commit_msg.trim() ? data.commit_msg.trim() : null,
       sections: {
-        objective: resolve11(sections.objective),
-        code: resolve11(sections.code),
-        interface: resolve11(sections.interface),
-        tests: resolve11(sections.tests),
-        visualValidation: resolve11(sections.visualValidation)
+        objective: resolve12(sections.objective),
+        code: resolve12(sections.code),
+        interface: resolve12(sections.interface),
+        tests: resolve12(sections.tests),
+        visualValidation: resolve12(sections.visualValidation)
       },
-      extraSections: extras.map((x) => ({ title: x.title, markdown: resolve11(x.markdown) })),
+      extraSections: extras.map((x) => ({ title: x.title, markdown: resolve12(x.markdown) })),
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
       durationDays: isDelivered(p) ? durationOf.get(p.id) ?? null : null,
@@ -9784,9 +9859,9 @@ function dateField(value) {
 }
 
 // src/dashboard/scan.ts
-import { existsSync as existsSync11 } from "node:fs";
+import { existsSync as existsSync12 } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join as join13, resolve as resolve5 } from "node:path";
+import { join as join14, resolve as resolve5 } from "node:path";
 
 // src/dashboard/alerts.ts
 var MINUTE_MS = 6e4;
@@ -9916,7 +9991,7 @@ function formatAge(ms) {
 
 // src/dashboard/git-info.ts
 import { stat } from "node:fs/promises";
-import { dirname as dirname6, join as join12 } from "node:path";
+import { dirname as dirname6, join as join13 } from "node:path";
 var MAX_STAT_PATHS = 200;
 async function gitInfo(dir) {
   const run = (args) => gitAsync(args, dir, { GIT_CEILING_DIRECTORIES: dirname6(dir) });
@@ -9971,7 +10046,7 @@ async function readChanges(dir, out) {
     paths.push(entry.slice(3));
     if (code.includes("R") || code.includes("C")) i++;
   }
-  const times = await Promise.all(paths.slice(0, MAX_STAT_PATHS).map((p) => mtimeOf(join12(dir, p))));
+  const times = await Promise.all(paths.slice(0, MAX_STAT_PATHS).map((p) => mtimeOf(join13(dir, p))));
   const valid = times.filter((t) => t !== null);
   const iso = (t) => t === void 0 ? null : new Date(t).toISOString();
   return {
@@ -10005,7 +10080,7 @@ async function scanRoot(root, now = () => /* @__PURE__ */ new Date()) {
   const abs = resolve5(root);
   const dirs = await projectNames(abs);
   const at = now();
-  const projects = (await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject(join13(abs, name), name, at))).sort(byAttention);
+  const projects = (await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject(join14(abs, name), name, at))).sort(byAttention);
   return {
     root: abs,
     scannedAt: at.toISOString(),
@@ -10025,15 +10100,15 @@ async function scanProject(root, name, now = () => /* @__PURE__ */ new Date()) {
 async function findProject(root, name) {
   const abs = resolve5(root);
   if (!(await projectNames(abs)).includes(name)) return null;
-  const path = join13(abs, name);
+  const path = join14(abs, name);
   return { name, path, kind: classify(path) };
 }
 async function projectNames(root) {
   return (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== "node_modules").map((d) => d.name).sort((a, b) => a.localeCompare(b));
 }
 function classify(dir) {
-  if (!existsSync11(join13(dir, ".git"))) return "sem-git";
-  return existsSync11(join13(dir, ".dev", "plans")) ? "builderdev" : "git";
+  if (!existsSync12(join14(dir, ".git"))) return "sem-git";
+  return existsSync12(join14(dir, ".dev", "plans")) ? "builderdev" : "git";
 }
 async function readProject(path, name, now) {
   const kind = classify(path);
@@ -10051,7 +10126,7 @@ async function readProject(path, name, now) {
 }
 async function newestEntry(dir) {
   const names = await readdir(dir);
-  const times = await Promise.all([dir, ...names.map((n) => join13(dir, n))].map(mtimeOf));
+  const times = await Promise.all([dir, ...names.map((n) => join14(dir, n))].map(mtimeOf));
   return latest(times.map((t) => t === null ? null : new Date(t).toISOString()));
 }
 function byAttention(a, b) {
@@ -10075,11 +10150,11 @@ async function mapLimit(items, limit, fn) {
 // src/dashboard/write.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
 import { rmSync as rmSync4, writeFileSync as writeFileSync8 } from "node:fs";
-import { join as join15 } from "node:path";
+import { join as join16 } from "node:path";
 
 // src/plan/approve.ts
-import { existsSync as existsSync12, mkdirSync as mkdirSync6, readFileSync as readFileSync10, rmSync as rmSync3, writeFileSync as writeFileSync6 } from "node:fs";
-import { dirname as dirname7, join as join14 } from "node:path";
+import { existsSync as existsSync13, mkdirSync as mkdirSync6, readFileSync as readFileSync11, rmSync as rmSync3, writeFileSync as writeFileSync6 } from "node:fs";
+import { dirname as dirname7, join as join15 } from "node:path";
 var AGENT_ENV = ["CLAUDECODE"];
 function assertHuman(action, env = process.env) {
   const name = AGENT_ENV.find((key2) => env[key2]);
@@ -10091,7 +10166,7 @@ function emptyCommit(root, message, reflog) {
   if (!hasCommits(root)) throw new ProjectError("reposit\xF3rio sem commits: nada a registrar");
   const head = git(["rev-parse", "HEAD"], root).trim();
   const tree = git(["rev-parse", "HEAD^{tree}"], root).trim();
-  const file = join14(git(["rev-parse", "--absolute-git-dir"], root).trim(), "BUILDERDEV_MSG");
+  const file = join15(git(["rev-parse", "--absolute-git-dir"], root).trim(), "BUILDERDEV_MSG");
   writeFileSync6(file, message);
   try {
     const hash = git(["commit-tree", tree, "-p", head, "-F", file], root).trim();
@@ -10150,8 +10225,8 @@ function rejectPhase(root, target, reason, { env = process.env, now = /* @__PURE
   const ref = `${plan}/${phase.id}`;
   if (phase.status !== "entregue") throw new ProjectError(notDelivered(ref, phase, approvalSince));
   const note = notePath(plan, phase.id);
-  const file = join14(root, note);
-  const previousNote = existsSync12(file) ? readFileSync10(file, "utf8").replace(/^﻿/, "").trim() : "";
+  const file = join15(root, note);
+  const previousNote = existsSync13(file) ? readFileSync11(file, "utf8").replace(/^﻿/, "").trim() : "";
   mkdirSync6(dirname7(file), { recursive: true });
   writeFileSync6(file, `Rejeitada: ${motive}
 ${previousNote ? `${previousNote}
@@ -10162,10 +10237,10 @@ ${previousNote ? `${previousNote}
 }
 
 // src/plan/edit.ts
-import { readFileSync as readFileSync11, writeFileSync as writeFileSync7 } from "node:fs";
+import { readFileSync as readFileSync12, writeFileSync as writeFileSync7 } from "node:fs";
 var FIELDS = ["priority", "target"];
 function setPlanMeta(path, patch) {
-  const original = readFileSync11(path, "utf8");
+  const original = readFileSync12(path, "utf8");
   const next = applyMeta(original, patch);
   const changed = next !== original;
   if (changed) {
@@ -10277,7 +10352,7 @@ async function writeRoute(pathname, body, ctx) {
     }
     if (!Object.keys(patch).length) throw new HttpError(400, "nada a gravar: envie priority e/ou target");
     try {
-      const result = setPlanMeta(join15(project.path, entry.path), patch);
+      const result = setPlanMeta(join16(project.path, entry.path), patch);
       return { status: 200, body: result };
     } catch (err) {
       if (err instanceof ProjectError) throw new HttpError(422, err.message);
@@ -10331,8 +10406,8 @@ function commitPlanFile(root, path, message) {
   const head = git(["rev-parse", "HEAD"], root).trim();
   const blob = git(["hash-object", "-w", "--", path], root).trim();
   const mode = /^(\d{6}) /.exec(git(["ls-files", "-s", "--", path], root))?.[1] ?? "100644";
-  const index = join15(gitDir, "BUILDERDEV_INDEX");
-  const msgFile = join15(gitDir, "BUILDERDEV_MSG");
+  const index = join16(gitDir, "BUILDERDEV_INDEX");
+  const msgFile = join16(gitDir, "BUILDERDEV_MSG");
   try {
     const withIndex = (args) => execFileSync2("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_INDEX_FILE: index } });
     withIndex(["read-tree", head]);
@@ -10445,7 +10520,7 @@ async function handle(req, res, ctx) {
   const route = PROJECT_ROUTE.exec(pathname);
   if (route) return projectRoute(res, ctx.root, route[1], route[2]);
   if (pathname.startsWith("/api/")) return sendJson(res, 404, { error: "rota desconhecida" });
-  const file = await staticFile(ctx.ui, pathname) ?? join16(ctx.ui, "index.html");
+  const file = await staticFile(ctx.ui, pathname) ?? join17(ctx.ui, "index.html");
   const type = CONTENT_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
   let content;
   try {
@@ -10576,15 +10651,15 @@ function postCompact(root, input, now = /* @__PURE__ */ new Date()) {
 }
 
 // src/hooks/session-start.ts
-import { existsSync as existsSync14, readFileSync as readFileSync13, statSync as statSync5 } from "node:fs";
-import { join as join18 } from "node:path";
+import { existsSync as existsSync15, readFileSync as readFileSync14, statSync as statSync5 } from "node:fs";
+import { join as join20 } from "node:path";
 
 // src/memory/reindex.ts
-import { existsSync as existsSync13, readFileSync as readFileSync12, statSync as statSync4, writeFileSync as writeFileSync9 } from "node:fs";
-import { join as join17 } from "node:path";
+import { existsSync as existsSync14, readFileSync as readFileSync13, statSync as statSync4, writeFileSync as writeFileSync9 } from "node:fs";
+import { join as join18 } from "node:path";
 var INDEX_HEADER = "<!-- GERADO por builderdev reindex; n\xE3o editar -->";
 var INDEX_MAX_LINES = 200;
-var INDEX_TITLES = { conhecimento: "Mem\xF3ria", bug: "Erros" };
+var INDEX_TITLES = { conhecimento: "Mem\xF3ria", bug: "Erros", refs: "Refer\xEAncias" };
 function indexLine(entry) {
   const f = entryFields(entry);
   const kind = `${f.track || "?"}/${f.type || "?"}`;
@@ -10595,9 +10670,13 @@ function buildIndex(track, entries) {
     const module = entryFields(e).module;
     return [module.toLowerCase(), module, e.slug];
   };
-  const sorted = [...entries].sort((a, b) => compareKeys(key2(a), key2(b)));
+  const sorted = [...entries].sort((a, b) => track === "refs" ? compareKeys([a.slug], [b.slug]) : compareKeys(key2(a), key2(b)));
   const count = `${sorted.length} ${sorted.length === 1 ? "entrada" : "entradas"}`;
-  return [INDEX_HEADER, `# ${INDEX_TITLES[track]} \xB7 ${count}`, "", ...sorted.map(indexLine), ""].join("\n");
+  return [INDEX_HEADER, `# ${INDEX_TITLES[track]} \xB7 ${count}`, "", ...sorted.map(track === "refs" ? referenceLine : indexLine), ""].join("\n");
+}
+function referenceLine(entry) {
+  const { feeds, tags, summary } = entryFields(entry);
+  return `- [${entry.slug}](${entry.slug}.md) \xB7 ${feeds.join(", ") || "?"} \xB7 ${tags.join(", ") || "?"} - ${summary || "?"}`;
 }
 function indexLineCount(content) {
   return content.endsWith("\n") ? content.split("\n").length - 1 : content.split("\n").length;
@@ -10605,7 +10684,7 @@ function indexLineCount(content) {
 function loadTrack(root, track) {
   const entries = [];
   const skipped = [];
-  for (const file of listEntryFiles(join17(root, TRACK_DIRS[track]))) {
+  for (const file of listEntryFiles(join18(root, COLLECTION_DIRS[track]))) {
     try {
       entries.push(readEntry(file));
     } catch (err) {
@@ -10615,24 +10694,24 @@ function loadTrack(root, track) {
   }
   return { entries, skipped };
 }
-function reindex(root) {
+function reindex(root, collections = COLLECTIONS) {
   const results = [];
-  for (const track of TRACKS) {
-    const dir = join17(root, TRACK_DIRS[track]);
-    if (!existsSync13(dir) || !statSync4(dir).isDirectory()) continue;
+  for (const track of collections) {
+    const dir = join18(root, COLLECTION_DIRS[track]);
+    if (!existsSync14(dir) || !statSync4(dir).isDirectory()) continue;
     const { entries, skipped } = loadTrack(root, track);
     const content = buildIndex(track, entries);
-    const file = join17(dir, INDEX_FILE);
-    const changed = !existsSync13(file) || readFileSync12(file, "utf8") !== content;
+    const file = join18(dir, INDEX_FILE);
+    const changed = !existsSync14(file) || readFileSync13(file, "utf8") !== content;
     if (changed) writeFileSync9(file, content);
     const lines = indexLineCount(content);
     results.push({
       track,
-      path: `${TRACK_DIRS[track]}/${INDEX_FILE}`,
+      path: `${COLLECTION_DIRS[track]}/${INDEX_FILE}`,
       entries: entries.length,
       lines,
       changed,
-      overBudget: lines > INDEX_MAX_LINES,
+      overBudget: track !== "refs" && lines > INDEX_MAX_LINES,
       skipped
     });
   }
@@ -10647,13 +10726,34 @@ function compareKeys(a, b) {
   return 0;
 }
 
+// src/plan/phase-skills.ts
+import { join as join19 } from "node:path";
+function resolvePhaseSkills(root, plan, phase) {
+  const type = planType(plan.frontmatter.type);
+  const configured = phase.data.skills;
+  const roles = configured === void 0 && type ? readPlanProfile(type).roles : configured;
+  const declared = Array.isArray(roles) ? roles.filter(isRole) : [];
+  const effective = [.../* @__PURE__ */ new Set([...declared, ...phaseGates(phase.data.gates)])];
+  if (!effective.length) return [];
+  const { roles: assignments } = readRoles(root);
+  return effective.map((role) => ({
+    role,
+    skill: assignments.get(role)?.skill,
+    checklist: join19(pluginTemplatesDir(), "gates", `${role}.md`)
+  }));
+}
+function phaseSkillsLine(skills) {
+  if (!skills.length) return null;
+  return `Skills da fase: ${skills.map(({ role, skill }) => `${role} \u2192 ${skill ?? `checklist (${role}.md)`}`).join(" \xB7 ")}`;
+}
+
 // src/hooks/session-start.ts
 var CONTEXT_MAX = 8e3;
 var DIFF_MAX_LINES = 10;
 var INDEX_LABELS = { conhecimento: "Mem\xF3ria", bug: "Erros" };
 function sessionStart(root, input, now = /* @__PURE__ */ new Date()) {
   try {
-    reindex(root);
+    reindex(root, TRACKS);
   } catch {
   }
   let released = null;
@@ -10701,6 +10801,8 @@ function phaseLines(root) {
     const entry = findPlan(root, state.plan);
     const phase = findPhase(entry, state.phase);
     const lines = [`${prefix}fase ativa ${ref} - ${phase.title}`];
+    const skills = phaseSkillsLine(resolvePhaseSkills(root, entry.plan, phase.yaml));
+    if (skills) lines.push(skills);
     const objective = phaseObjective(entry.plan, phase.id);
     if (objective) lines.push(`Objetivo: ${objective}`);
     const files = textList(phase.yaml.data.files);
@@ -10767,7 +10869,7 @@ function projectActivity(root) {
   const times = gitLines(root, ["log", "-1", "--format=%cI"]).map((d) => Date.parse(d));
   for (const path of changedFiles(root).slice(0, MAX_STAT_PATHS)) {
     try {
-      times.push(statSync5(join18(root, path)).mtimeMs);
+      times.push(statSync5(join20(root, path)).mtimeMs);
     } catch {
     }
   }
@@ -10815,9 +10917,9 @@ function diffStat(root) {
 }
 function indexBlock(root, track) {
   const path = `${TRACK_DIRS[track]}/${INDEX_FILE}`;
-  const file = join18(root, path);
-  if (!existsSync14(file)) return null;
-  const lines = readFileSync13(file, "utf8").split(/\r?\n/).filter((l) => l.startsWith("- "));
+  const file = join20(root, path);
+  if (!existsSync15(file)) return null;
+  const lines = readFileSync14(file, "utf8").split(/\r?\n/).filter((l) => l.startsWith("- "));
   const count = `${lines.length} ${lines.length === 1 ? "entrada" : "entradas"}`;
   return { title: `${INDEX_LABELS[track]} (${count}, ${path}):`, lines, shown: lines.length, source: "builderdev reindex" };
 }
@@ -10832,21 +10934,21 @@ function gitLines(root, args) {
 // src/hooks/stop.ts
 import { spawnSync } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
-import { closeSync as closeSync2, existsSync as existsSync16, mkdirSync as mkdirSync7, openSync as openSync2, readFileSync as readFileSync15, readdirSync as readdirSync4, statSync as statSync6, writeFileSync as writeFileSync10, writeSync } from "node:fs";
-import { dirname as dirname8, join as join20 } from "node:path";
+import { closeSync as closeSync2, existsSync as existsSync17, mkdirSync as mkdirSync7, openSync as openSync2, readFileSync as readFileSync16, readdirSync as readdirSync4, statSync as statSync6, writeFileSync as writeFileSync10, writeSync } from "node:fs";
+import { dirname as dirname8, join as join22 } from "node:path";
 
 // src/config.ts
-import { existsSync as existsSync15, readFileSync as readFileSync14 } from "node:fs";
-import { join as join19 } from "node:path";
+import { existsSync as existsSync16, readFileSync as readFileSync15 } from "node:fs";
+import { join as join21 } from "node:path";
 var CONFIG_FILE = ".dev/config.json";
 var DEFAULT_CONFIG = { verifyOnStop: true };
 function readConfig(root) {
   const config = { ...DEFAULT_CONFIG };
-  const file = join19(root, CONFIG_FILE);
-  if (!existsSync15(file)) return config;
+  const file = join21(root, CONFIG_FILE);
+  if (!existsSync16(file)) return config;
   let data;
   try {
-    data = JSON.parse(readFileSync14(file, "utf8"));
+    data = JSON.parse(readFileSync15(file, "utf8"));
   } catch {
     return config;
   }
@@ -10910,7 +11012,7 @@ function stopHook(root, input, { now = /* @__PURE__ */ new Date(), budgetMs = VE
   return { action: "falhou", log, output: { hookSpecificOutput: { hookEventName: "Stop", additionalContext: context } } };
 }
 function runVerify(root, log, commands2, budgetMs) {
-  const file = join20(root, log);
+  const file = join22(root, log);
   mkdirSync7(dirname8(file), { recursive: true });
   const fd = openSync2(file, "a");
   const started = Date.now();
@@ -10936,7 +11038,7 @@ $ ${command}
       writeSync(fd, `[${timedOut ? "tempo esgotado" : `saiu com ${r?.status ?? r?.signal ?? r?.error?.message}`}]
 `);
       if (!ok) {
-        const output = readFileSync15(file).subarray(offset).toString("utf8");
+        const output = readFileSync16(file).subarray(offset).toString("utf8");
         return { durationMs: Date.now() - started, failed: { command, output, timedOut } };
       }
     }
@@ -10957,7 +11059,7 @@ function phaseFingerprint(root, files, verify) {
   hash.update(`${JSON.stringify(verify)}
 `);
   for (const [rel, abs] of expandFiles(root, files)) {
-    hash.update(`${rel}\0${abs ? createHash2("sha256").update(readFileSync15(abs)).digest("hex") : "ausente"}
+    hash.update(`${rel}\0${abs ? createHash2("sha256").update(readFileSync16(abs)).digest("hex") : "ausente"}
 `);
   }
   return hash.digest("hex");
@@ -10970,20 +11072,20 @@ function expandFiles(root, patterns) {
     if (globAt >= 0) {
       const base = pattern.slice(0, pattern.lastIndexOf("/", globAt) + 1);
       const re = globRegex(pattern);
-      for (const rel of walk(root, base)) if (re.test(rel)) found.set(rel, join20(root, rel));
+      for (const rel of walk(root, base)) if (re.test(rel)) found.set(rel, join22(root, rel));
       continue;
     }
-    const abs = join20(root, pattern);
-    if (!existsSync16(abs)) found.set(pattern.replace(/\/$/, ""), null);
-    else if (statSync6(abs).isDirectory()) for (const rel of walk(root, pattern)) found.set(rel, join20(root, rel));
+    const abs = join22(root, pattern);
+    if (!existsSync17(abs)) found.set(pattern.replace(/\/$/, ""), null);
+    else if (statSync6(abs).isDirectory()) for (const rel of walk(root, pattern)) found.set(rel, join22(root, rel));
     else found.set(pattern, abs);
   }
   return [...found].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 }
 function walk(root, dir) {
   const prefix = dir && !dir.endsWith("/") ? `${dir}/` : dir;
-  const abs = join20(root, prefix);
-  if (!existsSync16(abs) || !statSync6(abs).isDirectory()) return [];
+  const abs = join22(root, prefix);
+  if (!existsSync17(abs) || !statSync6(abs).isDirectory()) return [];
   const out = [];
   for (const entry of readdirSync4(abs, { withFileTypes: true })) {
     const rel = `${prefix}${entry.name}`;
@@ -11011,14 +11113,14 @@ function globRegex(pattern) {
 }
 function readApproved(root) {
   try {
-    const data = JSON.parse(readFileSync15(join20(root, VERIFY_STATE_FILE), "utf8"));
+    const data = JSON.parse(readFileSync16(join22(root, VERIFY_STATE_FILE), "utf8"));
     return data && typeof data === "object" && !Array.isArray(data) ? data : {};
   } catch {
     return {};
   }
 }
 function writeApproved(root, approved) {
-  const file = join20(root, VERIFY_STATE_FILE);
+  const file = join22(root, VERIFY_STATE_FILE);
   mkdirSync7(dirname8(file), { recursive: true });
   writeFileSync10(file, `${JSON.stringify(approved, null, 2)}
 `);
@@ -11028,29 +11130,29 @@ function logPath(root, now) {
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
   for (let n = 1; ; n++) {
     const rel = `${VERIFY_DIR}/${stamp}${n > 1 ? `-${n}` : ""}.log`;
-    if (!existsSync16(join20(root, rel))) return rel;
+    if (!existsSync17(join22(root, rel))) return rel;
   }
 }
 
 // src/memory/entry.ts
-import { existsSync as existsSync17, mkdirSync as mkdirSync8, writeFileSync as writeFileSync11 } from "node:fs";
-import { join as join21 } from "node:path";
+import { existsSync as existsSync18, mkdirSync as mkdirSync8, writeFileSync as writeFileSync11 } from "node:fs";
+import { join as join23 } from "node:path";
 var PLACEHOLDERS = ["<t\xEDtulo>", "<O que vale", "<Detalhes que"];
 function newEntry(root, track, slug, today = localDate2()) {
   if (!TRACKS.includes(track)) throw new ProjectError(`trilha "${track}" inv\xE1lida: use --track ${TRACKS.join(" | ")}`);
   const [slugProblem] = slugProblems(slug);
   if (slugProblem) throw new ProjectError(slugProblem);
-  if (!existsSync17(join21(root, ".dev"))) throw new ProjectError("pasta .dev/ n\xE3o encontrada: rode builderdev init antes");
+  if (!existsSync18(join23(root, ".dev"))) throw new ProjectError("pasta .dev/ n\xE3o encontrada: rode builderdev init antes");
   for (const t of TRACKS) {
     const existing = `${TRACK_DIRS[t]}/${slug}.md`;
-    if (existsSync17(join21(root, existing))) {
+    if (existsSync18(join23(root, existing))) {
       const hint = t === "bug" ? " (se \xE9 o mesmo erro, incremente occurrences)" : "";
       throw new ProjectError(`j\xE1 existe ${existing}: atualize essa entrada${hint} ou escolha outro slug`);
     }
   }
   const rel = `${TRACK_DIRS[track]}/${slug}.md`;
-  mkdirSync8(join21(root, TRACK_DIRS[track]), { recursive: true });
-  writeFileSync11(join21(root, rel), entryTemplate(track, today), { flag: "wx" });
+  mkdirSync8(join23(root, TRACK_DIRS[track]), { recursive: true });
+  writeFileSync11(join23(root, rel), entryTemplate(track, today), { flag: "wx" });
   return rel;
 }
 function entryTemplate(track, today) {
@@ -11088,23 +11190,24 @@ function localDate2(now = /* @__PURE__ */ new Date()) {
 }
 
 // src/memory/lint.ts
-import { existsSync as existsSync18, readFileSync as readFileSync16 } from "node:fs";
-import { basename as basename4, dirname as dirname9, join as join22, resolve as resolve7 } from "node:path";
+import { existsSync as existsSync19, readFileSync as readFileSync17 } from "node:fs";
+import { basename as basename4, dirname as dirname9, join as join24, resolve as resolve7 } from "node:path";
 var ENTRY_MAX_LINES = 40;
 var CLAUDE_MD_MAX_LINES = 150;
-var DIR_TRACKS = { memory: "conhecimento", errors: "bug" };
+var DIR_TRACKS = { memory: "conhecimento", errors: "bug", refs: "refs" };
 function trackOfPath(path) {
-  return DIR_TRACKS[basename4(dirname9(resolve7(path)))] ?? null;
+  const directory = basename4(dirname9(resolve7(path)));
+  return Object.hasOwn(DIR_TRACKS, directory) ? DIR_TRACKS[directory] : null;
 }
 function isEntryPath(path) {
   return path.endsWith(".md") && basename4(path) !== INDEX_FILE && trackOfPath(path) !== null;
 }
 function lintEntry(entry) {
-  const problems = validateEntry(entry);
-  for (const message of slugProblems(entry.slug)) problems.push({ line: 1, severity: "erro", code: "slug-invalid", message });
   const expected = trackOfPath(entry.path);
+  const problems = expected === "refs" ? validateReference(entry) : validateEntry(entry);
+  for (const message of slugProblems(entry.slug)) problems.push({ line: 1, severity: "erro", code: "slug-invalid", message });
   const track = entry.frontmatter.track;
-  if (expected && TRACKS.includes(track) && track !== expected) {
+  if (expected && expected !== "refs" && TRACKS.includes(track) && track !== expected) {
     problems.push({
       line: entry.fieldLines.track ?? 1,
       severity: "erro",
@@ -11125,7 +11228,7 @@ function lintEntry(entry) {
   return problems.sort((a, b) => a.line - b.line);
 }
 function lintMemory(root, targets) {
-  const dirs = TRACKS.map((track) => ({ track, dir: resolve7(root, TRACK_DIRS[track]) }));
+  const dirs = COLLECTIONS.map((track) => ({ track, dir: resolve7(root, COLLECTION_DIRS[track]) }));
   const projectFiles = dirs.flatMap(({ dir }) => listEntryFiles(dir).map((f) => resolve7(f)));
   const targetFiles = targets ? targets.map((t) => resolve7(t)) : projectFiles;
   const entries = /* @__PURE__ */ new Map();
@@ -11138,31 +11241,32 @@ function lintMemory(root, targets) {
       reports.set(file, [{ line: err.line, severity: "erro", code: "frontmatter-invalid", message: err.message }]);
     }
   }
-  const corpus = corpusProblems([...entries.values()]);
+  const corpus = corpusProblems([...entries.values()].filter((entry) => trackOfPath(entry.path) !== "refs"));
   const out = targetFiles.map((file) => {
     const entry = entries.get(file);
     const problems = entry ? [...lintEntry(entry), ...corpus.get(file) ?? []].sort((a, b) => a.line - b.line) : reports.get(file) ?? [];
     return { file, problems };
   });
   for (const { track, dir } of dirs) {
+    if (track === "refs") continue;
     if (targets && !targetFiles.some((f) => dirname9(f) === dir)) continue;
     const inDir = [...entries.values()].filter((e) => dirname9(resolve7(e.path)) === dir);
     const lines = indexLineCount(buildIndex(track, inDir));
     if (lines > INDEX_MAX_LINES) {
       out.push({
-        file: join22(dir, INDEX_FILE),
+        file: join24(dir, INDEX_FILE),
         problems: [{ line: 1, severity: "erro", code: "index-too-long", message: `o \xEDndice teria ${lines} linhas (m\xE1ximo ${INDEX_MAX_LINES}): funda ou remova entradas` }]
       });
     }
   }
   if (!targets) {
-    const claude = join22(root, ".dev", "CLAUDE.md");
-    if (existsSync18(claude)) out.push({ file: claude, problems: lintClaudeMd(claude) });
+    const claude = join24(root, ".dev", "CLAUDE.md");
+    if (existsSync19(claude)) out.push({ file: claude, problems: lintClaudeMd(claude) });
   }
   return out;
 }
 function lintClaudeMd(path) {
-  const lines = indexLineCount(readFileSync16(path, "utf8"));
+  const lines = indexLineCount(readFileSync17(path, "utf8"));
   return lines > CLAUDE_MD_MAX_LINES ? [{ line: CLAUDE_MD_MAX_LINES + 1, severity: "erro", code: "claude-md-too-long", message: `.dev/CLAUDE.md tem ${lines} linhas (m\xE1ximo ${CLAUDE_MD_MAX_LINES})` }] : [];
 }
 function corpusProblems(entries) {
@@ -11251,17 +11355,19 @@ function editDistance2(a, b) {
 }
 
 // src/memory/recall.ts
-import { readFileSync as readFileSync17 } from "node:fs";
+import { readFileSync as readFileSync18 } from "node:fs";
 import { relative as relative4, sep as sep3 } from "node:path";
 var RECALL_LIMIT = 5;
 var FULL_LIMIT = 3;
 var FIELDS2 = [
   { name: "tags", weight: 6, kind: "keyword" },
   { name: "module", weight: 5, kind: "keyword" },
+  { name: "feeds", weight: 5, kind: "keyword" },
   { name: "applies_when", weight: 4, kind: "text" },
   { name: "summary", weight: 3, kind: "text" },
   { name: "title", weight: 2, kind: "text" },
-  { name: "symptoms", weight: 1, kind: "text" }
+  { name: "symptoms", weight: 1, kind: "text" },
+  { name: "source", weight: 1, kind: "text" }
 ];
 var STOPWORDS = new Set(
   "a o as os e de da do das dos em no na nos nas um uma uns umas para por com sem que se ao aos como mais the of and to in on for with is".split(" ")
@@ -11278,21 +11384,24 @@ function parseTerms(args) {
   }
   return terms;
 }
-function recall(root, terms, limit = RECALL_LIMIT) {
-  const entries = TRACKS.flatMap((track) => loadTrack(root, track).entries);
-  return entries.map((entry) => scoreEntry(entry, terms)).filter((hit) => hit.score > 0).sort(
+function recall(root, terms, limit = RECALL_LIMIT, options = {}) {
+  const tracks = options.refs ? ["refs"] : TRACKS;
+  const entries = tracks.flatMap((track) => loadTrack(root, track).entries);
+  return entries.map((entry) => scoreEntry(entry, terms, options.refs)).filter((hit) => hit.score > 0).sort(
     (a, b) => b.score - a.score || totalValues(b) - totalValues(a) || (a.entry.slug < b.entry.slug ? -1 : a.entry.slug > b.entry.slug ? 1 : 0)
   ).slice(0, limit);
 }
-function scoreEntry(entry, terms) {
+function scoreEntry(entry, terms, reference = false) {
   const f = entryFields(entry);
   const values = {
     tags: f.tags,
     module: f.module ? [f.module] : [],
+    feeds: reference ? f.feeds : [],
     applies_when: f.appliesWhen,
     summary: f.summary ? [f.summary] : [],
     title: [entry.title, entry.slug.replace(/-/g, " ")],
-    symptoms: f.symptoms
+    symptoms: f.symptoms,
+    source: reference && typeof entry.frontmatter.source === "string" ? [entry.frontmatter.source] : []
   };
   const found = /* @__PURE__ */ new Map();
   let score = 0;
@@ -11343,13 +11452,14 @@ function formatRecall(root, hits, options = {}) {
   hits.forEach((hit, i) => {
     const f = entryFields(hit.entry);
     const indent = " ".repeat(`${i + 1}. `.length);
-    out.push(`${i + 1}. ${paths[i].padEnd(width)}   ${f.track || "?"}/${f.type || "?"} \xB7 ${f.module || "?"}`);
+    const label = paths[i].startsWith(".dev/refs/") ? `refer\xEAncia \xB7 ${f.feeds.join(", ") || "?"}` : `${f.track || "?"}/${f.type || "?"} \xB7 ${f.module || "?"}`;
+    out.push(`${i + 1}. ${paths[i].padEnd(width)}   ${label}`);
     out.push(`${indent}${f.summary || "(sem summary)"}`);
     out.push(`${indent}coincidiu: ${hit.matches.map((m) => `${m.field}(${m.values.join(", ")})`).join(", ")}`);
   });
   if (options.full) {
     hits.slice(0, FULL_LIMIT).forEach((hit, i) => {
-      const content = readFileSync17(hit.entry.path, "utf8").replace(/\r\n/g, "\n").replace(/\n+$/, "");
+      const content = readFileSync18(hit.entry.path, "utf8").replace(/\r\n/g, "\n").replace(/\n+$/, "");
       out.push("", `===== ${paths[i]} =====`, content);
     });
   }
@@ -11357,9 +11467,9 @@ function formatRecall(root, hits, options = {}) {
 }
 
 // src/migrate/split.ts
-var import_yaml3 = __toESM(require_dist(), 1);
-import { mkdirSync as mkdirSync9, readFileSync as readFileSync18, readdirSync as readdirSync5, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "node:fs";
-import { join as join23, relative as relative5, resolve as resolve8, sep as sep4 } from "node:path";
+var import_yaml4 = __toESM(require_dist(), 1);
+import { mkdirSync as mkdirSync9, readFileSync as readFileSync19, readdirSync as readdirSync5, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "node:fs";
+import { join as join25, relative as relative5, resolve as resolve8, sep as sep4 } from "node:path";
 var MIGRATION_DIR = ".dev/.local/migration";
 var HEADING3 = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 var FENCE5 = /^ {0,3}(`{3,}|~{3,})/;
@@ -11404,16 +11514,16 @@ function splitMarkdown(source, text) {
 function splitFiles(root, files) {
   const candidates = files.flatMap((file) => {
     const abs = resolve8(root, file);
-    return splitMarkdown(relative5(root, abs).split(sep4).join("/"), readFileSync18(abs, "utf8"));
+    return splitMarkdown(relative5(root, abs).split(sep4).join("/"), readFileSync19(abs, "utf8"));
   });
-  const dir = join23(root, MIGRATION_DIR);
+  const dir = join25(root, MIGRATION_DIR);
   mkdirSync9(dir, { recursive: true });
   const old = readdirSync5(dir).filter((f) => CANDIDATE_FILE.test(f));
-  for (const f of old) rmSync5(join23(dir, f));
+  for (const f of old) rmSync5(join25(dir, f));
   const digits = Math.max(3, String(candidates.length).length);
   const written = candidates.map((candidate, i) => {
     const file = `${String(i + 1).padStart(digits, "0")}.md`;
-    writeFileSync12(join23(dir, file), candidateSource(candidate, file.replace(/\.md$/, "")));
+    writeFileSync12(join25(dir, file), candidateSource(candidate, file.replace(/\.md$/, "")));
     return { file, candidate };
   });
   return { dir: MIGRATION_DIR, written, replaced: old.length };
@@ -11421,7 +11531,7 @@ function splitFiles(root, files) {
 function candidateSource(c, number) {
   const meta = { candidato: number, origem: originLabel(c), secao: sectionLabel(c) };
   return `---
-${(0, import_yaml3.stringify)(meta, { lineWidth: 0 })}---
+${(0, import_yaml4.stringify)(meta, { lineWidth: 0 })}---
 
 ${c.lines.join("\n")}
 `;
@@ -11444,10 +11554,9 @@ function sectionLabel(c) {
 }
 
 // src/plan/brief.ts
-var import_yaml4 = __toESM(require_dist(), 1);
-import { join as join24 } from "node:path";
+var import_yaml5 = __toESM(require_dist(), 1);
 var PLAN_SECTIONS = ["Contexto", "Fora do escopo"];
-function brief(entry, phaseId) {
+function brief(entry, phaseId, root = findProjectRoot()) {
   const { plan } = entry;
   const phase = findPhase(entry, phaseId);
   const slice = (from, to) => plan.lines.slice(from - 1, to).join("\n");
@@ -11460,12 +11569,21 @@ function brief(entry, phaseId) {
   }
   out.push("", "## Entrada no YAML", "", "```yaml", yamlEntry(plan, phase.id), "```");
   const gates = phaseGates(phase.yaml.data.gates);
+  const skills = resolvePhaseSkills(root, plan, phase.yaml);
+  const skillsLine = phaseSkillsLine(skills);
+  if (skillsLine) out.push("", skillsLine);
+  for (const { role, skill, checklist } of skills) {
+    if (!gates.some((gate) => gate === role)) out.push(`- ${role} \xB7 ${skill ? `checklist se a skill estiver indispon\xEDvel: ` : ""}${checklist}`);
+  }
   if (gates.length) {
     out.push("", "## Port\xF5es de auditoria", "");
-    for (const gate of gates) out.push(`- ${gate} \xB7 ${join24(pluginTemplatesDir(), "gates", `${gate}.md`)}`);
+    for (const gate of gates) {
+      const { skill, checklist } = skills.find(({ role }) => role === gate);
+      out.push(`- ${gate} \xB7 ${skill ? `${skill} (checklist se indispon\xEDvel: ${checklist})` : checklist}`);
+    }
     out.push(
       "",
-      "Execute os checklists e acrescente ao commit uma linha com o resultado de cada port\xE3o, separados por \xB7.",
+      "Execute cada port\xE3o com a skill indicada ou seu checklist e acrescente ao commit os resultados separados por \xB7.",
       auditNoteExample(gates)
     );
   }
@@ -11479,7 +11597,7 @@ function yamlEntry(plan, phaseId) {
   const start = phase.yaml.line - 1;
   const first = plan.lines[start] ?? "";
   const dash = /^(\s*)-\s/.exec(first);
-  if (!dash) return (0, import_yaml4.stringify)([phase.yaml.data]).trimEnd();
+  if (!dash) return (0, import_yaml5.stringify)([phase.yaml.data]).trimEnd();
   const indent = dash[1].length;
   const closeIndex = plan.bodyStartLine - 2;
   const lines = [first];
@@ -11635,15 +11753,15 @@ function syncLine({ project, plugin, recorded }) {
 }
 
 // src/post-commit.ts
-import { existsSync as existsSync19 } from "node:fs";
-import { join as join25 } from "node:path";
+import { existsSync as existsSync20 } from "node:fs";
+import { join as join26 } from "node:path";
 var REPLAY_STATE2 = ["rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
 function postCommit(cwd = process.cwd()) {
   const root = findProjectRoot(cwd);
   const state = readState(root);
   if (!state) return { action: "ignorado", reason: "nenhuma fase ativa" };
   const gitDir = git(["rev-parse", "--absolute-git-dir"], cwd).trim();
-  const replay = REPLAY_STATE2.find((name) => existsSync19(join25(gitDir, name)));
+  const replay = REPLAY_STATE2.find((name) => existsSync20(join26(gitDir, name)));
   if (replay) return { action: "ignorado", reason: replay };
   const parents = git(["rev-list", "--parents", "-n", "1", "HEAD"], cwd).trim().split(/\s+/).length - 1;
   if (parents > 1) return { action: "ignorado", reason: "merge" };
@@ -11653,39 +11771,141 @@ function postCommit(cwd = process.cwd()) {
   return { action: "encerrada", state };
 }
 
+// src/skills/index.ts
+import { existsSync as existsSync21, mkdirSync as mkdirSync10, readFileSync as readFileSync20, readdirSync as readdirSync6, writeFileSync as writeFileSync13 } from "node:fs";
+import { homedir } from "node:os";
+import { basename as basename5, dirname as dirname10, isAbsolute as isAbsolute2, join as join27, relative as relative6, resolve as resolve9, sep as sep5 } from "node:path";
+var SKILLS_INDEX = ".dev/.local/skills.md";
+function readJson2(file) {
+  try {
+    const data = JSON.parse(readFileSync20(file, "utf8").replace(/^\uFEFF/, ""));
+    return asRecord(data);
+  } catch {
+    return {};
+  }
+}
+function asRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function folders(dir) {
+  try {
+    return readdirSync6(dir, { withFileTypes: true }).filter((entry) => !entry.name.startsWith(".") && (entry.isDirectory() || entry.isSymbolicLink())).map((entry) => join27(dir, entry.name)).sort();
+  } catch {
+    return [];
+  }
+}
+function sameProject(path, root) {
+  if (typeof path !== "string") return false;
+  const diff = relative6(resolve9(path), resolve9(root));
+  return diff === "" || !isAbsolute2(diff) && diff !== ".." && !diff.startsWith(`..${sep5}`);
+}
+var oneLine = (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+function localPlugin(plugin, marketplaces) {
+  const [name, marketplace] = plugin.split("@");
+  if (!marketplace) return;
+  const { source, installLocation } = asRecord(marketplaces[marketplace]);
+  if (asRecord(source).source !== "directory" || typeof installLocation !== "string" || !isAbsolute2(installLocation)) return;
+  const { plugins } = readJson2(join27(installLocation, ".claude-plugin", "marketplace.json"));
+  if (!Array.isArray(plugins)) return;
+  const entry = plugins.map(asRecord).find((item) => item.name === name);
+  if (typeof entry?.source !== "string") return;
+  const directory = resolve9(installLocation, entry.source);
+  if (sameProject(installLocation, directory) && existsSync21(join27(directory, ".claude-plugin", "plugin.json"))) return directory;
+}
+function discoverSkills(root, configDir = process.env.CLAUDE_CONFIG_DIR || join27(homedir(), ".claude")) {
+  const skills = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (directory, origin, plugin) => {
+    const path = resolve9(directory, "SKILL.md");
+    try {
+      const { frontmatter } = readEntry(path);
+      const name = oneLine(frontmatter.name ?? basename5(directory));
+      const description = oneLine(frontmatter.description);
+      if (!name || !description || /\s/.test(name)) return;
+      const id = plugin ? `${plugin.split("@")[0]}:${name}` : name;
+      const key3 = JSON.stringify([origin, plugin, path]);
+      if (seen.has(key3)) return;
+      seen.add(key3);
+      skills.push({ id, name, description, origin, ...plugin ? { plugin } : {}, path });
+    } catch {
+    }
+  };
+  const personal = join27(configDir, "skills");
+  for (const directory of folders(join27(root, ".claude", "skills"))) add(directory, "projeto");
+  for (const directory of folders(personal)) {
+    if (basename5(directory) !== "synced") add(directory, "usuario");
+  }
+  const pluginDir = resolve9(configDir, "plugins");
+  const plugins = asRecord(readJson2(join27(pluginDir, "installed_plugins.json")).plugins);
+  const marketplaces = readJson2(join27(pluginDir, "known_marketplaces.json"));
+  for (const plugin of Object.keys(plugins).sort()) {
+    const installations = plugins[plugin];
+    if (!Array.isArray(installations)) continue;
+    for (const installation of installations) {
+      const { scope, projectPath, installPath } = asRecord(installation);
+      if ((scope === "project" || scope === "local") && !sameProject(projectPath, root)) continue;
+      if (typeof installPath !== "string" || !isAbsolute2(installPath)) continue;
+      const pluginRoot = localPlugin(plugin, marketplaces) ?? installPath;
+      const manifest = readJson2(join27(pluginRoot, ".claude-plugin", "plugin.json"));
+      const paths = Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills];
+      for (const directory of folders(join27(pluginRoot, "skills"))) add(directory, "plugin", plugin);
+      for (const path of paths) {
+        if (typeof path !== "string") continue;
+        const directory = resolve9(pluginRoot, path);
+        if (!sameProject(pluginRoot, directory)) continue;
+        if (existsSync21(join27(directory, "SKILL.md"))) add(directory, "plugin", plugin);
+        else for (const child of folders(directory)) add(child, "plugin", plugin);
+      }
+    }
+  }
+  const key2 = (skill) => [skill.id, skill.origin, skill.plugin ?? "", skill.path].join("\0");
+  return skills.sort((a, b) => key2(a) < key2(b) ? -1 : key2(a) > key2(b) ? 1 : 0);
+}
+function formatSkills(skills) {
+  const lines = skills.map(({ id, description, origin, plugin }) => `- ${id} \xB7 ${plugin ? `plugin ${plugin}` : origin} \xB7 ${description}`);
+  return ["<!-- GERADO por builderdev skills; n\xE3o editar -->", "# Skills instaladas", "", ...lines, ""].join("\n");
+}
+function indexSkills(root) {
+  const skills = discoverSkills(root);
+  const file = join27(root, SKILLS_INDEX);
+  mkdirSync10(dirname10(file), { recursive: true });
+  writeFileSync13(file, formatSkills(skills));
+  return skills;
+}
+
 // src/stats/report.ts
-import { existsSync as existsSync21 } from "node:fs";
-import { join as join27 } from "node:path";
+import { existsSync as existsSync23 } from "node:fs";
+import { join as join29 } from "node:path";
 
 // src/stats/transcripts.ts
-import { closeSync as closeSync3, existsSync as existsSync20, openSync as openSync3, readFileSync as readFileSync19, readSync as readSync2, readdirSync as readdirSync6, statSync as statSync7 } from "node:fs";
-import { homedir } from "node:os";
-import { basename as basename5, join as join26, resolve as resolve9 } from "node:path";
+import { closeSync as closeSync3, existsSync as existsSync22, openSync as openSync3, readFileSync as readFileSync21, readSync as readSync2, readdirSync as readdirSync7, statSync as statSync7 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { basename as basename6, join as join28, resolve as resolve10 } from "node:path";
 var EDIT_TOOLS = /* @__PURE__ */ new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 var COMPACT_DROP = 0.5;
 function defaultProjectsDir(env = process.env) {
-  return join26(env.CLAUDE_CONFIG_DIR || join26(homedir(), ".claude"), "projects");
+  return join28(env.CLAUDE_CONFIG_DIR || join28(homedir2(), ".claude"), "projects");
 }
 function projectSlug(projectPath) {
   return projectPath.replace(/[^A-Za-z0-9]/g, "-");
 }
 function findTranscriptDirs(projectPath, projectsDir = defaultProjectsDir()) {
-  if (!existsSync20(projectsDir)) return [];
-  const dirs = readdirSync6(projectsDir).filter((name) => statSync7(join26(projectsDir, name)).isDirectory()).sort();
-  const slug = projectSlug(resolve9(projectPath)).toLowerCase();
+  if (!existsSync22(projectsDir)) return [];
+  const dirs = readdirSync7(projectsDir).filter((name) => statSync7(join28(projectsDir, name)).isDirectory()).sort();
+  const slug = projectSlug(resolve10(projectPath)).toLowerCase();
   const bySlug = dirs.filter((name) => name.toLowerCase() === slug);
-  if (bySlug.length) return bySlug.map((name) => join26(projectsDir, name));
-  const target = samePath(resolve9(projectPath));
-  return dirs.map((name) => join26(projectsDir, name)).filter((dir) => sessionFiles(dir).some((file) => {
+  if (bySlug.length) return bySlug.map((name) => join28(projectsDir, name));
+  const target = samePath(resolve10(projectPath));
+  return dirs.map((name) => join28(projectsDir, name)).filter((dir) => sessionFiles(dir).some((file) => {
     const cwd = firstCwd(file);
     return cwd !== null && samePath(cwd) === target;
   }));
 }
 function sessionFiles(dir) {
-  return readdirSync6(dir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join26(dir, f));
+  return readdirSync7(dir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join28(dir, f));
 }
 function readSession(file) {
-  const records = parseJsonl(readFileSync19(file, "utf8")).filter((r) => !r.isSidechain);
+  const records = parseJsonl(readFileSync21(file, "utf8")).filter((r) => !r.isSidechain);
   let start = null;
   let end = null;
   for (const r of records) {
@@ -11721,7 +11941,7 @@ function readSession(file) {
   const openingTokens = contexts[0];
   if (openingTokens === void 0 || start === null || end === null) return null;
   return {
-    id: basename5(file, ".jsonl"),
+    id: basename6(file, ".jsonl"),
     file,
     start,
     end,
@@ -11740,10 +11960,10 @@ function estimateCompactions(contexts) {
   return count;
 }
 function readCompactionMetrics(projectRoot) {
-  const file = join26(projectRoot, METRICS_FILE);
+  const file = join28(projectRoot, METRICS_FILE);
   const counts = /* @__PURE__ */ new Map();
-  if (!existsSync20(file)) return counts;
-  for (const r of parseJsonl(readFileSync19(file, "utf8"))) {
+  if (!existsSync22(file)) return counts;
+  for (const r of parseJsonl(readFileSync21(file, "utf8"))) {
     if (typeof r.session_id !== "string" || !r.session_id) continue;
     counts.set(r.session_id, (counts.get(r.session_id) ?? 0) + (r.evento === "compact" ? 1 : 0));
   }
@@ -11852,7 +12072,7 @@ function summarize(label, sessions, repeatedErrors) {
   };
 }
 function readRepeatedErrors(projectRoot) {
-  if (!existsSync21(join27(projectRoot, TRACK_DIRS.bug))) return null;
+  if (!existsSync23(join29(projectRoot, TRACK_DIRS.bug))) return null;
   const entries = loadTrack(projectRoot, "bug").entries.map((e) => ({ slug: e.slug, occurrences: e.frontmatter.occurrences })).filter((e) => Number.isInteger(e.occurrences) && e.occurrences > 1);
   return { total: entries.reduce((sum, e) => sum + e.occurrences - 1, 0), entries };
 }
@@ -11917,7 +12137,7 @@ function formatSummary(groups) {
 var USAGE = `uso: builderdev <comando> [op\xE7\xF5es]
 
 comandos:
-  lint [caminhos...]          valida planos, entradas de memory/ e errors/, o .dev/CLAUDE.md e as notas de retomada
+  lint [caminhos...]          valida planos, mem\xF3ria, erros, refer\xEAncias, pap\xE9is de skills, .dev/CLAUDE.md e notas de retomada
                               (padr\xE3o: o projeto inteiro); sai com 1 se houver erro
   init [pasta]                cria a estrutura .dev/ no projeto (padr\xE3o: pasta atual)
   sync [--check] [--json]     compara com o plugin instalado o que ele copiou para o projeto e atualiza
@@ -11926,8 +12146,10 @@ comandos:
        [--keep-all]           mant\xE9m a vers\xE3o do projeto de todos os itens em conflito
   entry new --track conhecimento|bug --slug <slug>
                               cria a entrada em .dev/memory/ ou .dev/errors/, pronta para preencher
-  reindex                     gera .dev/memory/index.md e .dev/errors/index.md a partir do frontmatter
-  recall <termos...> [--full] busca entradas pelo frontmatter; --full imprime as 3 primeiras inteiras
+  skills [--json]             lista skills instaladas e atualiza .dev/.local/skills.md
+  reindex                     gera os \xEDndices de .dev/{memory,errors,refs}/ a partir do frontmatter
+  recall <termos...> [--full] [--refs]
+                              busca entradas pelo frontmatter; --refs busca s\xF3 refer\xEAncias; --full imprime at\xE9 3 inteiras
   status [plano] [--json]     status de cada fase, derivado dos commits com os trailers Plan-Step (entregue)
                               e Plan-Approve (conclu\xEDda), com a previs\xE3o de entrega pelo ritmo das fases entregues
          [--all]              considera commits de todas as branches, n\xE3o s\xF3 de HEAD
@@ -11967,25 +12189,28 @@ var commands = {
     const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
     const cwd = process.cwd();
     const root = findProjectRoot(cwd);
-    const mdFiles = (dir) => readdirSync7(dir).filter((f) => f.endsWith(".md")).sort().map((f) => join28(dir, f));
+    const mdFiles = (dir) => readdirSync8(dir).filter((f) => f.endsWith(".md")).sort().map((f) => join30(dir, f));
     const plans = [];
     const entries = [];
     const claudeMds = [];
     const notes = [];
+    const rolesPath = join30(root, ROLES_FILE);
+    let lintRoles = !positionals.length && existsSync24(rolesPath);
     let missing = 0;
-    if (!positionals.length && existsSync22(join28(root, PLANS_DIR))) plans.push(...mdFiles(join28(root, PLANS_DIR)));
+    if (!positionals.length && existsSync24(join30(root, PLANS_DIR))) plans.push(...mdFiles(join30(root, PLANS_DIR)));
     for (const target of positionals) {
-      const abs = resolve10(cwd, target);
-      if (!existsSync22(abs)) {
+      const abs = resolve11(cwd, target);
+      if (!existsSync24(abs)) {
         console.error(`builderdev lint: caminho n\xE3o encontrado: ${target}`);
         missing++;
         continue;
       }
       for (const file of statSync8(abs).isDirectory() ? mdFiles(abs) : [abs]) {
-        if (isEntryPath(file)) entries.push(file);
+        if (relative7(rolesPath, file) === "") lintRoles = true;
+        else if (isEntryPath(file)) entries.push(file);
         else if (isNotePath(file)) notes.push(file);
         else if (trackOfPath(file)) continue;
-        else if (basename6(file) === "CLAUDE.md") claudeMds.push(file);
+        else if (basename7(file) === "CLAUDE.md") claudeMds.push(file);
         else plans.push(file);
       }
     }
@@ -11993,8 +12218,12 @@ var commands = {
       ...plans.map((file) => ({ file, problems: lintPlanFile(file) })),
       ...positionals.length ? entries.length ? lintMemory(root, entries) : [] : lintMemory(root),
       ...claudeMds.map((file) => ({ file, problems: lintClaudeMd(file) })),
-      ...positionals.length ? notes.map((file) => ({ file, problems: lintNote(readFileSync20(file, "utf8")) })) : lintNotes(root)
-    ].map((r) => ({ ...r, file: relative6(cwd, r.file).split(sep5).join("/") }));
+      ...positionals.length ? notes.map((file) => ({ file, problems: lintNote(readFileSync22(file, "utf8")) })) : lintNotes(root),
+      ...lintRoles ? [{
+        file: rolesPath,
+        problems: readRoles(root, new Set(discoverSkills(root).map(({ id }) => id))).problems
+      }] : []
+    ].map((r) => ({ ...r, file: relative7(cwd, r.file).split(sep6).join("/") }));
     if (!reports.length) {
       if (!missing) console.log("nada a validar: nenhum plano nem entrada de mem\xF3ria encontrado");
       return missing ? 1 : 0;
@@ -12006,7 +12235,7 @@ var commands = {
   init(args) {
     const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
     if (positionals.length > 1) throw new UsageError("init aceita no m\xE1ximo uma pasta");
-    const root = resolve10(positionals[0] ?? ".");
+    const root = resolve11(positionals[0] ?? ".");
     const actions = init(root);
     console.log(actions.length ? actions.join("\n") : "nada a fazer: a estrutura .dev/ j\xE1 existe");
     return 0;
@@ -12018,7 +12247,7 @@ var commands = {
       options: { check: { type: "boolean" }, json: { type: "boolean" }, keep: { type: "string", multiple: true }, "keep-all": { type: "boolean" } }
     });
     const root = findProjectRoot();
-    if (!existsSync22(join28(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
+    if (!existsSync24(join30(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
     if (values.check && (values.keep || values["keep-all"])) throw new UsageError("--check s\xF3 compara: n\xE3o combina com --keep nem --keep-all");
     if (values.check) {
       const check = checkSync(root);
@@ -12134,18 +12363,25 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
     const root = findProjectRoot();
     const ref = positionals[0] ? parsePhaseRef(positionals[0]) : readState(root);
     if (!ref) throw new ProjectError("nenhuma fase ativa: use builderdev start <plano>/<fase> ou builderdev brief <plano>/<fase>");
-    process.stdout.write(brief(findPlan(root, ref.plan), ref.phase));
+    process.stdout.write(brief(findPlan(root, ref.plan), ref.phase, root));
+    return 0;
+  },
+  skills(args) {
+    const { values } = parseArgs({ args, allowPositionals: false, options: { json: { type: "boolean" } } });
+    const skills = indexSkills(findProjectRoot());
+    process.stdout.write(values.json ? `${JSON.stringify(skills, null, 2)}
+` : formatSkills(skills));
     return 0;
   },
   reindex(args) {
     parseArgs({ args, allowPositionals: false, options: {} });
     const results = reindex(findProjectRoot());
-    if (!results.length) throw new ProjectError("nem .dev/memory nem .dev/errors existem: rode builderdev init");
+    if (!results.length) throw new ProjectError("nenhuma pasta de mem\xF3ria, erros ou refer\xEAncias encontrada: rode builderdev init");
     let failed = false;
     for (const r of results) {
       const count = `${r.entries} ${r.entries === 1 ? "entrada" : "entradas"}`;
       console.log(`${(r.changed ? "atualizado" : "sem mudan\xE7a").padEnd(12)}${r.path} (${count})`);
-      for (const s of r.skipped) console.error(`aviso: ${s.message} em ${relative6(process.cwd(), s.path).split(sep5).join("/")}:${s.line}; a entrada ficou fora do \xEDndice`);
+      for (const s of r.skipped) console.error(`aviso: ${s.message} em ${relative7(process.cwd(), s.path).split(sep6).join("/")}:${s.line}; a entrada ficou fora do \xEDndice`);
       if (r.overBudget) {
         console.error(`erro: ${r.path} tem ${r.lines} linhas (m\xE1ximo ${INDEX_MAX_LINES}): funda ou remova entradas`);
         failed = true;
@@ -12162,18 +12398,18 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
     return 0;
   },
   recall(args) {
-    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { full: { type: "boolean" } } });
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { full: { type: "boolean" }, refs: { type: "boolean" } } });
     const terms = parseTerms(positionals);
-    if (!terms.length) throw new UsageError("uso: builderdev recall <termos...> [--full]");
+    if (!terms.length) throw new UsageError("uso: builderdev recall <termos...> [--full] [--refs]");
     const root = findProjectRoot();
-    const hits = recall(root, terms);
+    const hits = recall(root, terms, void 0, { refs: values.refs });
     console.log(hits.length ? formatRecall(root, hits, { full: values.full }) : `nenhuma entrada coincide com: ${terms.join(" ")}`);
     return 0;
   },
   async report(args) {
     const { values } = parseArgs({ args, allowPositionals: false, options: { json: { type: "boolean" } } });
     const root = findProjectRoot();
-    if (!existsSync22(join28(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
+    if (!existsSync24(join30(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
     const now = /* @__PURE__ */ new Date();
     const report = await buildProjectReport(root, now);
     console.log(values.json ? JSON.stringify(report, null, 2) : formatProjectReport(report, now));
@@ -12187,8 +12423,8 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
     });
     const splitAt = values["split-at"];
     if (splitAt !== void 0 && !isIsoDate(splitAt)) throw new UsageError(`--split-at deve ser uma data AAAA-MM-DD, n\xE3o "${splitAt}"`);
-    const root = values.project ? resolve10(values.project) : findProjectRoot();
-    if (!existsSync22(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta do projeto n\xE3o encontrada: ${values.project}`);
+    const root = values.project ? resolve11(values.project) : findProjectRoot();
+    if (!existsSync24(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta do projeto n\xE3o encontrada: ${values.project}`);
     const report = buildReport(root, { splitAt });
     if (!report.transcriptDirs.length) {
       throw new ProjectError(`nenhum hist\xF3rico do Claude Code para ${root} em ${defaultProjectsDir()}`);
@@ -12203,9 +12439,9 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
     if (!positionals.length) throw new UsageError("uso: builderdev migrate split <arquivos...>");
     const cwd = process.cwd();
     const root = findProjectRoot(cwd);
-    if (!existsSync22(join28(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
-    const files = positionals.map((p) => resolve10(cwd, p));
-    const missing = positionals.filter((_, i) => !existsSync22(files[i]) || !statSync8(files[i]).isFile());
+    if (!existsSync24(join30(root, ".dev"))) throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
+    const files = positionals.map((p) => resolve11(cwd, p));
+    const missing = positionals.filter((_, i) => !existsSync24(files[i]) || !statSync8(files[i]).isFile());
     if (missing.length) throw new ProjectError(`arquivo n\xE3o encontrado: ${missing.join(", ")}`);
     console.log(formatSplit(splitFiles(root, files)));
     return 0;
@@ -12217,12 +12453,12 @@ A fase ativa ${ref} j\xE1 foi entregue: builderdev stop, ou builderdev start <pl
       allowPositionals: false,
       options: { root: { type: "string" }, port: { type: "string" }, "no-open": { type: "boolean" } }
     });
-    const root = resolve10(values.root ?? ".");
-    if (!existsSync22(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta n\xE3o encontrada: ${values.root}`);
+    const root = resolve11(values.root ?? ".");
+    if (!existsSync24(root) || !statSync8(root).isDirectory()) throw new ProjectError(`pasta n\xE3o encontrada: ${values.root}`);
     const port = values.port === void 0 ? DEFAULT_PORT : Number(values.port);
     if (!/^\d+$/.test(values.port ?? "0") || port > 65535) throw new UsageError(`--port deve ser um n\xFAmero de 0 a 65535, n\xE3o "${values.port}"`);
     const uiDir = fileURLToPath2(new URL("./ui/", import.meta.url));
-    if (!existsSync22(join28(uiDir, "index.html"))) throw new ProjectError(`UI n\xE3o encontrada em ${uiDir}: rode npm run build`);
+    if (!existsSync24(join30(uiDir, "index.html"))) throw new ProjectError(`UI n\xE3o encontrada em ${uiDir}: rode npm run build`);
     const dashboard = await startServer({ root, port, uiDir }).catch((err) => {
       if (err.code === "EADDRINUSE") throw new ProjectError(`a porta ${port} j\xE1 est\xE1 em uso: escolha outra com --port <n> (0 pega uma livre)`);
       throw err;
@@ -12332,13 +12568,13 @@ var HOOKS = {
 function readStdin() {
   if (process.stdin.isTTY) return "";
   try {
-    return readFileSync20(0, "utf8");
+    return readFileSync22(0, "utf8");
   } catch {
     return "";
   }
 }
 function onPath(name) {
-  return (process.env.PATH ?? "").split(delimiter).filter(Boolean).some((dir) => existsSync22(join28(dir, name)) || existsSync22(join28(dir, `${name}.exe`)));
+  return (process.env.PATH ?? "").split(delimiter).filter(Boolean).some((dir) => existsSync24(join30(dir, name)) || existsSync24(join30(dir, `${name}.exe`)));
 }
 function openBrowser(url) {
   const [cmd, args, verbatim] = process.platform === "win32" ? ["cmd", ["/d", "/c", "start", '""', url], true] : [process.platform === "darwin" ? "open" : "xdg-open", [url], false];

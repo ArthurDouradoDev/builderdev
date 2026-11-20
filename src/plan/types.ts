@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { pluginTemplatesDir } from '../init';
+import { isRole, type Role } from '../skills/roles';
 import { isGate, type Gate } from './gates';
 import { readPlan } from './parse';
 
@@ -9,7 +10,7 @@ export type PlanType = (typeof PLAN_TYPES)[number];
 export interface PlanProfile {
   sections: string[];
   gates: Gate[];
-  roles: string[];
+  roles: Role[];
   research: boolean;
   guidance: string;
 }
@@ -24,7 +25,7 @@ export function planType(value: unknown): PlanType | null {
 export function readPlanProfile(type: PlanType): PlanProfile {
   const path = join(pluginTemplatesDir(), 'types', `${type}.md`);
   const { frontmatter: { sections, gates, roles, research }, lines, bodyStartLine } = readPlan(path);
-  if (!isTextList(sections) || !isTextList(roles) || !Array.isArray(gates) || !gates.every(isGate) || typeof research !== 'boolean') {
+  if (!isTextList(sections) || !Array.isArray(roles) || !roles.every(isRole) || !Array.isArray(gates) || !gates.every(isGate) || typeof research !== 'boolean') {
     throw new Error(`perfil de plano inválido em ${path}`);
   }
   return { sections, gates, roles, research, guidance: lines.slice(bodyStartLine - 1).join('\n').trim() };

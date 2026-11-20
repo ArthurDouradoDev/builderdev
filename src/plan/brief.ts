@@ -1,9 +1,8 @@
-import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { pluginTemplatesDir } from '../init';
-import { findPhase, planPhases, type PlanEntry } from './find';
+import { findPhase, findProjectRoot, planPhases, type PlanEntry } from './find';
 import { auditNoteExample, phaseGates } from './gates';
 import { flattenSections, type Plan } from './parse';
+import { phaseSkillsLine, resolvePhaseSkills } from './phase-skills';
 
 const PLAN_SECTIONS = ['Contexto', 'Fora do escopo'];
 
@@ -11,7 +10,7 @@ const PLAN_SECTIONS = ['Contexto', 'Fora do escopo'];
  * Só o que a IA precisa para trabalhar numa fase: `Contexto` e `Fora do escopo` do plano,
  * a entrada da fase no YAML e o bloco `## fN` do corpo. O texto das outras fases fica de fora.
  */
-export function brief(entry: PlanEntry & { plan: Plan }, phaseId: string): string {
+export function brief(entry: PlanEntry & { plan: Plan }, phaseId: string, root = findProjectRoot()): string {
   const { plan } = entry;
   const phase = findPhase(entry, phaseId);
   const slice = (from: number, to: number) => plan.lines.slice(from - 1, to).join('\n');
@@ -28,10 +27,19 @@ export function brief(entry: PlanEntry & { plan: Plan }, phaseId: string): strin
   out.push('', '## Entrada no YAML', '', '```yaml', yamlEntry(plan, phase.id), '```');
 
   const gates = phaseGates(phase.yaml.data.gates);
+  const skills = resolvePhaseSkills(root, plan, phase.yaml);
+  const skillsLine = phaseSkillsLine(skills);
+  if (skillsLine) out.push('', skillsLine);
+  for (const { role, skill, checklist } of skills) {
+    if (!gates.some((gate) => gate === role)) out.push(`- ${role} · ${skill ? `checklist se a skill estiver indisponível: ` : ''}${checklist}`);
+  }
   if (gates.length) {
     out.push('', '## Portões de auditoria', '');
-    for (const gate of gates) out.push(`- ${gate} · ${join(pluginTemplatesDir(), 'gates', `${gate}.md`)}`);
-    out.push('', 'Execute os checklists e acrescente ao commit uma linha com o resultado de cada portão, separados por ·.',
+    for (const gate of gates) {
+      const { skill, checklist } = skills.find(({ role }) => role === gate)!;
+      out.push(`- ${gate} · ${skill ? `${skill} (checklist se indisponível: ${checklist})` : checklist}`);
+    }
+    out.push('', 'Execute cada portão com a skill indicada ou seu checklist e acrescente ao commit os resultados separados por ·.',
       auditNoteExample(gates));
   }
 

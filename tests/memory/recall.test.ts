@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { relative, sep } from 'node:path';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FULL_LIMIT, formatRecall, parseTerms, recall } from '../../src/memory/recall';
@@ -8,6 +9,20 @@ const root = fileURLToPath(new URL('../fixtures/memory/projeto', import.meta.url
 const slugs = (terms: string[]) => recall(root, terms).map((h) => h.entry.slug);
 
 describe('recall', () => {
+  it('busca nas referências por tags ou feeds somente com refs', () => {
+    const project = mkdtempSync(join(tmpdir(), 'builderdev-recall-refs-'));
+    try {
+      cpSync(root, project, { recursive: true });
+      mkdirSync(join(project, '.dev/refs'));
+      writeFileSync(join(project, '.dev/refs/artigo.md'), '---\ntags: [viewshed]\nfeeds: [design]\nsummary: Artigo técnico\n---\n');
+      const references = (term: string) => recall(project, [term], undefined, { refs: true }).map(({ entry }) => entry.slug);
+      expect(references('viewshed')).toEqual(['artigo']);
+      expect(references('design')).toEqual(['artigo']);
+      expect(recall(project, ['viewshed']).map(({ entry }) => entry.slug)).toEqual(slugs(['viewshed']));
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
   it('a entrada com a tag exata vem primeiro', () => {
     expect(slugs(['viewshed'])).toEqual(['viewshed-crs-metrico', 'camadas-reprojetadas-na-carga']);
     expect(slugs(['pywebview'])).toEqual(['pywebview-thread-ui', 'ponte-js-python']);

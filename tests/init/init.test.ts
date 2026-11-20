@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEV_DIRS, init, pluginTemplatesDir } from '../../src/init';
 import { SYNC_FILE, currentPlugin, hashText, readSyncRecord } from '../../src/sync';
 
-const IGNORED = '.dev/.local/\n.dev/memory/index.md\n.dev/errors/index.md\n';
+const IGNORED = '.dev/.local/\n.dev/memory/index.md\n.dev/errors/index.md\n.dev/refs/index.md\n';
 
 let root: string;
 
@@ -99,10 +99,10 @@ describe('init', () => {
     init(root);
 
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe(
-      'node_modules/\r\n/.dev/.local\r\n.dev/memory/index.md\r\n.dev/errors/index.md\r\n',
+      'node_modules/\r\n/.dev/.local\r\n.dev/memory/index.md\r\n.dev/errors/index.md\r\n.dev/refs/index.md\r\n',
     );
 
-    const covered = 'node_modules/\n/.dev/.local\n/.dev/memory/index.md\n.dev/errors/index.md\n';
+    const covered = 'node_modules/\n/.dev/.local\n/.dev/memory/index.md\n.dev/errors/index.md\n.dev/refs/index.md\n';
     writeFileSync(join(root, '.gitignore'), covered);
     init(root);
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe(covered);

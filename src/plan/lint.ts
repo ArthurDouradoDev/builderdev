@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { ROLES, isRole } from '../skills/roles';
 import { GATES, isGate, suggestGates } from './gates';
 import { PlanParseError, flattenSections, parsePlan, type BodyPhase, type Plan, type Section } from './parse';
 import { PLAN_TYPES, closestPlanType, planType, readPlanProfile } from './types';
@@ -134,6 +135,10 @@ export function lintPlan(plan: Plan): Problem[] {
       error(at('needs'), 'needs-invalid', `${label}: "needs" deve ser uma lista de ids, ex.: [f1]`);
     }
     const gates = p.data.gates;
+    const skills = p.data.skills;
+    if (skills !== undefined && !(Array.isArray(skills) && skills.every(isRole))) {
+      error(at('skills'), 'role-invalid', `${label}: "skills" deve ser uma lista com valores entre ${ROLES.join(', ')}`);
+    }
     if (gates !== undefined && !(Array.isArray(gates) && gates.every(isGate))) {
       error(at('gates'), 'gate-invalid', `${label}: "gates" deve ser uma lista com valores entre ${GATES.join(', ')}`);
     } else if (gates?.length !== 0 && Array.isArray(p.data.files)) {
