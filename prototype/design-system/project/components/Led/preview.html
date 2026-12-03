@@ -1,0 +1,11 @@
+<!-- @dsCard group="Estado" height=64 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Led</title></head>
+<body>
+<div class="pad row" style="gap:18px">
+<span class="row"><i class="led e"></i>Espera você</span><span class="row"><i class="led a"></i>Executando</span><span class="row"><i class="led c"></i>Concluído</span><span class="row"><i class="led"></i>Pendente</span><span class="row"><i class="led r"></i>Risco</span><span class="row"><i class="led w"></i>Atenção</span><span class="row"><i class="led ok"></i>Passou</span>
+</div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

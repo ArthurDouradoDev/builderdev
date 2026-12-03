@@ -1,0 +1,11 @@
+<!-- @dsCard group="Estado" height=64 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Tag</title></head>
+<body>
+<div class="pad row">
+<span class="tag e">Revisar</span><span class="tag a">Executando</span><span class="tag r">Atrasado 8d</span><span class="tag w">Árvore suja</span><span class="tag ok">Portões ok</span><span class="tag">Rascunho</span>
+</div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

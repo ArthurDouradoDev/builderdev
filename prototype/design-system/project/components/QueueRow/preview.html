@@ -1,0 +1,12 @@
+<!-- @dsCard group="Listas" height=232 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>QueueRow</title></head>
+<body>
+<div class="card" style="margin:12px"><div class="queue"><h3>Revisar</h3><ul class="queue">
+<li><i class="led e"></i><div><b>F5 · Tipos de plano com perfil</b><small>builderdev · v4-autonomia</small></div><span class="t">há 12 min</span></li>
+<li><i class="led e"></i><div><b>F2 · Agenda de turmas</b><small>nrf-escola · mvp</small></div><span class="t">há 2 h</span></li></ul>
+<h3>Executando</h3><ul class="queue"><li><i class="led a"></i><div><b>F3 · Importação de notas</b><small>kanji-app · refactor</small></div><span class="t">agora</span></li></ul></div></div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

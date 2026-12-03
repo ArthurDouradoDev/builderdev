@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BuilderDev · Direções de identidade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Doto:wght@600;800&family=Martian+Mono:wght@400;600&family=Newsreader:opsz,ital,wght@6..72,0,400;6..72,1,400&family=Familjen+Grotesk:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=Schibsted+Grotesk:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:'Baskervville';font-weight:400;src:url(atlas/fonts/baskervville-normal-400.ttf)}
+@font-face{font-family:'Instrument Sans';font-weight:400;src:url(atlas/fonts/instrumentsans-normal-400.ttf)}
+@font-face{font-family:'Instrument Sans';font-weight:500;src:url(atlas/fonts/instrumentsans-normal-500.ttf)}
+@font-face{font-family:'Instrument Sans';font-weight:600;src:url(atlas/fonts/instrumentsans-normal-600.ttf)}
+@font-face{font-family:'Instrument Sans';font-weight:700;src:url(atlas/fonts/instrumentsans-normal-700.ttf)}
+@font-face{font-family:'IBM Plex Mono';font-weight:400;src:url(atlas/fonts/ibmplexmono-normal-400.ttf)}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#0e0e0d;color:#eceae4;font:15px/1.5 "Familjen Grotesk",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:disabled{cursor:not-allowed}
+h1,h2,h3,h4,p{margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* ---------- barra do laboratório ---------- */
+.lab{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:20px;padding:10px 24px;background:#0e0e0dee;border-bottom:1px solid #2a2a27;backdrop-filter:blur(8px)}
+.lab b{font-weight:600;letter-spacing:-.01em}
+.lab small{color:#9b988e;font:11px "Martian Mono",monospace}
+.lab nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.lab nav button{padding:7px 12px;border-radius:999px;color:#bdbab0;font-size:13.5px}
+.lab nav button:hover{background:#1f1f1c}
+.lab nav button[aria-pressed=true]{background:#eceae4;color:#121210}
+.lab nav button .n{font:10px "Martian Mono",monospace;opacity:.6;margin-right:6px}
+:focus-visible{outline:2px solid #ffb547;outline-offset:3px}
+.view{display:none}.view.on{display:block}
+
+/* ---------- panorama ---------- */
+#v-panorama{max-width:1240px;margin:auto;padding:48px 24px 80px}
+.pan-h{font:600 clamp(34px,4.4vw,56px)/1.04 "Familjen Grotesk";letter-spacing:-.035em;max-width:20ch}
+.pan-lead{color:#aaa79d;max-width:64ch;margin:16px 0 36px;font-size:16.5px}
+.labs{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.labcard{border:1px solid #2a2a27;border-radius:14px;padding:16px;background:#151513}
+.labcard .sw{display:flex;gap:4px;margin:12px 0}
+.labcard .sw i{height:28px;flex:1;border-radius:6px;border:1px solid #ffffff14}
+.labcard h3{font-size:17px;font-weight:600}
+.labcard .k{font:11px "Martian Mono",monospace;color:#8f8c83;text-transform:uppercase;letter-spacing:.06em}
+.labcard p{color:#b9b6ac;font-size:13.5px;margin-top:6px}
+.labcard .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.labcard .tags span{font:10.5px "Martian Mono",monospace;padding:3px 7px;border-radius:999px;background:#22221f;color:#cfccc2}
+.pan-sec{margin-top:52px}
+.pan-sec h2{font:600 26px "Familjen Grotesk";letter-spacing:-.02em;margin-bottom:14px}
+.pattern{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.pattern div{border-top:2px solid #3a3a35;padding-top:12px}
+.pattern b{display:block;font-weight:600;margin-bottom:4px}
+.pattern p{color:#aaa79d;font-size:14px}
+.pattern .warn{border-color:#ffb547}
+.gap{margin-top:16px;padding:20px;border-radius:14px;background:linear-gradient(135deg,#1d1c18,#151513);border:1px solid #33322d}
+.gap p{color:#cfccc2;max-width:80ch}
+.matrix{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+.matrix th,.matrix td{text-align:left;padding:9px 10px;border-bottom:1px solid #26261f;vertical-align:top}
+.matrix th{font:11px "Martian Mono",monospace;color:#8f8c83;text-transform:uppercase;letter-spacing:.05em}
+.matrix td:first-child{font-weight:600}
+
+/* ================= DIREÇÃO 1 · VIDRO ================= */
+#v-vidro{--bg:#0b0c0c;--glass:rgba(28,30,30,.55);--glass2:rgba(40,43,42,.6);--edge:rgba(255,255,255,.09);--hi:rgba(255,255,255,.14);--ink:#f1f0ea;--ink2:#a8aaa4;--ink3:#7a7d77;--human:#ffb547;--ai:#7ce0c3;--done:#9fbf8f;--risk:#ff7a59;font-family:Onest,sans-serif;background:var(--bg);color:var(--ink);min-height:calc(100vh - 51px);position:relative;overflow:hidden}
+#v-vidro .field{position:absolute;inset:0;z-index:0;pointer-events:none}
+#v-vidro .field svg{position:absolute;right:-6%;top:6%;width:78%;height:auto;filter:blur(1.5px);opacity:.55}
+#v-vidro .field::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 50% at 70% 30%,rgba(255,181,71,.10),transparent 70%),radial-gradient(40% 40% at 20% 90%,rgba(124,224,195,.07),transparent 70%)}
+#v-vidro .shell{position:relative;z-index:1;display:grid;grid-template-columns:248px 1fr;gap:14px;padding:14px;min-height:calc(100vh - 51px)}
+#v-vidro .glass{background:var(--glass);backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),0 20px 50px rgba(0,0,0,.35)}
+#v-vidro aside{border-radius:20px;padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+#v-vidro .logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.03em;font-size:17px;padding:4px 8px 16px}
+#v-vidro .logo svg{width:26px;height:26px}
+#v-vidro .nav a{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:11px;color:var(--ink2);font-size:14px;text-decoration:none}
+#v-vidro .nav a.on{background:rgba(255,255,255,.08);color:var(--ink)}
+#v-vidro .nav a .c{font:11px "JetBrains Mono";padding:1px 7px;border-radius:999px;background:rgba(255,181,71,.16);color:var(--human)}
+#v-vidro .sb-h{font:11px "JetBrains Mono";color:var(--ink3);padding:16px 10px 6px;text-transform:uppercase;letter-spacing:.08em}
+#v-vidro .repo{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:10px;font-size:13.5px;color:var(--ink2)}
+#v-vidro .repo:hover{background:rgba(255,255,255,.05)}
+#v-vidro .repo i{width:7px;height:7px;border-radius:50%;flex:none}
+#v-vidro main{display:flex;flex-direction:column;gap:14px;min-width:0}
+#v-vidro .cmd{display:flex;align-items:center;gap:12px;border-radius:16px;padding:10px 14px;color:var(--ink3);font-size:14px}
+#v-vidro .cmd kbd{margin-left:auto;font:11px "JetBrains Mono";border:1px solid var(--edge);border-radius:6px;padding:2px 6px;color:var(--ink2)}
+#v-vidro .cmd .who{display:flex;gap:6px;align-items:center;color:var(--ink2);font-size:13px}
+#v-vidro .spot{border-radius:24px;padding:26px 28px;display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end;background:linear-gradient(160deg,rgba(255,181,71,.13),rgba(28,30,30,.5) 45%);}
+#v-vidro .pill{display:inline-flex;gap:7px;align-items:center;font:12px "JetBrains Mono";padding:4px 10px;border-radius:999px;background:rgba(255,181,71,.15);color:var(--human)}
+#v-vidro .pill.ai{background:rgba(124,224,195,.12);color:var(--ai)}
+#v-vidro .pill.risk{background:rgba(255,122,89,.14);color:var(--risk)}
+#v-vidro .spot h2{font-size:clamp(26px,2.6vw,36px);font-weight:600;letter-spacing:-.035em;line-height:1.1;margin:12px 0 6px;max-width:24ch}
+#v-vidro .spot p{color:var(--ink2);max-width:58ch;font-size:14.5px}
+#v-vidro .caps{display:flex;gap:4px;margin-top:18px}
+#v-vidro .caps i{height:8px;width:38px;border-radius:999px;background:rgba(255,255,255,.1)}
+#v-vidro .caps i.c{background:var(--done)}#v-vidro .caps i.e{background:var(--human);box-shadow:0 0 0 3px rgba(255,181,71,.18)}#v-vidro .caps i.a{background:var(--ai)}#v-vidro .caps i.b{background:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 2px,transparent 2px 5px)}
+#v-vidro .btn{border-radius:999px;padding:11px 18px;font-weight:600;font-size:14px}
+#v-vidro .btn.pri{background:var(--ink);color:#121312}
+#v-vidro .btn.pri:disabled{opacity:.35}
+#v-vidro .btn.sec{border:1px solid var(--edge);background:rgba(255,255,255,.04)}
+#v-vidro .grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:14px}
+#v-vidro .panel{border-radius:20px;padding:6px 6px 8px}
+#v-vidro .ph{display:flex;justify-content:space-between;align-items:baseline;padding:12px 14px 8px}
+#v-vidro .ph h3{font-size:15px;font-weight:600}
+#v-vidro .ph small{font:11.5px "JetBrains Mono";color:var(--ink3)}
+#v-vidro .row{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(170px,1.3fr) auto;gap:14px;align-items:center;padding:11px 14px;border-radius:14px}
+#v-vidro .row:hover{background:rgba(255,255,255,.045)}
+#v-vidro .row b{font-weight:600;font-size:14.5px;display:block}
+#v-vidro .row small{font:11.5px "JetBrains Mono";color:var(--ink3)}
+#v-vidro .row .caps{margin:0}
+#v-vidro .row .caps i{width:auto;flex:1;height:6px}
+#v-vidro .row .meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#v-vidro .feed{list-style:none;margin:0;padding:0 8px}
+#v-vidro .feed li{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:9px 6px;border-bottom:1px solid rgba(255,255,255,.05);font-size:13.5px}
+#v-vidro .feed li:last-child{border:0}
+#v-vidro .feed time{font:11.5px "JetBrains Mono";color:var(--ink3)}
+#v-vidro .feed small{display:block;color:var(--ink3);font:11.5px "JetBrains Mono"}
+#v-vidro .drawer{position:fixed;z-index:60;top:66px;right:14px;bottom:14px;width:min(440px,94vw);border-radius:24px;padding:22px;transform:translateX(110%);transition:transform .32s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:14px;overflow:auto;background:rgba(24,26,26,.72)}
+#v-vidro .drawer.open{transform:none}
+#v-vidro .drawer h3{font-size:22px;font-weight:600;letter-spacing:-.03em}
+#v-vidro .ev{border-radius:14px;background:rgba(255,255,255,.04);padding:12px 14px;font-size:13.5px}
+#v-vidro .ev code{font:12px "JetBrains Mono";color:var(--ai)}
+#v-vidro .ev.miss{background:rgba(255,122,89,.09);color:#ffc2b1}
+#v-vidro .chk{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);font-size:13.5px;cursor:pointer}
+#v-vidro .chk input{accent-color:var(--human);margin-top:3px}
+#v-vidro .x{position:absolute;right:16px;top:14px;font-size:22px;color:var(--ink2)}
+
+/* ================= DIREÇÃO 2 · BANCADA ================= */
+#v-bancada{--chassis:#dcd9d0;--plate:#efede6;--plate2:#e6e3da;--ink:#1d1d1a;--ink2:#56554e;--ink3:#86847a;--sig:#ff5a1f;--ok:#2f8a4e;--amber:#e8a10b;--lcd:#1c2420;--lcdtxt:#ffb03a;--line:#c9c5b9;font-family:"Bricolage Grotesque",sans-serif;background:var(--chassis);color:var(--ink);min-height:calc(100vh - 51px);padding:22px}
+#v-bancada .device{max-width:1280px;margin:auto;background:var(--plate);border-radius:30px;padding:20px;box-shadow:0 1px 0 #fff inset,0 -2px 0 #c8c4b8 inset,0 30px 60px -20px rgba(60,55,40,.35),0 2px 4px rgba(60,55,40,.15)}
+#v-bancada .face{display:flex;align-items:center;gap:18px;padding:4px 8px 18px;border-bottom:1px solid var(--line)}
+#v-bancada .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.04em}
+#v-bancada .brand svg{width:30px;height:30px}
+#v-bancada .model{font:600 10.5px "Martian Mono";color:var(--ink3);letter-spacing:.12em;text-transform:uppercase}
+#v-bancada .leds{display:flex;gap:16px;margin-left:auto;font:600 10px "Martian Mono";color:var(--ink2);letter-spacing:.08em;text-transform:uppercase}
+#v-bancada .leds span{display:flex;align-items:center;gap:6px}
+#v-bancada .led{width:9px;height:9px;border-radius:50%;background:#bdb9ad;box-shadow:inset 0 1px 2px rgba(0,0,0,.3)}
+#v-bancada .led.on{background:var(--sig);box-shadow:0 0 0 2px rgba(255,90,31,.18),0 0 10px rgba(255,90,31,.6)}
+#v-bancada .led.g{background:var(--ok);box-shadow:0 0 8px rgba(47,138,78,.5)}
+#v-bancada .led.a{background:var(--amber);box-shadow:0 0 8px rgba(232,161,11,.55)}
+#v-bancada .top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:16px;margin-top:18px}
+#v-bancada .module{background:var(--plate2);border-radius:20px;padding:16px;box-shadow:inset 0 2px 3px rgba(80,70,50,.12),inset 0 -1px 0 #fff}
+#v-bancada .mlabel{font:600 10px "Martian Mono";letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);display:flex;justify-content:space-between;margin-bottom:10px}
+#v-bancada .lcd{background:var(--lcd);border-radius:12px;padding:16px 18px;color:var(--lcdtxt);box-shadow:inset 0 3px 10px rgba(0,0,0,.6),0 1px 0 #fff;position:relative;overflow:hidden}
+#v-bancada .lcd::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);pointer-events:none}
+#v-bancada .dot{font-family:Doto,monospace;font-weight:800;letter-spacing:.02em;line-height:1}
+#v-bancada .lcd .big{font-size:clamp(30px,3.6vw,46px)}
+#v-bancada .lcd .sub{font-family:"Martian Mono";font-size:12px;color:#d9a352;opacity:.85;margin-top:8px}
+#v-bancada .lcd .ttl{font-family:"Bricolage Grotesque";font-weight:600;color:#ffe2b0;font-size:19px;margin-top:12px;letter-spacing:-.01em}
+#v-bancada .lcd .seg{display:flex;gap:5px;margin-top:14px}
+#v-bancada .lcd .seg i{flex:1;height:10px;border-radius:2px;background:#33403a}
+#v-bancada .lcd .seg i.c{background:#7fbf8e}#v-bancada .lcd .seg i.e{background:var(--lcdtxt);animation:blink 1.6s steps(2) infinite}#v-bancada .lcd .seg i.b{background:repeating-linear-gradient(135deg,#55635c 0 2px,#33403a 2px 4px)}
+@keyframes blink{50%{opacity:.35}}
+#v-bancada .checks{display:flex;flex-direction:column;gap:8px}
+#v-bancada .sw{display:flex;align-items:center;gap:12px;font-size:14px;cursor:pointer;padding:8px 10px;border-radius:12px;background:var(--plate)}
+#v-bancada .sw input{appearance:none;width:38px;height:22px;border-radius:999px;background:#c9c5b9;position:relative;flex:none;box-shadow:inset 0 1px 3px rgba(0,0,0,.25);cursor:pointer;transition:background .15s}
+#v-bancada .sw input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#faf9f5;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}
+#v-bancada .sw input:checked{background:var(--ok)}
+#v-bancada .sw input:checked::after{left:18px}
+#v-bancada .keys{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;margin-top:12px}
+#v-bancada .key{border-radius:14px;padding:14px;font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;text-align:left;display:flex;justify-content:space-between;align-items:center;background:#faf9f5;box-shadow:0 4px 0 #bdb8aa,0 6px 10px rgba(0,0,0,.12);transition:transform .08s,box-shadow .08s}
+#v-bancada .key:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #bdb8aa}
+#v-bancada .key.go{background:var(--sig);color:#fff;box-shadow:0 4px 0 #b63a0e,0 6px 12px rgba(255,90,31,.3)}
+#v-bancada .key.go:disabled{background:#d8d4c9;color:#8f8c82;box-shadow:0 4px 0 #bdb8aa}
+#v-bancada .key small{font:600 10px "Martian Mono";opacity:.75}
+#v-bancada .rack{margin-top:16px}
+#v-bancada .strip{display:grid;grid-template-columns:22px minmax(140px,1fr) minmax(200px,1.4fr) 110px minmax(150px,1fr);gap:14px;align-items:center;padding:11px 14px;border-radius:14px;background:var(--plate)}
+#v-bancada .strip+.strip{margin-top:6px}
+#v-bancada .strip b{font-weight:600;font-size:15px;display:block;letter-spacing:-.01em}
+#v-bancada .strip small{font:11px "Martian Mono";color:var(--ink3)}
+#v-bancada .meter{display:flex;gap:3px}
+#v-bancada .meter i{flex:1;height:14px;border-radius:3px;background:#d6d2c6;box-shadow:inset 0 1px 2px rgba(0,0,0,.15)}
+#v-bancada .meter i.c{background:var(--ok)}#v-bancada .meter i.e{background:var(--sig)}#v-bancada .meter i.a{background:var(--amber)}#v-bancada .meter i.b{background:repeating-linear-gradient(135deg,#9d998d 0 2px,#d6d2c6 2px 5px)}
+#v-bancada .readout{font-family:Doto;font-weight:800;font-size:20px;background:var(--lcd);color:#9fe0a9;border-radius:8px;padding:4px 8px;text-align:right;box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
+#v-bancada .readout.late{color:var(--lcdtxt)}
+#v-bancada .flags{display:flex;flex-direction:column;gap:3px;font:11px "Martian Mono";color:var(--ink2)}
+#v-bancada .flags span{display:flex;gap:6px;align-items:center}
+#v-bancada .tape{margin-top:16px;display:flex;gap:10px;overflow:hidden;font:12px "Martian Mono";color:var(--ink2);padding:10px 14px;border-radius:14px;background:var(--plate2);box-shadow:inset 0 2px 3px rgba(80,70,50,.12)}
+#v-bancada .tape span{white-space:nowrap}
+#v-bancada .tape b{color:var(--ink);font-weight:600}
+
+/* ================= DIREÇÃO 3 · ATLAS INSTRUMENTO ================= */
+#v-atlas{--paper:#f6f5ee;--surface:#fbfaf5;--ink:#1e2a22;--ink2:#4f5b4e;--ink3:#6f7a6c;--line:#d6dacd;--line2:#b5bfae;--forest:#1b3d2d;--sage:#e7ecde;--copper:#a1471f;--copperbg:#f4e4d6;--ok:#2d6a43;--okbg:#e2ecda;--risk:#b03a26;--riskbg:#f7e2dc;--hatch:#8c9488;font-family:"Instrument Sans",sans-serif;background:var(--paper);color:var(--ink);min-height:calc(100vh - 51px)}
+#v-atlas.dark{--paper:#101612;--surface:#151d18;--ink:#e6ebe2;--ink2:#a9b4a6;--ink3:#7f8b7c;--line:#253028;--line2:#36433a;--forest:#cfe3b4;--sage:#18231c;--copper:#e8915f;--copperbg:#2b1d14;--ok:#8fc79c;--okbg:#16261b;--risk:#f0806a;--riskbg:#2c1714;--hatch:#5c675d}
+#v-atlas .top{display:flex;align-items:center;gap:28px;height:56px;padding:0 28px;border-bottom:1px solid var(--line);background:var(--surface)}
+#v-atlas .brand{display:flex;gap:9px;align-items:center;font-weight:700;letter-spacing:-.05em;font-size:18px;color:var(--forest)}
+#v-atlas .brand svg{width:24px;height:24px}
+#v-atlas .tabs{display:flex;gap:22px;align-self:stretch}
+#v-atlas .tabs a{display:flex;align-items:center;font-size:13.5px;font-weight:600;color:var(--ink2);text-decoration:none;position:relative}
+#v-atlas .tabs a.on{color:var(--ink)}
+#v-atlas .tabs a.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--forest)}
+#v-atlas .tools{margin-left:auto;display:flex;gap:10px;align-items:center}
+#v-atlas .search{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;color:var(--ink3);font-size:13px;min-width:220px}
+#v-atlas .search kbd{margin-left:auto;font:11px "IBM Plex Mono"}
+#v-atlas .tg{border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font-size:12.5px;font-weight:600}
+#v-atlas .wrap{max-width:1280px;margin:auto;padding:22px 28px 60px}
+#v-atlas .head{display:flex;align-items:end;justify-content:space-between;gap:20px}
+#v-atlas h1{font:400 44px/1 "Baskervville",serif;letter-spacing:-.04em}
+#v-atlas .stamp{font:12px "IBM Plex Mono";color:var(--ink3);text-align:right}
+#v-atlas .queue{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+#v-atlas .qi{padding:16px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center}
+#v-atlas .qi+.qi{border-left:1px solid var(--line)}
+#v-atlas .qi.lead{background:var(--sage)}
+#v-atlas .diamond{width:10px;height:10px;background:var(--copper);transform:rotate(45deg)}
+#v-atlas .qi b{font-weight:600;font-size:15.5px;display:block}
+#v-atlas .qi small{font:12px "IBM Plex Mono";color:var(--ink2)}
+#v-atlas .qi .gate{display:inline-block;margin-top:5px;font:11.5px "IBM Plex Mono";color:var(--risk);background:var(--riskbg);padding:2px 7px;border-radius:4px}
+#v-atlas .btn{border-radius:7px;padding:9px 14px;font-weight:600;font-size:13.5px;background:var(--forest);color:var(--paper);white-space:nowrap}
+#v-atlas .btn.sec{background:none;border:1px solid var(--line2);color:var(--ink)}
+#v-atlas .split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;margin-top:24px}
+#v-atlas .sech{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--ink);padding-bottom:8px}
+#v-atlas .sech h2{font:600 15px "Instrument Sans";letter-spacing:-.01em}
+#v-atlas .sech small{font:12px "IBM Plex Mono";color:var(--ink3)}
+#v-atlas .filters{display:flex;gap:6px;margin:10px 0 2px;flex-wrap:wrap}
+#v-atlas .filters button{font-size:12.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink2)}
+#v-atlas .filters button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#v-atlas table{width:100%;border-collapse:collapse;font-size:13.5px}
+#v-atlas th{font:11px "IBM Plex Mono";text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);text-align:left;font-weight:400;padding:10px 8px 6px;border-bottom:1px solid var(--line)}
+#v-atlas td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+#v-atlas tr:hover td{background:var(--surface)}
+#v-atlas td b{font-weight:600;font-size:14px}
+#v-atlas td small{display:block;font:11.5px "IBM Plex Mono";color:var(--ink3)}
+#v-atlas .bars{display:flex;gap:2px}
+#v-atlas .bars i{width:16px;height:9px;border:1px solid var(--line2);border-radius:1px}
+#v-atlas .bars i.c{background:var(--ok);border-color:var(--ok)}#v-atlas .bars i.e{background:var(--copper);border-color:var(--copper)}#v-atlas .bars i.a{background:var(--forest);border-color:var(--forest);opacity:.55}#v-atlas .bars i.b{background:repeating-linear-gradient(135deg,var(--hatch) 0 1px,transparent 1px 4px)}
+#v-atlas .num{font:12px "IBM Plex Mono";font-variant-numeric:tabular-nums}
+#v-atlas .chip{display:inline-flex;gap:5px;align-items:center;font:11.5px "IBM Plex Mono";padding:2px 7px;border-radius:4px;margin:1px 2px 1px 0;white-space:nowrap}
+#v-atlas .chip.r{background:var(--riskbg);color:var(--risk)}#v-atlas .chip.w{background:var(--copperbg);color:var(--copper)}#v-atlas .chip.o{background:var(--okbg);color:var(--ok)}
+#v-atlas .side section+section{margin-top:22px}
+#v-atlas .ev{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+#v-atlas .ev time{font:11.5px "IBM Plex Mono";color:var(--ink3)}
+#v-atlas .ev small{display:block;font:11.5px "IBM Plex Mono";color:var(--ink3)}
+#v-atlas .next{padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+#v-atlas .next b{font-weight:600}
+
+/* ================= 4 · LIVRO-RAZÃO ================= */
+#v-livro{--bg:#f7f7f4;--surface:#fff;--ink:#15171c;--ink2:#4b4f57;--ink3:#7a7e86;--rule:#d9dbd6;--rule2:#b9bcb5;--add:#1e7a4f;--del:#b42318;--pend:#a86a12;--sign:#2b44a6;--signbg:#eef0fa;font-family:"Hanken Grotesk",sans-serif;background:var(--bg);color:var(--ink);min-height:calc(100vh - 51px)}
+#v-livro.dark{--bg:#111317;--surface:#171a1f;--ink:#e4e6e1;--ink2:#a9adb3;--ink3:#7c8088;--rule:#262a31;--rule2:#3a3f47;--add:#5fcf95;--del:#f2766a;--pend:#e3a84a;--sign:#8fa2ff;--signbg:#1a1f33}
+#v-livro .top{display:flex;align-items:center;gap:26px;height:54px;padding:0 28px;border-bottom:1px solid var(--rule)}
+#v-livro .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:-.03em}
+#v-livro .brand svg{width:22px;height:22px}
+#v-livro .tabs{display:flex;gap:20px;font-size:13.5px;color:var(--ink2)}
+#v-livro .tabs b{color:var(--ink);font-weight:600}
+#v-livro .tools{margin-left:auto;display:flex;gap:10px;align-items:center;font:12px "Martian Mono";color:var(--ink3)}
+#v-livro .tools button{border:1px solid var(--rule2);border-radius:4px;padding:5px 10px;font:600 12px "Hanken Grotesk";color:var(--ink)}
+#v-livro .wrap{max-width:1280px;margin:auto;padding:26px 28px 60px}
+#v-livro .totals{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+#v-livro .totals div{padding:14px 16px 12px}
+#v-livro .totals div+div{border-left:1px solid var(--rule)}
+#v-livro .totals small{font:11px "Martian Mono";color:var(--ink3);text-transform:uppercase;letter-spacing:.06em}
+#v-livro .totals .n{font:400 40px/1.05 "Newsreader",serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:4px}
+#v-livro .totals .n.p{color:var(--pend)}#v-livro .totals .n.r{color:var(--del)}
+#v-livro h2{font:600 13px "Martian Mono";text-transform:uppercase;letter-spacing:.08em;color:var(--ink2);margin:30px 0 10px;display:flex;justify-content:space-between}
+#v-livro h2 span{color:var(--ink3);font-weight:400}
+#v-livro .entry{display:grid;grid-template-columns:96px minmax(0,1fr) 150px 230px;gap:18px;align-items:start;padding:16px 0;border-bottom:1px solid var(--rule)}
+#v-livro .entry:first-of-type{border-top:1px solid var(--rule)}
+#v-livro .entry .ref{font:12px "Martian Mono";color:var(--ink3)}
+#v-livro .entry .ref b{display:block;color:var(--pend);font-weight:600}
+#v-livro .entry h3{font:500 21px/1.2 "Newsreader",serif;letter-spacing:-.01em}
+#v-livro .entry p{font-size:13.5px;color:var(--ink2);margin-top:4px}
+#v-livro .entry .miss{display:inline-block;margin-top:8px;font:11.5px "Martian Mono";color:var(--del);border:1px solid currentColor;border-radius:3px;padding:1px 6px}
+#v-livro .dc{font:12.5px "Martian Mono";font-variant-numeric:tabular-nums;text-align:right;line-height:1.7}
+#v-livro .dc .a{color:var(--add)}#v-livro .dc .d{color:var(--del)}
+#v-livro .sigbox{border-bottom:1px solid var(--ink);height:58px;position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding-bottom:4px}
+#v-livro .sigbox .lbl{position:absolute;left:0;bottom:-18px;font:10.5px "Martian Mono";color:var(--ink3)}
+#v-livro .sigbox button{font:600 12.5px "Hanken Grotesk";border:1px solid var(--rule2);border-radius:4px;padding:6px 10px;background:var(--surface)}
+#v-livro .sigbox button.go{background:var(--sign);color:#fff;border-color:var(--sign)}
+#v-livro .sigbox button.go:disabled{background:none;color:var(--ink3);border-color:var(--rule2)}
+#v-livro .sigbox svg{position:absolute;left:0;bottom:4px;width:170px;height:52px;overflow:visible}
+#v-livro .sigbox svg path{fill:none;stroke:var(--sign);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:600;stroke-dashoffset:600}
+#v-livro .sigbox.signed svg path{animation:ink 1.1s ease-out forwards}
+#v-livro .sigbox .stamp{font:10.5px "Martian Mono";color:var(--sign);opacity:0;transition:opacity .3s .9s}
+#v-livro .sigbox.signed .stamp{opacity:1}
+#v-livro .sigbox.signed button{display:none}
+@keyframes ink{to{stroke-dashoffset:0}}
+#v-livro .conf{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink2)}
+#v-livro .conf label{display:flex;gap:7px;align-items:flex-start;cursor:pointer;max-width:44ch}
+#v-livro .conf input{accent-color:var(--sign);margin-top:3px}
+#v-livro table{width:100%;border-collapse:collapse;font-size:13.5px}
+#v-livro th{font:11px "Martian Mono";text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);font-weight:400;text-align:left;padding:8px 10px;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+#v-livro th.r,#v-livro td.r{text-align:right}
+#v-livro td{padding:10px;border-bottom:1px solid var(--rule);font-variant-numeric:tabular-nums}
+#v-livro td b{font-weight:600}
+#v-livro td small{display:block;font:11.5px "Martian Mono";color:var(--ink3)}
+#v-livro td.m{font:12.5px "Martian Mono"}
+#v-livro .neg{color:var(--del)}#v-livro .pos{color:var(--add)}#v-livro .pnd{color:var(--pend)}
+#v-livro .tick{display:inline-flex;gap:2px;vertical-align:middle}
+#v-livro .tick i{width:3px;height:14px;background:var(--rule2)}
+#v-livro .tick i.c{background:var(--add)}#v-livro .tick i.e{background:var(--pend);height:14px;width:5px}#v-livro .tick i.a{background:var(--ink)}#v-livro .tick i.b{background:repeating-linear-gradient(0deg,var(--ink3) 0 2px,transparent 2px 4px)}
+#v-livro tfoot td{border-top:2px solid var(--ink);border-bottom:3px double var(--ink);font-weight:600}
+#v-livro .estorno{font:12.5px "Martian Mono";color:var(--ink2);padding:10px 0;border-bottom:1px dashed var(--rule2)}
+#v-livro .estorno b{color:var(--del)}
+
+/* ================= 5 · PRANCHA TÉCNICA ================= */
+#v-prancha{--paper:#edf0ec;--ink:#1a2733;--ink2:#4c5a66;--ink3:#7b8790;--grid:#c7d0cb;--grid2:#dbe1dd;--rev:#d2491a;--ok:#2d6a4f;--wait:#b7791f;font-family:"Schibsted Grotesk",sans-serif;color:var(--ink);min-height:calc(100vh - 51px);background:var(--paper) linear-gradient(var(--grid2) 1px,transparent 1px) 0 0/24px 24px,var(--paper) linear-gradient(90deg,var(--grid2) 1px,transparent 1px) 0 0/24px 24px;background-blend-mode:multiply}
+#v-prancha.dark{--paper:#0f1519;--ink:#d5ddd7;--ink2:#9aa7a0;--ink3:#6f7c76;--grid:#2a363b;--grid2:#172025;--rev:#ff7a45;--ok:#6fc49a;--wait:#e2b05a}
+#v-prancha .sheet{max-width:1300px;margin:0 auto;padding:22px 28px 50px}
+#v-prancha .frame{border:2px solid var(--ink);position:relative;background:color-mix(in srgb,var(--paper) 88%,transparent)}
+#v-prancha .zones{display:flex;border-bottom:1px solid var(--ink);font:10px "Red Hat Mono";color:var(--ink3)}
+#v-prancha .zones span{flex:1;text-align:center;padding:2px 0;border-left:1px solid var(--grid)}
+#v-prancha .zones span:first-child{border:0}
+#v-prancha .bar{display:flex;align-items:center;gap:22px;padding:12px 18px;border-bottom:1px solid var(--ink)}
+#v-prancha .brand{display:flex;gap:9px;align-items:center;font-weight:700;letter-spacing:-.02em;font-size:17px}
+#v-prancha .brand svg{width:24px;height:24px}
+#v-prancha .bar nav{display:flex;gap:18px;font-size:13.5px;color:var(--ink2)}
+#v-prancha .bar nav b{color:var(--ink)}
+#v-prancha .bar .r{margin-left:auto;display:flex;gap:10px;align-items:center;font:11.5px "Red Hat Mono";color:var(--ink3)}
+#v-prancha .bar button{border:1px solid var(--ink);padding:4px 10px;font:600 12px "Schibsted Grotesk"}
+#v-prancha .body{display:grid;grid-template-columns:minmax(0,1fr) 380px}
+#v-prancha .main{padding:18px;border-right:1px solid var(--ink)}
+#v-prancha .lbl{font:600 10.5px "Red Hat Mono";letter-spacing:.12em;text-transform:uppercase;color:var(--ink3);display:flex;justify-content:space-between;margin-bottom:8px}
+#v-prancha .dag{border:1px solid var(--grid);background:var(--paper);position:relative}
+#v-prancha .dag svg{display:block;width:100%;height:auto}
+#v-prancha .dag text{font-family:"Red Hat Mono"}
+#v-prancha .sheets{margin-top:18px}
+#v-prancha .srow{display:grid;grid-template-columns:52px minmax(140px,1fr) minmax(190px,1.3fr) 90px minmax(170px,1fr);gap:12px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--grid);position:relative;font-size:13.5px}
+#v-prancha .srow .z{font:11px "Red Hat Mono";color:var(--ink3)}
+#v-prancha .srow b{font-weight:600}
+#v-prancha .srow small{display:block;font:11px "Red Hat Mono";color:var(--ink3)}
+#v-prancha .revs{display:flex;gap:0}
+#v-prancha .revs i{flex:1;height:16px;border:1px solid var(--ink);margin-left:-1px;font:9.5px/14px "Red Hat Mono";font-style:normal;text-align:center;color:var(--ink3)}
+#v-prancha .revs i.c{background:var(--ink);color:var(--paper)}
+#v-prancha .revs i.e{background:var(--rev);border-color:var(--rev);color:#fff}
+#v-prancha .revs i.a{background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 4px)}
+#v-prancha .revs i.b{background:repeating-linear-gradient(135deg,var(--ink3) 0 1px,transparent 1px 5px)}
+#v-prancha .m{font:12px "Red Hat Mono"}
+#v-prancha .note{font:11.5px "Red Hat Mono";color:var(--ink2)}
+#v-prancha .note.rev{color:var(--rev)}
+#v-prancha .cloud{position:absolute;left:-3px;top:-1px;pointer-events:none;overflow:visible}
+#v-prancha .cloud path{fill:none;stroke:var(--rev);stroke-width:1.4}
+#v-prancha .tri{display:inline-grid;place-items:center;width:18px;height:16px;font:600 9.5px "Red Hat Mono";color:var(--rev);background:none;position:relative;margin-right:4px}
+#v-prancha .tri::before{content:"";position:absolute;inset:0;border:1.4px solid var(--rev);clip-path:polygon(50% 0,100% 100%,0 100%);background:none}
+#v-prancha .side{padding:18px;display:flex;flex-direction:column;gap:14px}
+#v-prancha .side h3{font:600 20px/1.2 "Schibsted Grotesk";letter-spacing:-.02em}
+#v-prancha .side p{font-size:13.5px;color:var(--ink2)}
+#v-prancha .chk{display:flex;gap:9px;align-items:flex-start;font-size:13px;padding:7px 0;border-top:1px solid var(--grid);cursor:pointer}
+#v-prancha .chk input{accent-color:var(--ok);margin-top:3px}
+#v-prancha .tb{border:2px solid var(--ink);display:grid;grid-template-columns:1fr 1fr 1fr;font-size:12px;margin-top:auto}
+#v-prancha .tb div{border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);padding:5px 7px;min-height:42px}
+#v-prancha .tb div:nth-child(3n){border-right:0}
+#v-prancha .tb small{display:block;font:9.5px "Red Hat Mono";letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+#v-prancha .tb b{font-weight:600}
+#v-prancha .tb .wide{grid-column:1/-1;border-right:0}
+#v-prancha .tb .st{grid-column:1/-1;border:0;display:flex;gap:8px;align-items:center;justify-content:space-between}
+#v-prancha .seal{font:700 13px "Red Hat Mono";letter-spacing:.1em;color:var(--wait);border:2px solid currentColor;padding:4px 10px;transform:rotate(-4deg);display:inline-block}
+#v-prancha .seal.ok{color:var(--ok)}
+#v-prancha .go{border:2px solid var(--ink);background:var(--ink);color:var(--paper);padding:8px 14px;font-weight:700;font-size:13px}
+#v-prancha .go:disabled{background:none;color:var(--ink3);border-color:var(--grid)}
+#v-prancha .sec{border:1px solid var(--ink);padding:8px 12px;font-weight:600;font-size:13px}
+
+/* ---------- crítica ---------- */
+#v-critica{max-width:1100px;margin:auto;padding:48px 24px 80px}
+#v-critica h2{font:600 30px "Familjen Grotesk";letter-spacing:-.03em;margin-bottom:8px}
+#v-critica .lead{color:#aaa79d;max-width:70ch;margin-bottom:28px}
+#v-critica .cr{display:grid;grid-template-columns:200px 1fr;gap:20px;padding:18px 0;border-top:1px solid #2a2a27}
+#v-critica .cr h3{font-size:17px;font-weight:600}
+#v-critica .cr h3 small{display:block;font:11px "Martian Mono";color:#8f8c83;margin-top:4px;font-weight:400}
+#v-critica .cr p{color:#c9c6bc;font-size:14.5px;max-width:75ch}
+#v-critica .cr p+p{margin-top:8px}
+#v-critica .cr .v{color:#ffb547}
+#v-critica .verdict{margin-top:30px;padding:22px;border-radius:14px;border:1px solid #ffb54755;background:#1c1810}
+#v-critica .verdict p{color:#e9e1cf;font-size:15px;max-width:80ch}
+#v-critica .verdict p+p{margin-top:10px}
+
+@media(max-width:900px){
+ #v-vidro .shell{grid-template-columns:1fr}#v-vidro aside{display:none}#v-vidro .grid2,#v-vidro .spot{grid-template-columns:1fr}
+ #v-bancada .top{grid-template-columns:1fr}#v-bancada .strip{grid-template-columns:22px 1fr 110px}#v-bancada .strip .meter,#v-bancada .strip .flags{grid-column:2/-1}
+ #v-atlas .queue,#v-atlas .split{grid-template-columns:1fr}#v-atlas .qi+.qi{border-left:0;border-top:1px solid var(--line)}#v-atlas .search{display:none}
+ #v-critica .cr{grid-template-columns:1fr}
+ #v-livro .totals{grid-template-columns:1fr 1fr}#v-livro .entry{grid-template-columns:1fr}#v-livro .conf{grid-column:1}#v-livro .tools span{display:none}
+ #v-prancha .body{grid-template-columns:1fr}#v-prancha .main{border-right:0;border-bottom:1px solid var(--ink)}#v-prancha .srow{grid-template-columns:40px 1fr 80px}#v-prancha .srow .revs,#v-prancha .srow .note{grid-column:2/-1}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="lab">
+  <b>BuilderDev</b><small>direções de identidade · 26 nov 2026</small>
+  <nav aria-label="Escolher direção" id="tabs"></nav>
+</header>
+
+<!-- ================= PANORAMA ================= -->
+<section class="view" id="v-panorama">
+  <h1 class="pan-h">Como os labs e as ferramentas de agentes se vestem hoje</h1>
+  <p class="pan-lead">Visitei os sites em 26/11/2026. As cores abaixo são aproximações do que aparece na tela, não guias oficiais (exceto OpenClaw, que publica a paleta). O objetivo é achar o espaço que ninguém ocupa.</p>
+  <div class="labs" id="labs"></div>
+
+  <div class="pan-sec">
+    <h2>Quatro padrões que já viraram uniforme</h2>
+    <div class="pattern">
+      <div><b>1 · Preto + pílula branca</b><p>OpenAI, xAI/Grok Bot, Linear, Cursor. Fundo quase preto, sans geométrica, CTA pílula branca, janelas com os três pontinhos do mac. É o “default de 2026”: parece caro, mas ninguém lembra quem é quem.</p></div>
+      <div class="warn"><b>2 · Papel quente + serifa</b><p>Anthropic é a dona desse território. O Atlas caiu nele: papel creme, serifa display, tom editorial. Num plugin do Claude Code, isso lê como “tema da Anthropic”, não como marca própria.</p></div>
+      <div><b>3 · Pintura clássica atrás da janela</b><p>Cursor (paisagem a óleo) e Hermes (Monet + gravura barroca). Recurso forte, mas já tem dois donos e diz “arte”, não “ferramenta”.</p></div>
+      <div><b>4 · Mascote, pixel e ASCII</b><p>OpenClaw (lagosta, campo ASCII, coral), Mistral (pixel art, blocos laranja). Dá personalidade e comunidade, mas é tom de consumidor/hobby.</p></div>
+    </div>
+    <div class="gap"><p><b>Sobre cantos arredondados e glassmorphism:</b> nos labs, o arredondado aparece quase só nas pílulas e em cards de 12–16px; o vidro de verdade só no DeepMind (botões translúcidos sobre gradiente). Onde o vidro está forte é no sistema operacional (Liquid Glass da Apple, Mica no Windows 11). Num app desktop, o vidro faz sentido para <i>camadas sobrepostas</i> (sidebar, paleta de comandos, gaveta), não para os dados. Usado como fundo de tudo, data em 2 anos e prejudica contraste.</p></div>
+  </div>
+
+  <div class="pan-sec">
+    <h2>Onde há espaço livre</h2>
+    <table class="matrix">
+      <thead><tr><th>Território</th><th>Quem ocupa</th><th>Encaixe com o BuilderDev</th></tr></thead>
+      <tbody>
+        <tr><td>Instrumento físico (hardware, painel de medição)</td><td>Ninguém entre os labs</td><td>Alto: o produto mede, alerta e pede uma ação humana com peso, como um equipamento.</td></tr>
+        <tr><td>Vidro com fundo que carrega dado</td><td>DeepMind (decorativo)</td><td>Médio: funciona se o fundo for o seu plano, não um gradiente.</td></tr>
+        <tr><td>Editorial quente</td><td>Anthropic</td><td>Médio/baixo: bom na revisão, arriscado como marca.</td></tr>
+        <tr><td>Preto minimalista</td><td>Todo mundo</td><td>Baixo: some na multidão.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 1 · VIDRO ================= -->
+<section class="view" id="v-vidro" aria-label="Direção 1, Vidro">
+  <div class="field" aria-hidden="true"><svg viewBox="0 0 900 520" id="vidro-graph"></svg></div>
+  <div class="shell">
+    <aside class="glass">
+      <div class="logo"><svg viewBox="0 0 26 26"><rect x="2" y="13" width="5" height="11" rx="2.5" fill="#9fbf8f"/><rect x="10.5" y="7" width="5" height="17" rx="2.5" fill="#9fbf8f"/><rect x="19" y="2" width="5" height="22" rx="2.5" fill="#ffb547"/></svg>BuilderDev</div>
+      <nav class="nav"><a class="on" href="#">Revisões <span class="c">2</span></a><a href="#">Carteira</a><a href="#">Planos</a><a href="#">Memória e erros</a></nav>
+      <div class="sb-h">Repositórios</div>
+      <div id="vidro-repos"></div>
+    </aside>
+    <main>
+      <div class="cmd glass"><span>⌕</span><span>Buscar projeto, plano ou fase…</span><span class="who"><span class="pill ai">● 2 agentes ativos</span></span><kbd>Ctrl K</kbd></div>
+      <section class="spot glass">
+        <div>
+          <span class="pill">◆ Aguardando você · há 9 dias</span>
+          <h2>Tipos de plano e portões de auditoria</h2>
+          <p>betterdev · v4-autonomia · fase 5 de 7. O agente entregou sete perfis de plano e a nota de auditoria no commit. Falta evidência do portão <b>design</b>.</p>
+          <div class="caps" id="vidro-caps"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec">Ver diff</button><button class="btn pri" data-open-drawer>Revisar entrega</button></div>
+      </section>
+      <div class="grid2">
+        <section class="panel glass"><div class="ph"><h3>Carteira</h3><small>7 projetos · 3 com alerta</small></div><div id="vidro-rows"></div></section>
+        <section class="panel glass"><div class="ph"><h3>Atividade</h3><small>hoje</small></div><ul class="feed" id="vidro-feed"></ul></section>
+      </div>
+    </main>
+  </div>
+  <div class="drawer glass" id="vidro-drawer" role="dialog" aria-label="Revisão da entrega">
+    <button class="x" data-close-drawer aria-label="Fechar">×</button>
+    <span class="pill">◆ F5 · entrega humana</span>
+    <h3>Tipos de plano e portões de auditoria</h3>
+    <div class="ev miss"><b>Portão sem evidência</b><br>design: nenhuma nota “Auditoria:” no commit.</div>
+    <div class="ev"><code>4488ae8</code> feat: tipos de plano com perfil e portões de auditoria por fase<br><code>npm test</code> aprovado · 5,3 s</div>
+    <div data-checks="vidro"></div>
+    <div style="display:flex;gap:8px;margin-top:auto"><button class="btn pri" data-approve="vidro" disabled>Aprovar fase</button><button class="btn sec">Devolver</button></div>
+  </div>
+</section>
+
+<!-- ================= 2 · BANCADA ================= -->
+<section class="view" id="v-bancada" aria-label="Direção 2, Bancada">
+  <div class="device">
+    <div class="face">
+      <div class="brand"><svg viewBox="0 0 30 30"><rect x="1" y="1" width="28" height="28" rx="8" fill="#1d1d1a"/><rect x="7" y="15" width="4" height="8" rx="1" fill="#efede6"/><rect x="13" y="10" width="4" height="13" rx="1" fill="#efede6"/><rect x="19" y="6" width="4" height="17" rx="1" fill="#ff5a1f"/></svg>BuilderDev</div>
+      <span class="model">BD-4 · supervisor de agentes</span>
+      <div class="leds"><span><i class="led g"></i>git ok</span><span><i class="led a"></i>2 agentes</span><span><i class="led on"></i>2 revisões</span></div>
+    </div>
+    <div class="top">
+      <div class="module">
+        <div class="mlabel"><span>Canal de revisão · 01</span><span>betterdev / v4-autonomia</span></div>
+        <div class="lcd">
+          <div class="dot big">F5 AGUARDA · 9D</div>
+          <div class="ttl">Tipos de plano e portões de auditoria</div>
+          <div class="sub">4488ae8 · npm test OK · portão design SEM EVIDÊNCIA</div>
+          <div class="seg" id="banc-seg"></div>
+        </div>
+      </div>
+      <div class="module">
+        <div class="mlabel"><span>Conferência</span><span id="banc-count">0/3</span></div>
+        <div class="checks" data-checks="bancada"></div>
+        <div class="keys"><button class="key go" data-approve="bancada" disabled>Aprovar <small>enter</small></button><button class="key">Devolver <small>esc</small></button></div>
+      </div>
+    </div>
+    <div class="rack module" style="margin-top:16px">
+      <div class="mlabel"><span>Rack · 7 repositórios</span><span>fases · previsão · alertas</span></div>
+      <div id="banc-rack"></div>
+    </div>
+    <div class="tape" id="banc-tape"></div>
+  </div>
+</section>
+
+<!-- ================= 3 · ATLAS INSTRUMENTO ================= -->
+<section class="view" id="v-atlas" aria-label="Direção 3, Atlas Instrumento">
+  <div class="top">
+    <div class="brand"><svg viewBox="0 0 24 24"><path d="M2 20 L8 6 L12 14 L16 9 L22 20 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="9" r="2" fill="#a1471f"/></svg>BuilderDev</div>
+    <nav class="tabs"><a class="on" href="#">Mesa</a><a href="#">Projetos</a><a href="#">Memória e erros</a></nav>
+    <div class="tools"><div class="search">Buscar projeto ou plano <kbd>/</kbd></div><button class="tg" id="atlas-dark">Escuro</button></div>
+  </div>
+  <div class="wrap">
+    <div class="head"><h1>Mesa de revisão</h1><div class="stamp">2 entregas aguardando · 3 alertas<br>qui 26 nov · 10:14</div></div>
+    <div class="queue">
+      <div class="qi lead"><i class="diamond"></i><div><b>Tipos de plano e portões de auditoria</b><small>betterdev · v4-autonomia/f5 · entregue há 9 dias</small><br><span class="gate">portão design sem evidência</span></div><button class="btn">Revisar</button></div>
+      <div class="qi"><i class="diamond" style="opacity:.55"></i><div><b>Bloco RQUAL no relatório D-1</b><small>nucleo-rf · rqual-d1-w1/f2 · entregue há 2 dias</small></div><button class="btn sec">Revisar</button></div>
+    </div>
+    <div class="split">
+      <section>
+        <div class="sech"><h2>Carteira</h2><small>7 projetos BuilderDev · 11 só git</small></div>
+        <div class="filters"><button class="on">Todos 7</button><button>Decisão 2</button><button>Atenção 3</button><button>Com mudanças 4</button><button>Parados 1</button></div>
+        <table><thead><tr><th>Projeto</th><th>Plano e fases</th><th>Meta</th><th>Saúde</th></tr></thead><tbody id="atlas-rows"></tbody></table>
+      </section>
+      <aside class="side">
+        <section><div class="sech"><h2>Próximo passo</h2><small>por urgência</small></div><div id="atlas-next"></div></section>
+        <section><div class="sech"><h2>Atividade</h2><small>hoje</small></div><div id="atlas-feed"></div></section>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 4 · LIVRO-RAZÃO ================= -->
+<section class="view" id="v-livro" aria-label="Direção 4, Livro-razão">
+  <div class="top">
+    <div class="brand"><svg viewBox="0 0 22 22"><path d="M3 4h16M3 9h16M3 14h16M3 19h10" stroke="currentColor" stroke-width="1.6"/><path d="M14 19c2-3 3-1 5-4" stroke="#2b44a6" stroke-width="2" fill="none" stroke-linecap="round"/></svg>BuilderDev</div>
+    <nav class="tabs"><b>Livro</b><span>Balanço</span><span>Planos</span><span>Memória</span></nav>
+    <div class="tools"><span>exercício · nov 2026</span><button id="livro-dark">Escuro</button></div>
+  </div>
+  <div class="wrap">
+    <div class="totals">
+      <div><small>A assinar</small><div class="n p">2</div></div>
+      <div><small>Fases fechadas · nov</small><div class="n">14</div></div>
+      <div><small>Linhas sem commit</small><div class="n r">53</div></div>
+      <div><small>Saldo de prazo</small><div class="n r">−3d</div></div>
+    </div>
+    <h2>Lançamentos a assinar <span>2 entregas · mais antiga primeiro</span></h2>
+    <div id="livro-entries"></div>
+    <h2>Balanço por repositório <span>7 projetos · fases fechadas vs. abertas</span></h2>
+    <table><thead><tr><th>Projeto</th><th>Plano</th><th>Fases</th><th class="r">Fechadas</th><th class="r">A assinar</th><th class="r">Sem commit</th><th class="r">Prazo</th></tr></thead><tbody id="livro-rows"></tbody>
+    <tfoot><tr><td>Total</td><td></td><td></td><td class="r">14</td><td class="r pnd">2</td><td class="r neg">53</td><td class="r neg">−3d</td></tr></tfoot></table>
+    <h2>Estornos recentes <span>entregas devolvidas</span></h2>
+    <div class="estorno"><b>↩ ESTORNO</b> · plink · mvp/f2 · 19/11 15:02 · “checklist sem prova de idempotência” · reaberta → entregue de novo em 20/11</div>
+  </div>
+</section>
+
+<!-- ================= 5 · PRANCHA TÉCNICA ================= -->
+<section class="view" id="v-prancha" aria-label="Direção 5, Prancha técnica">
+  <div class="sheet"><div class="frame">
+    <div class="zones"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+    <div class="bar">
+      <div class="brand"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 16h20M14 16v6" stroke="currentColor" stroke-width="1.6"/><path d="M5 12 9 6l4 4 4-5" stroke="#d2491a" stroke-width="1.8" fill="none"/></svg>BuilderDev</div>
+      <nav><b>Pranchas</b><span>Projetos</span><span>Memória</span></nav>
+      <div class="r"><span>folha 01/03 · escala 1:1</span><button id="prancha-dark">Escuro</button></div>
+    </div>
+    <div class="body">
+      <div class="main">
+        <div class="lbl"><span>A1 · betterdev / v4-autonomia · fluxo de fases</span><span>rev. E em liberação</span></div>
+        <div class="dag"><svg viewBox="0 0 820 230" id="prancha-dag"></svg></div>
+        <div class="sheets">
+          <div class="lbl"><span>Índice de pranchas · 7 projetos</span><span>△ = alteração sem commit</span></div>
+          <div id="prancha-rows"></div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="lbl"><span>Liberação · F5</span><span>aguarda 9 dias</span></div>
+        <h3>Tipos de plano e portões de auditoria</h3>
+        <p>Sete perfis de plano e nota de auditoria no commit. Portão <b>design</b> sem evidência registrada.</p>
+        <div data-checks="prancha"></div>
+        <div style="display:flex;gap:8px"><button class="go" data-approve="prancha" disabled>Liberar desenho</button><button class="sec">Devolver com nota</button></div>
+        <div class="tb">
+          <div class="wide"><small>Projeto · plano</small><b>betterdev · v4-autonomia</b></div>
+          <div><small>Fase</small><b>F5 / 7</b></div><div><small>Revisão</small><b>E · 4488ae8</b></div><div><small>Data</small><b>17/11/26</b></div>
+          <div><small>Desenhou</small><b>agente</b></div><div><small>Verificou</small><b>npm test ✓</b></div><div><small>Aprova</small><b>você</b></div>
+          <div class="st"><small>Status</small><span class="seal" id="prancha-seal">AGUARDANDO</span></div>
+        </div>
+      </aside>
+    </div>
+  </div></div>
+</section>
+
+<!-- ================= CRÍTICA ================= -->
+<section class="view" id="v-critica"></section>
+
+<p class="sr" aria-live="polite" id="live"></p>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+
+/* ---------- dados de exemplo (espelham os planos reais) ---------- */
+const projects=[
+ {n:'betterdev',plan:'v4-autonomia',t:'Autonomia da IA e tipos de plano',ph:'cccce pb'.replace(' ',''),meta:'18/11',prev:'21/11',late:true,act:'há 6 min',alerts:[['r','atrasado · meta 18/11'],['w','27 mod sem commit · 12d']],st:'e'},
+ {n:'nucleo-rf',plan:'rqual-d1-w1',t:'RQUAL D-1 e W-1 no relatório',ph:'cep',meta:'25/11',prev:'25/11',act:'há 2 dias',alerts:[['o','no prazo']],st:'e'},
+ {n:'plink',plan:'mvp',t:'Núcleo de tarefas',ph:'ccap',meta:'04/12',prev:'02/12',act:'há 12 min',alerts:[['o','no prazo']],st:'a'},
+ {n:'AutomatizarCluster',plan:'fonte-banco',t:'Fonte RF direto do cluster',ph:'ap',meta:'26/11',prev:'26/11',act:'há 1 h',alerts:[['w','20 mod sem commit · 2d']],st:'a'},
+ {n:'DT',plan:'voz-phu',t:'Voz no PHU: latência e fallback',ph:'pppp',meta:'—',prev:'—',act:'há 13 dias',alerts:[['w','6 mod sem commit · 13d'],['r','lint: 4 erros']],st:'p'},
+ {n:'atlas',plan:'v2-memoria',t:'Índice de memória',ph:'ccapp',meta:'10/12',prev:'08/12',act:'há 3 h',alerts:[['o','no prazo']],st:'a'},
+ {n:'smart-events',plan:'v1-agenda',t:'Agenda de eventos',ph:'cccc',meta:'14/11',prev:'—',act:'há 6 dias',alerts:[['o','concluído']],st:'c'}
+];
+const v4=projects[0];
+const feed=[['09:50','Fase entregue','betterdev · v4-autonomia/f6'],['09:48','Verificação aprovada','betterdev · npm test'],['09:31','Execução iniciada','plink · mvp/f3'],['08:12','Commit','AutomatizarCluster · a91c2e0'],['07:45','Verificação aprovada','AutomatizarCluster · pytest']];
+const checks=['Rodar /plan em três conversas curtas e conferir o tipo detectado.','Ler os sete perfis em templates/types/ e checar se cada um muda o plano.','Conferir a aprovação no painel com a nota “Auditoria:” e os portões no grafo.'];
+const label={c:'concluída',e:'entregue · aguarda você',a:'IA executando',b:'bloqueada',p:'pendente'};
+
+/* ---------- abas ---------- */
+const views=[['panorama','Panorama'],['vidro','Vidro'],['bancada','Bancada'],['atlas','Atlas Instrumento'],['livro','Livro-razão'],['prancha','Prancha técnica'],['critica','Crítica e veredito']];
+$('#tabs').innerHTML=views.map(([id,t],i)=>`<button data-view="${id}" aria-pressed="false"><span class="n">${String(i).padStart(2,'0')}</span>${t}</button>`).join('');
+function go(id){$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+id));$$('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===id)));history.replaceState(null,'','#'+id);window.scrollTo(0,0)}
+$('#tabs').onclick=e=>{const b=e.target.closest('[data-view]');if(b)go(b.dataset.view)};
+
+/* ---------- panorama ---------- */
+const labs=[
+ ['Anthropic','papel quente · editorial',['#f0eee6','#141413','#d97757','#e3dacc'],'Off-white quente, serifa e sans próprias, pílulas discretas, muito espaço. Contido e literário.',['serifa','pílula','creme']],
+ ['OpenAI','preto · produto como herói',['#000','#1f1f1f','#fff','#3a3a3a'],'OpenAI Sans própria. A home é um campo de prompt arredondado. Quase sem cor.',['sans própria','pílula','prompt']],
+ ['Google DeepMind','gradiente · vidro',['#0b1d6b','#1d4ed8','#7cc4ff','#fff'],'Mesh azul em tela cheia, botões translúcidos. O único lab com glassmorphism visível.',['mesh','vidro','Google Sans']],
+ ['xAI · Grok Bot','preto puro · cards de código',['#0a0a0a','#1a1a1a','#fff','#e5533d'],'CTA pílula branca, cards com chrome de janela, código como prova. Grok Bot repete o padrão com vídeo.',['preto','pílula','janela mac']],
+ ['Hermes Agent (Nous)','marinho · gravura · condensada',['#0d0f2b','#1b1fe0','#e8e8f0','#9aa0b5'],'Display condensado, gravura barroca, Monet atrás do terminal, moldura azul elétrica. Distinto, mas tom de arte.',['condensada','gravura','pintura']],
+ ['OpenClaw','tinta · coral · ASCII',['#101012','#f5654a','#4fc8ae','#ededed'],'Paleta publicada. Campo ASCII, mascote lagosta, serifa itálica de acento, labels mono. Regra: nada de glow ou blob.',['mascote','ASCII','coral']],
+ ['Cursor','escuro quente · óleo',['#14120f','#2a2620','#f2efe8','#b8a98c'],'Paisagem a óleo como moldura do screenshot do app. Mesma ideia do Hermes.',['pintura','app real']],
+ ['Mistral','pixel · blocos laranja',['#111','#ff8205','#ffd800','#e10500'],'Pixel art e blocos em degradê laranja-vermelho. Retrô lúdico.',['pixel','retrô']],
+ ['Linear','preto mínimo',['#08090a','#1c1d1f','#f7f8f8','#5e6ad2'],'A referência de ferramenta “séria e moderna”, e por isso a mais copiada.',['mínimo','escuro']]
+];
+$('#labs').innerHTML=labs.map(([n,k,sw,p,tags])=>`<article class="labcard"><div class="k">${k}</div><h3>${n}</h3><div class="sw">${sw.map(c=>`<i style="background:${c}" title="${c}"></i>`).join('')}</div><p>${p}</p><div class="tags">${tags.map(t=>`<span>${t}</span>`).join('')}</div></article>`).join('');
+
+/* ---------- checklists compartilhadas ---------- */
+function mountChecks(){
+ $$('[data-checks]').forEach(box=>{const k=box.dataset.checks;
+  box.innerHTML=checks.map((c,i)=>k==='bancada'
+   ?`<label class="sw"><input type="checkbox" data-k="${k}">${c}</label>`
+   :`<label class="chk"><input type="checkbox" data-k="${k}">${c}</label>`).join('');
+  box.addEventListener('change',()=>{const n=box.querySelectorAll('input:checked').length;$(`[data-approve="${k}"]`).disabled=n<checks.length;if(k==='bancada')$('#banc-count').textContent=n+'/3'})});
+ $$('[data-approve]').forEach(b=>b.onclick=()=>{b.textContent='Fase aprovada ✓';b.disabled=true;$('#live').textContent='Fase aprovada'});
+}
+
+/* ---------- 1 · vidro ---------- */
+function renderVidro(){
+ const col={c:'#9fbf8f',e:'#ffb547',a:'#7ce0c3',b:'#9a9d97',p:'#5d605b'};
+ $('#vidro-repos').innerHTML=projects.map(p=>`<div class="repo"><i style="background:${col[p.st]}"></i>${p.n}</div>`).join('');
+ $('#vidro-caps').innerHTML=v4.ph.split('').map(s=>`<i class="${s}" title="${label[s]}"></i>`).join('');
+ $('#vidro-rows').innerHTML=projects.map(p=>{const done=[...p.ph].filter(x=>x==='c').length;const a=p.alerts[0];
+  const pill=a[0]==='r'?'risk':a[0]==='o'?'ai':'';
+  return `<div class="row"><div><b>${p.n}</b><small>${p.plan} · ${done}/${p.ph.length}</small></div><div class="caps">${[...p.ph].map(s=>`<i class="${s}"></i>`).join('')}</div><div class="meta"><span class="pill ${pill}">${a[1]}</span>${p.alerts[1]?`<small>+ ${p.alerts[1][1]}</small>`:`<small>${p.act}</small>`}</div></div>`}).join('');
+ $('#vidro-feed').innerHTML=feed.map(([t,a,b])=>`<li><time>${t}</time><span>${a}<small>${b}</small></span></li>`).join('');
+ // grafo do plano ativo desenhado como fundo
+ const nodes=[[80,260,'c',1],[260,140,'c',2],[260,330,'e',5],[450,140,'c',3],[450,330,'p',6],[640,140,'c',4],[640,330,'b',7]];
+ const edges=[[0,1],[0,2],[1,3],[3,5],[2,4],[4,6],[2,6]];
+ const C={c:'#9fbf8f',e:'#ffb547',p:'#5d605b',b:'#8b8e88',a:'#7ce0c3'};
+ $('#vidro-graph').innerHTML=edges.map(([a,b])=>{const[x1,y1]=nodes[a],[x2,y2]=nodes[b];return `<path d="M${x1+70} ${y1} C ${x1+130} ${y1}, ${x2-60} ${y2}, ${x2-70} ${y2}" stroke="${nodes[b][2]==='e'?'#ffb547':'#3b3f3b'}" stroke-width="2" fill="none"/>`}).join('')+
+  nodes.map(([x,y,s,f])=>`<rect x="${x-70}" y="${y-34}" width="140" height="68" rx="18" fill="#141616" stroke="${C[s]}" stroke-opacity="${s==='e'?1:.5}" stroke-width="${s==='e'?2.5:1.2}"/><text x="${x-52}" y="${y-6}" fill="#7a7d77" font-family="JetBrains Mono" font-size="13">F${f}</text><rect x="${x-52}" y="${y+6}" width="${s==='e'?90:70}" height="7" rx="3.5" fill="${C[s]}" opacity=".7"/>`).join('');
+ document.addEventListener('click',e=>{if(e.target.closest('[data-open-drawer]'))$('#vidro-drawer').classList.add('open');if(e.target.closest('[data-close-drawer]'))$('#vidro-drawer').classList.remove('open')});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#vidro-drawer').classList.remove('open')});
+}
+
+/* ---------- 2 · bancada ---------- */
+function renderBancada(){
+ $('#banc-seg').innerHTML=[...v4.ph].map(s=>`<i class="${s}"></i>`).join('');
+ const led={e:'on',a:'a',c:'g',p:'',b:''};
+ $('#banc-rack').innerHTML=projects.map(p=>{const done=[...p.ph].filter(x=>x==='c').length;
+  return `<div class="strip"><i class="led ${led[p.st]}" title="${label[p.st]}"></i><div><b>${p.n}</b><small>${p.plan} · ${done}/${p.ph.length} · ${p.act}</small></div><div class="meter">${[...p.ph].map(s=>`<i class="${s}" title="${label[s]}"></i>`).join('')}</div><div class="readout ${p.late?'late':''}" title="previsão">${p.prev==='—'?'--/--':p.prev}</div><div class="flags">${p.alerts.map(([k,t])=>`<span><i class="led ${k==='r'?'on':k==='w'?'a':'g'}" style="width:7px;height:7px"></i>${t}</span>`).join('')}</div></div>`}).join('');
+ $('#banc-tape').innerHTML=feed.map(([t,a,b])=>`<span>${t} <b>${a}</b> ${b}</span><span>·</span>`).join('');
+}
+
+/* ---------- 3 · atlas instrumento ---------- */
+function renderAtlas(){
+ $('#atlas-rows').innerHTML=projects.map(p=>{const done=[...p.ph].filter(x=>x==='c').length;
+  return `<tr><td><b>${p.n}</b><small>${p.act}</small></td><td><div style="display:flex;gap:10px;align-items:center"><div class="bars">${[...p.ph].map(s=>`<i class="${s}" title="${label[s]}"></i>`).join('')}</div><span class="num">${done}/${p.ph.length}</span></div><small>${p.plan} · ${p.t}</small></td><td class="num">${p.meta}<small>prev. ${p.prev}</small></td><td>${p.alerts.map(([k,t])=>`<span class="chip ${k}">${t}</span>`).join('')}</td></tr>`}).join('');
+ $('#atlas-next').innerHTML=[['plink · mvp/f3','Núcleo de tarefas · IA executando'],['DT · voz-phu/f1','Parado há 13 dias · 4 erros de lint'],['betterdev · v4-autonomia/f7','Bloqueada por f6']].map(([a,b])=>`<div class="next"><b>${a}</b><br><span style="color:var(--ink2)">${b}</span></div>`).join('');
+ $('#atlas-feed').innerHTML=feed.map(([t,a,b])=>`<div class="ev"><time>${t}</time><span>${a}<small>${b}</small></span></div>`).join('');
+ $('#atlas-dark').onclick=()=>{const d=$('#v-atlas').classList.toggle('dark');$('#atlas-dark').textContent=d?'Claro':'Escuro'};
+}
+
+/* ---------- 4 · livro-razão ---------- */
+const diffs={betterdev:[27,0,412,96],'nucleo-rf':[0,12,188,40],plink:[0,0,0,0],AutomatizarCluster:[20,0,0,0],DT:[6,0,0,0],atlas:[0,0,0,0],'smart-events':[0,0,0,0]};
+function renderLivro(){
+ const ent=[{k:'livro',ref:'LÇ-0412',d:'17/11 · 9d',t:'Tipos de plano e portões de auditoria',p:'betterdev · v4-autonomia/f5 · 4488ae8 · npm test aprovado',miss:'portão design sem evidência',add:412,del:96,files:14,checks:true},
+  {k:'livro2',ref:'LÇ-0415',d:'24/11 · 2d',t:'Bloco RQUAL no relatório D-1',p:'nucleo-rf · rqual-d1-w1/f2 · a209bc3 · pytest aprovado',add:188,del:40,files:6}];
+ $('#livro-entries').innerHTML=ent.map(e=>`<div class="entry"><div class="ref"><b>${e.ref}</b>${e.d}</div><div><h3>${e.t}</h3><p>${e.p}</p>${e.miss?`<span class="miss">${e.miss}</span>`:''}</div><div class="dc"><span class="a">+${e.add}</span><br><span class="d">−${e.del}</span><br>${e.files} arquivos</div><div class="sigbox" data-sig="${e.k}"><svg viewBox="0 0 170 52"><path d="M4 38 C 18 10, 26 46, 38 28 S 58 8, 62 34 C 66 50, 80 20, 92 30 S 118 40, 126 22 C 132 12, 140 40, 166 30"/></svg><span class="stamp"></span><span></span><button class="go" data-approve="${e.k}" ${e.checks?'disabled':''}>Assinar</button><span class="lbl">assinatura · aprova a fase</span></div>${e.checks?`<div class="conf" data-checks="${e.k}"></div>`:''}</div>`).join('');
+ $('#livro-rows').innerHTML=projects.map(p=>{const done=[...p.ph].filter(x=>x==='c').length,ea=[...p.ph].filter(x=>x==='e').length,dd=diffs[p.n];
+  return `<tr><td><b>${p.n}</b><small>${p.act}</small></td><td>${p.plan}<small>${p.t}</small></td><td><span class="tick">${[...p.ph].map(s=>`<i class="${s}" title="${label[s]}"></i>`).join('')}</span></td><td class="r m">${done}/${p.ph.length}</td><td class="r m ${ea?'pnd':''}">${ea||'—'}</td><td class="r m ${dd[0]?'neg':''}">${dd[0]||'—'}</td><td class="r m ${p.late?'neg':''}">${p.late?'−3d':p.prev==='—'?'—':'+'+(p.n==='plink'||p.n==='atlas'?2:0)+'d'}</td></tr>`}).join('');
+ $('#livro-dark').onclick=()=>{const d=$('#v-livro').classList.toggle('dark');$('#livro-dark').textContent=d?'Claro':'Escuro'};
+}
+/* ---------- 5 · prancha ---------- */
+function cloud(w,h,r=9){let d=`M0 0`;const arc=(x,y)=>` A ${r} ${r} 0 0 1 ${x} ${y}`;let s='M0 0';
+ for(let x=r*1.6;x<=w;x+=r*1.6)s+=arc(Math.min(x,w),0);for(let y=r*1.6;y<=h;y+=r*1.6)s+=arc(w,Math.min(y,h));for(let x=w-r*1.6;x>=0;x-=r*1.6)s+=arc(Math.max(x,0),h);for(let y=h-r*1.6;y>=0;y-=r*1.6)s+=arc(0,Math.max(y,0));return s}
+function drawClouds(){$$('#v-prancha .srow.dirty').forEach(row=>{let svg=row.querySelector('.cloud');const w=row.offsetWidth+6,h=row.offsetHeight-2;if(!row.offsetHeight)return;if(!svg){row.insertAdjacentHTML('beforeend','<svg class="cloud"></svg>');svg=row.querySelector('.cloud')}svg.setAttribute('viewBox',`-2 -2 ${w+4} ${h+4}`);svg.setAttribute('width',w);svg.setAttribute('height',h);svg.innerHTML=`<path d="${cloud(w,h,6)}"/>`})}
+function renderPrancha(){
+ const rl='ABCDEFG';
+ $('#prancha-rows').innerHTML=projects.map((p,i)=>{const dd=diffs[p.n],dirty=dd[0]>0,zone=['A2','B4','C1','C6','D3','E5','F2'][i];
+  return `<div class="srow ${dirty?'dirty':''}"><span class="z">${zone}</span><div><b>${p.n}</b><small>${p.plan} · ${p.act}</small></div><div class="revs">${[...p.ph].map((s,j)=>`<i class="${s}" title="${label[s]}">${rl[j]}</i>`).join('')}</div><span class="m">${p.prev==='—'?'—':p.prev}</span><span class="note ${dirty||p.late?'rev':''}">${dirty?`<span class="tri">${i+1}</span>${dd[0]} arquivos alterados`:p.late?'atrasado':p.alerts.map(a=>a[1]).join(' · ')}</span></div>`}).join('');
+ const nodes=[[90,115,'c',1,'regra'],[300,55,'c',2,'aprovação'],[300,175,'e',5,'tipos'],[510,55,'c',3,'ativa auto'],[510,175,'p',6,'skills'],[720,55,'c',4,'painel'],[720,175,'b',7,'rascunho']];
+ const edges=[[0,1],[0,2],[1,3],[3,5],[2,4],[4,6],[2,6]];
+ const col={c:'var(--ink)',e:'var(--rev)',p:'var(--ink3)',b:'var(--ink3)'};
+ $('#prancha-dag').innerHTML=`<g stroke="var(--grid)" stroke-width="1">${Array.from({length:9},(_,i)=>`<line x1="${i*100+20}" y1="0" x2="${i*100+20}" y2="230"/>`).join('')}</g>`+
+  edges.map(([a,b])=>{const[x1,y1]=nodes[a],[x2,y2]=nodes[b];return `<path d="M${x1+60} ${y1} H ${(x1+x2)/2} V ${y2} H ${x2-60}" stroke="${nodes[b][2]==='e'?'var(--rev)':'var(--ink)'}" stroke-width="1.3" fill="none" ${nodes[b][2]==='p'||nodes[b][2]==='b'?'stroke-dasharray="4 3"':''}/>`}).join('')+
+  nodes.map(([x,y,s,f,nm])=>`<rect x="${x-60}" y="${y-28}" width="120" height="56" fill="var(--paper)" stroke="${col[s]}" stroke-width="${s==='e'?2:1.2}" ${s==='b'?'stroke-dasharray="3 3"':''}/><line x1="${x-60}" y1="${y-8}" x2="${x+60}" y2="${y-8}" stroke="${col[s]}" stroke-width=".8"/><text x="${x-54}" y="${y-13}" font-size="10" fill="var(--ink3)">F${f} · REV ${rl[f-1]}</text><text x="${x-54}" y="${y+9}" font-size="11.5" fill="var(--ink)">${nm}</text><text x="${x-54}" y="${y+22}" font-size="9.5" fill="${col[s]}">${{c:'LIBERADA',e:'EM LIBERAÇÃO',p:'PENDENTE',b:'BLOQUEADA'}[s]}</text>`).join('')+
+  `<path d="${cloud(140,76,8)}" transform="translate(230,137)" fill="none" stroke="var(--rev)" stroke-width="1.3"/><text x="378" y="146" font-size="10" fill="var(--rev)">△ portão design</text>`;
+ $('#prancha-dark').onclick=()=>{const d=$('#v-prancha').classList.toggle('dark');$('#prancha-dark').textContent=d?'Claro':'Escuro'};
+ new ResizeObserver(drawClouds).observe($('#prancha-rows'));
+}
+
+/* ---------- crítica ---------- */
+$('#v-critica').innerHTML=`
+<h2>O que o advogado do diabo disse, e o que eu acho</h2>
+<p class="lead">Pedi a um subagente que atacasse as três primeiras direções sem dó. As duas últimas abas (Livro-razão e Prancha técnica) são as alternativas que ele propôs, que eu prototipei. O critério dele: o produto vive ao lado de um terminal várias horas por dia, com 18 repositórios. A comparação justa é com Linear ou Sublime Merge, não com um site de marketing.</p>
+<div class="cr"><h3>Vidro<small>cantos 16–20px · blur</small></h3><div><p><b>Ataque:</b> é a mais datável. Daqui a 18 meses vira o “neumorfismo de 2020”. <code>backdrop-filter</code> custa GPU no Electron/WebView2 do Windows, e texto sobre fundo desfocado não tem contraste garantido. Se o fundo é dado, o blur o destrói; se não é legível, é decoração.</p><p class="v"><b>Minha leitura:</b> concordo. O que se salva é o arredondado moderado (6–10px) e usar o material nativo do sistema (Mica no Windows, vibrancy no mac) só no fundo da janela, deixando o SO pagar o custo. A gaveta de revisão precisa de opacidade e foco, não de transparência.</p></div></div>
+<div class="cr"><h3>Bancada<small>hardware · LCD · teclas</small></h3><div><p><b>Ataque:</b> é Teenage Engineering + Nothing (Doto é a fonte do Nothing Phone), tendência de 2023-24. A matriz de pontos é ilegível em tamanho pequeno, o laranja compete com o alerta e as teclas físicas sugerem toque num app de mouse e teclado.</p><p class="v"><b>Minha leitura:</b> concordo quase todo. A ideia que vale guardar é a de <i>peso</i> na aprovação: a tecla só acende quando a checklist fecha. Isso funciona em qualquer direção.</p></div></div>
+<div class="cr"><h3>Atlas Instrumento<small>floresta · cobre · serifa curta</small></h3><div><p><b>Ataque:</b> é a mais sólida e a mais perigosa. Papel quente + serifa + cobre num plugin do Claude Code soa como “tema não oficial da Anthropic”. No escuro, floresta e cobre tendem a marrom-lama, e “serifa só em títulos curtos” pode virar meio-termo sem assinatura.</p><p class="v"><b>Minha leitura:</b> a estrutura (decisão primeiro, densidade tabular, riscos sempre visíveis) é a melhor das cinco e deve sobreviver. A pele é que precisa mudar.</p></div></div>
+<div class="cr"><h3>Livro-razão<small>alternativa do advogado</small></h3><div><p><b>Conceito:</b> cada fase é um lançamento; o diff é débito e crédito; aprovar é assinar o livro; devolver é um estorno com motivo. Papel neutro (não creme), tinta azul de caneta só na assinatura, Newsreader nos números, Hanken Grotesk na interface, Martian Mono nos dados.</p><p class="v"><b>Minha leitura:</b> a metáfora nasce do produto (git é literalmente um livro-razão imutável), e o gesto de assinar dá peso à decisão humana, que é o diferencial do BuilderDev. O risco é soar burocrático; a assinatura animada precisa ser o <i>único</i> floreio.</p></div></div>
+<div class="cr"><h3>Prancha técnica<small>alternativa do advogado</small></h3><div><p><b>Conceito:</b> o plano é um desenho de engenharia; fases são revisões (Rev. A, B, C); o portão humano é o selo de liberação no carimbo; mudanças sem commit ganham a “nuvem de revisão” que a engenharia usa para marcar alteração.</p><p class="v"><b>Minha leitura:</b> é a de assinatura visual mais forte (o carimbo e a nuvem são inconfundíveis), mas a grade e o raio zero cansam em uso diário, e a nuvem em excesso polui. Funciona melhor como linguagem da tela de plano do que do app inteiro.</p></div></div>
+<div class="verdict"><p><b>Veredito do advogado:</b> Livro-razão sobre a estrutura do Atlas Instrumento. Vidro e Bancada só para descartar com evidência.</p><p><b>O meu:</b> concordo, com um ajuste. Base = estrutura do Atlas Instrumento + pele do Livro-razão (papel neutro, tinta, números tabulares, assinatura como gesto de aprovação). Da Prancha, eu pegaria emprestado só a nuvem de revisão para mudanças sem commit, porque resolve um problema real (o alerta mais ignorado do painel atual) com um signo que não é mais um chip colorido. Arredondado de 6px, nada de vidro desenhado; material nativo do SO só no fundo da janela.</p><p>Sobre “moderno”: a modernidade que envelhece bem aqui é densidade bem tipografada, atalhos de teclado, tema escuro de verdade e animação só onde há decisão. Cantos grandes e vidro são o figurino de 2026, não a identidade do BuilderDev.</p></div>`;
+
+renderVidro();renderBancada();renderAtlas();renderLivro();renderPrancha();mountChecks();
+$$('[data-sig]').forEach(s=>{const b=s.querySelector('[data-approve]');b.addEventListener('click',()=>{s.classList.add('signed');s.querySelector('.stamp').textContent='você · 26/11 10:14 · 4488ae8'})});
+$('[data-approve="prancha"]').addEventListener('click',()=>{const s=$('#prancha-seal');s.textContent='LIBERADO';s.classList.add('ok')});
+const fromHash=()=>{const h=location.hash.slice(1);go(views.some(v=>v[0]===h)?h:'panorama')};
+window.addEventListener('hashchange',fromHash);fromHash();
+</script>
+</body>
+</html>

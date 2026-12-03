@@ -1,0 +1,13 @@
+<!-- @dsCard group="Entradas" height=132 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Switch</title></head>
+<body>
+<div class="pad stack" style="max-width:520px">
+<label class="row" style="gap:12px;align-items:flex-start"><input type="checkbox" class="switch" checked><span>Testes passam em <span class="mono">npm test</span></span></label>
+<label class="row" style="gap:12px;align-items:flex-start"><input type="checkbox" class="switch" checked><span>Commit tem o trailer <span class="mono">Plan-Step</span></span></label>
+<label class="row" style="gap:12px;align-items:flex-start"><input type="checkbox" class="switch"><span>Conferi a tela no navegador</span></label>
+</div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

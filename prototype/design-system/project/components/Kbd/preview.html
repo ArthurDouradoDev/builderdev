@@ -1,0 +1,9 @@
+<!-- @dsCard group="Ações" height=56 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Kbd</title></head>
+<body>
+<div class="pad row"><span class="kbd">R</span><span class="kbd">Ctrl K</span><span class="kbd">Ctrl ⏎</span><span class="kbd">G C</span><span class="kbd">Esc</span></div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

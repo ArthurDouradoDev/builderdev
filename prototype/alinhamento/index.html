@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BuilderDev · Alinhamento Declarativo (Demo Interativa)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="study">
+  <b>BuilderDev</b><span>Alinhamento Declarativo · Demo Interativa (Superfície)</span>
+  <div class="r">
+    <button id="tour-btn" aria-pressed="false">Tour guiado</button>
+    <button id="inspect-btn" aria-pressed="false">Inspecionar JSON</button>
+  </div>
+</header>
+
+<div class="app" id="app" data-theme="light">
+  <!-- ========== BARRA LATERAL (BANDEJA) ========== -->
+  <aside class="side">
+    <button class="ws" id="ws-reset" title="Reiniciar cenário atual">
+      <svg class="logo" viewBox="0 0 28 28" aria-hidden="true">
+        <rect width="28" height="28" rx="8" fill="var(--ink)"/>
+        <rect x="7" y="14.5" width="3.4" height="6.5" rx="1.7" fill="var(--bg)"/>
+        <rect x="12.3" y="10.5" width="3.4" height="10.5" rx="1.7" fill="var(--bg)"/>
+        <rect x="17.6" y="6.5" width="3.4" height="14.5" rx="1.7" fill="var(--human)"/>
+      </svg>
+      <div><b>BuilderDev</b><small>Alinhamento · demo</small></div>
+      <svg class="chev" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 0 1 9.5-3.8M13.5 8a5.5 5.5 0 0 1-9.5 3.8"/><path d="M12 2v2.4H9.6M4 14v-2.4h2.4"/></svg>
+    </button>
+
+    <nav class="nav" aria-label="Principal">
+      <button data-go="alinhamento" aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h7.5M2.5 11.5h5"/><circle cx="12" cy="10.5" r="2"/></svg>
+        Alinhamento
+        <span class="key">G A</span>
+      </button>
+      <button data-go="paradas">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M6.5 5.8v4.4M9.5 5.8v4.4"/></svg>
+        Paradas ACP
+        <span class="count" id="nav-paradas">2</span>
+      </button>
+      <button data-go="catalogo">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.5" width="5" height="5" rx="1.2"/><rect x="8.8" y="2.5" width="5" height="5" rx="1.2"/><rect x="2.2" y="8.8" width="5" height="5" rx="1.2"/><rect x="8.8" y="8.8" width="5" height="5" rx="1.2"/></svg>
+        Catálogo
+        <span class="key">G C</span>
+      </button>
+      <button data-go="telemetria">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 12.5h11"/><path d="M4.5 10V7.5M8 10V4.5M11.5 10V6"/></svg>
+        Telemetria
+        <span class="key">G T</span>
+      </button>
+    </nav>
+
+    <div class="grp">
+      <div class="grp-h">
+        <span>Pins de sessão</span>
+        <span class="mono" id="pins-count" style="font-size:11px;color:var(--ink3)">0</span>
+      </div>
+      <div class="pins-side" id="pins-list"></div>
+    </div>
+
+    <div class="side-foot">
+      <button class="foot-btn" id="side-status-btn" data-go="alinhamento">
+        <i class="led ok" id="side-led"></i>
+        <span id="side-status-text">Pronto para alinhar</span>
+      </button>
+      <div class="theme" role="group" aria-label="Tema">
+        <button data-theme="light" aria-pressed="true">Claro</button>
+        <button data-theme="dark" aria-pressed="false">Escuro</button>
+        <button data-theme="auto" aria-pressed="false">Sistema</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ========== ÁREA PRINCIPAL (SUPERFÍCIE) ========== -->
+  <div class="main">
+    <div class="surface">
+      <header class="bar">
+        <nav class="crumb" id="crumb" aria-label="Você está em"></nav>
+        <span class="sync"><i class="led ok"></i>MCP local ativo <span class="sync-sep">·</span> contrato Zod v1</span>
+        <div class="bar-right">
+          <button class="btn sec sm" id="bar-inspect-btn">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3l-2 10"/></svg>
+            Contrato JSON
+          </button>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <!-- 1. ALINHAMENTO (HARNESS PRINCIPAL) -->
+        <section class="view inner on" id="v-alinhamento">
+          <div class="pagehead">
+            <div>
+              <h1>Alinhamento antes da execução</h1>
+              <p>O agente investiga o repositório, expõe premissas pré-selecionadas e pede decisão só no que muda o rumo.</p>
+            </div>
+            <div class="actions" id="scenario-pills" role="group" aria-label="Cenários de demonstração"></div>
+          </div>
+
+          <!-- COMPOSER -->
+          <section class="card composer" id="composer-card">
+            <div class="composer-top">
+              <div class="composer-meta">
+                <span class="tag" id="comp-proj-tag">smart-events</span>
+                <span class="mono muted" id="comp-type-tag">type: ui</span>
+              </div>
+              <div class="composer-controls-top">
+                <div class="segmented" id="mode-toggle" role="group" aria-label="Modo de envio">
+                  <button data-mode="normal" aria-pressed="false">Normal</button>
+                  <button data-mode="questions" aria-pressed="true">Alinhar antes</button>
+                </div>
+              </div>
+            </div>
+            <div class="composer-input-wrap">
+              <textarea id="prompt-input" rows="2" placeholder="Descreva a tarefa ou escolha um cenário acima..." aria-label="Pedido para o agente"></textarea>
+            </div>
+            <div class="composer-foot">
+              <div class="composer-opts">
+                <label class="inline-field">
+                  <span class="muted">Runner</span>
+                  <select class="select" id="runner-select" aria-label="Runner ACP">
+                    <option value="Claude Code · ACP">Claude Code · ACP</option>
+                    <option value="Codex CLI · ACP">Codex CLI · ACP</option>
+                    <option value="Gemini CLI · ACP">Gemini CLI · ACP</option>
+                  </select>
+                </label>
+                <label class="inline-field" id="turn-style-wrap">
+                  <span class="muted">Turno</span>
+                  <select class="select" id="turn-style-select" aria-label="Estilo do turno">
+                    <option value="gatekeeper">Gatekeeper estruturado</option>
+                    <option value="skeleton">Esqueleto com lacunas</option>
+                  </select>
+                </label>
+              </div>
+              <div class="composer-actions">
+                <button class="btn ghost sm" id="reset-run-btn" hidden>Limpar turno</button>
+                <button class="btn go" id="submit-prompt-btn">Analisar e alinhar <span class="kbd">Ctrl ↵</span></button>
+              </div>
+            </div>
+          </section>
+
+          <!-- STAGE: ANÁLISE / BLOCO DECLARATIVO / ÂNCORA VIVA -->
+          <div id="alignment-stage"></div>
+
+          <!-- STAGE: EXECUÇÃO + PRÉVIA AO VIVO -->
+          <div id="execution-stage"></div>
+        </section>
+
+        <!-- 2. PARADAS ACP -->
+        <section class="view inner" id="v-paradas">
+          <div class="pagehead">
+            <div>
+              <h1>Paradas declaradas via ACP</h1>
+              <p>Quando o agente encontra uma decisão irreversível, de negócio ou de gosto durante a execução, ele pausa e abre um bloco declarativo.</p>
+            </div>
+            <div class="actions">
+              <button class="btn sec sm" id="restore-paradas-btn" hidden>Restaurar paradas de exemplo</button>
+            </div>
+          </div>
+          <div class="stack" id="paradas-list"></div>
+        </section>
+
+        <!-- 3. CATÁLOGO -->
+        <section class="view inner" id="v-catalogo">
+          <div class="pagehead">
+            <div>
+              <h1>Catálogo declarativo</h1>
+              <p>Sete controles seguros mapeados do schema JSON para componentes da Superfície. Interaja à esquerda para ver o payload e o prompt serializado em tempo real.</p>
+            </div>
+          </div>
+          <div class="catalog-grid">
+            <div class="stack" id="catalog-controls"></div>
+            <aside class="card catalog-inspector" id="catalog-inspector"></aside>
+          </div>
+        </section>
+
+        <!-- 4. TELEMETRIA -->
+        <section class="view inner" id="v-telemetria">
+          <div class="pagehead">
+            <div>
+              <h1>Telemetria comparativa</h1>
+              <p>Medição local de tokens, turnos, aceitação de padrões e taxa de aprovação entre o modo Normal e o Alinhar antes.</p>
+            </div>
+            <div class="actions">
+              <button class="btn sec sm" id="export-telemetry-btn">Exportar JSON</button>
+            </div>
+          </div>
+          <div class="instr" id="tel-instr"></div>
+          <div class="tel-grid">
+            <section class="card" id="tel-bars"></section>
+            <section class="card" id="tel-breakdown"></section>
+          </div>
+          <section class="card" id="tel-table-card"></section>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== GAVETA INSPETOR JSON / PROMPT / FRONTMATTER ========== -->
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="dh">
+      <div class="dh-top">
+        <span class="tag a">Contrato vivo</span>
+        <span class="mono muted" id="drawer-sub">AlignmentBlock · Zod v1</span>
+        <button class="icon-btn" id="drawer-close" style="margin-left:auto" aria-label="Fechar inspetor">
+          <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <h3 id="drawer-title">Inspeção do turno de alinhamento</h3>
+      <div class="segmented" id="drawer-tabs" style="margin-top:8px;align-self:flex-start">
+        <button data-dtab="json" aria-pressed="true">AlignmentBlock JSON</button>
+        <button data-dtab="prompt" aria-pressed="false">Prompt Enriquecido</button>
+        <button data-dtab="frontmatter" aria-pressed="false">Frontmatter .dev/</button>
+      </div>
+    </div>
+    <div class="db" id="drawer-body"></div>
+    <div class="df">
+      <button class="btn sec sm" id="drawer-copy-btn">Copiar conteúdo</button>
+      <span class="hint">Sincronizado em tempo real com suas escolhas</span>
+    </div>
+  </aside>
+
+  <!-- ========== TOAST ========== -->
+  <div class="toast" id="toast" role="status"><span id="toast-t"></span></div>
+</div>
+
+<!-- ========== GUIA DO TOUR INTERATIVO ========== -->
+<aside class="tour-panel" id="tour-panel" aria-label="Tour guiado">
+  <div class="tour-head">
+    <b>O que explorar nesta demo</b>
+    <button class="icon-btn" id="tour-close" style="width:26px;height:26px" aria-label="Fechar tour">
+      <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
+  </div>
+  <ol class="tour-steps">
+    <li>
+      <button class="tour-jump" data-tour-action="run-ui">
+        <b>1. Fluxo UI / Landing completo</b>
+        <span>Envia o pedido com “Alinhar antes”, gera o bloco visual (paleta, tipografia, wireframe, slider) e atualiza a prévia ao vivo.</span>
+      </button>
+    </li>
+    <li>
+      <button class="tour-jump" data-tour-action="compare-normal">
+        <b>2. Comparar com Modo Normal</b>
+        <span>Mostra o custo do one-shot sem alinhamento, com suposições silenciosas destacadas em risco.</span>
+      </button>
+    </li>
+    <li>
+      <button class="tour-jump" data-tour-action="goto-paradas">
+        <b>3. Resolver Paradas ACP</b>
+        <span>Responda a uma <code>Parada (negocio)</code> ou <code>Parada (gosto)</code> e veja o runner retomar o stream ao vivo.</span>
+      </button>
+    </li>
+    <li>
+      <button class="tour-jump" data-tour-action="goto-catalogo">
+        <b>4. Testar os 7 controles do Catálogo</b>
+        <span>Explore cada controle declarativo e acompanhe o JSON + Zod + prompt sendo serializados na hora.</span>
+      </button>
+    </li>
+    <li>
+      <button class="tour-jump" data-tour-action="goto-telemetria">
+        <b>5. Conferir Telemetria atualizada</b>
+        <span>Cada execução sua nesta demo alimenta os gráficos e pode ser exportada em JSON.</span>
+      </button>
+    </li>
+  </ol>
+</aside>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

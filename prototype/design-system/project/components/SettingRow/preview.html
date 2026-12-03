@@ -1,0 +1,11 @@
+<!-- @dsCard group="Listas" height=172 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>SettingRow</title></head>
+<body>
+<div class="card" style="margin:12px">
+<div class="setting"><div><b>Verificar ao fim da sessão</b><small>Roda <code>builderdev verify</code> quando o Claude Code encerra. Grava em <code>.dev/config.json</code>.</small></div><input type="checkbox" class="switch" checked></div>
+<div class="setting"><div><b>Tipo de plano padrão</b><small>Usado pela skill plan quando a conversa não diz.</small></div><button class="btn sec sm">feature</button></div></div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

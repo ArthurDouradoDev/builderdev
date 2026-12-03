@@ -1,0 +1,12 @@
+<!-- @dsCard group="Ações" height=110 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Button</title></head>
+<body>
+<div class="pad stack">
+<div class="row"><button class="btn go">Aprovar fase <span class="kbd">Ctrl ⏎</span></button><button class="btn sec">Devolver</button><button class="btn ghost">Abrir no editor</button></div>
+<div class="row"><button class="btn pri">Sincronizar</button><button class="btn pri sm">Salvar</button><button class="btn go" disabled>Aprovar fase</button><span class="muted" style="font-size:12px">3 de 4 verificados</span></div>
+</div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

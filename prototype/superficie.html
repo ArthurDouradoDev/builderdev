@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BuilderDev · Superfície</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   TOKENS
+   Regra de cor: só o que pede ação tem cor. Trabalho concluído recua
+   para um neutro escuro; pendente é neutro claro; laranja = você;
+   azul = IA executando; vermelho = risco real.
+   ===================================================================== */
+:root{
+  --sans:"Hanken Grotesk",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+  --r-xs:6px;--r-sm:9px;--r-md:13px;--r-lg:18px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --t-fast:.12s;--t-med:.24s;
+}
+.app[data-theme=light]{
+  color-scheme:light;
+  --bg:#ebeae6;--panel:#fbfaf7;--panel2:#f4f3ef;--sunken:#e6e4de;--hover:#f1f0ec;
+  --line:#e4e2dc;--line2:#d3d0c7;
+  --ink:#1b1b19;--ink2:#53524b;--ink3:#74726a;--ink4:#a6a49b;
+  --human:#cf430c;--human-ink:#c2410c;--human-bg:#fdebe2;
+  --ai:#2f74bd;--ai-ink:#25609e;--ai-bg:#e5eef8;
+  --done:#6f6d64;--pend:#dbd8d0;
+  --ok:#2e7d4a;--ok-bg:#e4f1e8;--risk:#c8321f;--risk-bg:#fbe7e3;--warn:#9a6300;--warn-bg:#f9efd9;
+  --cta:#1b1b19;--cta-ink:#fff;--cta-edge:#000;
+  --sh1:0 1px 0 rgba(255,255,255,.9) inset,0 1px 2px rgba(50,45,30,.05),0 6px 18px -10px rgba(50,45,30,.16);
+  --sh2:0 1px 0 rgba(255,255,255,.9) inset,0 2px 4px rgba(50,45,30,.06),0 16px 36px -16px rgba(50,45,30,.28);
+  --sh-pop:0 30px 70px -12px rgba(50,45,30,.38),0 0 0 1px rgba(50,45,30,.06);
+  --inset:inset 0 1px 2px rgba(50,45,30,.12);
+  --scrim:rgba(40,36,28,.22);
+}
+.app[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#121211;--panel:#1b1b19;--panel2:#222220;--sunken:#0f0f0e;--hover:#242422;
+  --line:#2a2a27;--line2:#3a3a35;
+  --ink:#efeee8;--ink2:#b3b1a8;--ink3:#8c8a81;--ink4:#5f5e58;
+  --human:#ff6a33;--human-ink:#ff8b5e;--human-bg:rgba(255,106,51,.13);
+  --ai:#64a8e8;--ai-ink:#8cc0f0;--ai-bg:rgba(100,168,232,.13);
+  --done:#8f8d84;--pend:#34342f;
+  --ok:#6cc28a;--ok-bg:rgba(108,194,138,.12);--risk:#f26b57;--risk-bg:rgba(242,107,87,.13);--warn:#e3a944;--warn-bg:rgba(227,169,68,.12);
+  --cta:#efeee8;--cta-ink:#141413;--cta-edge:#8c8a81;
+  --sh1:0 1px 0 rgba(255,255,255,.035) inset,0 8px 24px -14px rgba(0,0,0,.7);
+  --sh2:0 1px 0 rgba(255,255,255,.05) inset,0 18px 40px -16px rgba(0,0,0,.8);
+  --sh-pop:0 30px 80px -10px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.06);
+  --inset:inset 0 1px 3px rgba(0,0,0,.5);
+  --scrim:rgba(0,0,0,.45);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#0b0b0c;-webkit-font-smoothing:antialiased;font-family:var(--sans)}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+button:disabled{cursor:not-allowed}
+h1,h2,h3,h4,p,ul{margin:0;padding:0}
+ul{list-style:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* barra do estudo (fora do produto) */
+.study{height:42px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#0b0b0c;color:#cfcfca;font-size:13px;border-bottom:1px solid #222}
+.study b{font-weight:600;color:#fff}
+.study span{color:#7c7c78}
+.study .r{margin-left:auto;display:flex;gap:6px}
+.study button{padding:5px 10px;border-radius:6px;border:1px solid #2c2c2c;color:#d6d6d0;font-size:12.5px}
+.study button:hover{background:#1b1b1c}
+.study button[aria-pressed=true]{background:#e9e9e4;color:#111;border-color:#e9e9e4}
+
+/* ================= SHELL ================= */
+.app{height:calc(100vh - 42px);display:grid;grid-template-columns:248px minmax(0,1fr);background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;overflow:clip;position:relative;transition:background var(--t-med),color var(--t-med)}
+.app :focus-visible{outline:2px solid var(--human);outline-offset:2px;border-radius:var(--r-xs)}
+.mono{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.muted{color:var(--ink3)}
+
+/* barra lateral = bandeja rebaixada; conteúdo = superfícies elevadas */
+.side{display:flex;flex-direction:column;min-height:0;padding:12px 10px 10px}
+.ws{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:var(--r-sm);margin-bottom:10px}
+.ws:hover{background:var(--hover)}
+.ws svg.logo{width:28px;height:28px;flex:none}
+.ws b{display:block;font-weight:600;font-size:14.5px;letter-spacing:-.015em;line-height:1.2}
+.ws small{font-size:12px;color:var(--ink3)}
+.ws .chev{margin-left:auto;color:var(--ink4)}
+.nav{display:flex;flex-direction:column;gap:1px}
+.nav button{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:var(--r-sm);color:var(--ink2);font-size:13.5px;text-align:left;transition:background var(--t-fast),color var(--t-fast)}
+.nav button:hover{background:var(--hover);color:var(--ink)}
+.nav button[aria-current=page]{background:var(--panel);color:var(--ink);font-weight:500;box-shadow:var(--sh1)}
+.nav svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nav .count{margin-left:auto;font:500 11px var(--mono);min-width:20px;text-align:center;padding:1px 6px;border-radius:999px;background:var(--human);color:#fff}
+.nav .key{margin-left:auto;font:11px var(--mono);color:var(--ink4)}
+.grp{margin-top:18px;min-height:0;display:flex;flex-direction:column}
+.grp-h{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:500;color:var(--ink3);padding:0 9px 6px}
+.repos{overflow:auto;min-height:0}
+.repos .sub{font-size:11px;color:var(--ink4);padding:8px 9px 3px;text-transform:uppercase;letter-spacing:.06em}
+.repos button{width:100%;display:flex;align-items:center;gap:9px;padding:5px 9px;border-radius:var(--r-sm);font-size:13px;color:var(--ink2);text-align:left}
+.repos button:hover{background:var(--hover);color:var(--ink)}
+.repos button[aria-current=true]{background:var(--panel);color:var(--ink);box-shadow:var(--sh1)}
+.repos .mono{margin-left:auto;font-size:11px;color:var(--ink3)}
+.side-foot{margin-top:auto;padding:10px 9px 2px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:var(--ink2)}
+.side-foot>div{display:flex;align-items:center;gap:8px}
+.side-foot .theme{display:flex;background:var(--sunken);border-radius:var(--r-sm);padding:3px;box-shadow:var(--inset);margin-top:4px}
+.side-foot .theme button{flex:1;padding:4px 0;border-radius:6px;font-size:12px;color:var(--ink3)}
+.side-foot .theme button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:var(--sh1)}
+
+/* LEDs de estado */
+.led{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block;background:var(--pend);box-shadow:var(--inset)}
+.led.c{background:var(--done);box-shadow:none}
+.led.e{background:var(--human);box-shadow:0 0 0 2.5px var(--human-bg),0 0 6px color-mix(in srgb,var(--human) 70%,transparent)}
+.led.a{background:var(--ai);box-shadow:0 0 0 2.5px var(--ai-bg);animation:pulse 2.2s ease-in-out infinite}
+.led.r{background:var(--risk);box-shadow:0 0 0 2.5px var(--risk-bg)}
+.led.w{background:var(--warn);box-shadow:0 0 0 2.5px var(--warn-bg)}
+.led.ok{background:var(--ok);box-shadow:none}
+@keyframes pulse{50%{box-shadow:0 0 0 5px transparent}}
+
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:8px 8px 8px 0}
+.surface{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel2);border-radius:var(--r-lg);box-shadow:var(--sh1);overflow:hidden}
+.app[data-theme=dark] .surface{background:#171716}
+.bar{height:54px;flex:none;display:flex;align-items:center;gap:10px;padding:0 20px;border-bottom:1px solid var(--line)}
+.crumb{display:flex;gap:7px;align-items:center;font-size:13.5px;color:var(--ink3)}
+.crumb b{color:var(--ink);font-weight:500}
+.crumb button:hover{color:var(--ink)}
+.sync{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink3);margin-left:14px}
+.search{margin-left:auto;display:flex;align-items:center;gap:9px;width:300px;height:34px;padding:0 6px 0 11px;border-radius:var(--r-sm);background:var(--sunken);box-shadow:var(--inset);color:var(--ink3);font-size:13px;transition:box-shadow var(--t-fast)}
+.search:hover{box-shadow:var(--inset),0 0 0 1px var(--line2)}
+.kbd{font:11px var(--mono);padding:1px 6px;border-radius:5px;background:var(--panel);color:var(--ink2);box-shadow:0 1px 0 var(--line2);margin-left:auto;white-space:nowrap}
+.icon-btn{width:34px;height:34px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--ink2);position:relative}
+.icon-btn:hover{background:var(--hover);color:var(--ink)}
+.icon-btn svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn .dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--human);box-shadow:0 0 0 2px var(--panel2)}
+
+.content{flex:1;overflow:auto;min-height:0}
+.inner{max-width:1160px;margin:0 auto;padding:26px 28px 56px;display:flex;flex-direction:column;gap:16px}
+.view{display:none}.view.on{display:flex}
+.view.on>*{animation:rise .36s var(--ease) both}
+.view.on>*:nth-child(2){animation-delay:.04s}.view.on>*:nth-child(3){animation-delay:.08s}.view.on>*:nth-child(4){animation-delay:.12s}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+
+.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:2px 2px 4px}
+.pagehead h1{font-size:23px;font-weight:600;letter-spacing:-.028em;line-height:1.15}
+.pagehead p{color:var(--ink2);font-size:13.5px;margin-top:4px}
+.pagehead .today{font-size:12.5px;color:var(--ink3);text-align:right}
+
+/* componentes base */
+.card{background:var(--panel);border-radius:var(--r-lg);box-shadow:var(--sh1)}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px 10px}
+.card-h h2{font-size:13.5px;font-weight:600;letter-spacing:-.005em;display:flex;gap:8px;align-items:center}
+.card-h h2 .n{font:500 11px var(--mono);color:var(--ink3)}
+.card-h .aside{font-size:12.5px;color:var(--ink3);display:flex;gap:10px;align-items:center}
+.link{color:var(--ink2);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.link:hover{color:var(--ink)}
+.tag{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--sunken);color:var(--ink2)}
+.tag.e{background:var(--human-bg);color:var(--human-ink)}.tag.a{background:var(--ai-bg);color:var(--ai-ink)}.tag.r{background:var(--risk-bg);color:var(--risk)}.tag.w{background:var(--warn-bg);color:var(--warn)}.tag.ok{background:var(--ok-bg);color:var(--ok)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:34px;padding:0 14px;border-radius:var(--r-sm);font-size:13.5px;font-weight:500;white-space:nowrap;transition:transform .07s,box-shadow .07s,background var(--t-fast),opacity var(--t-fast)}
+.btn.pri{background:var(--cta);color:var(--cta-ink);box-shadow:0 2px 0 var(--cta-edge),0 4px 10px -4px rgba(0,0,0,.35)}
+.btn.pri:active:not(:disabled){transform:translateY(2px);box-shadow:0 0 0 var(--cta-edge)}
+.btn.go{background:var(--human);color:#fff;box-shadow:0 2px 0 color-mix(in srgb,var(--human) 55%,#000),0 4px 12px -4px color-mix(in srgb,var(--human) 60%,transparent)}
+.btn.go:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+.btn.go:disabled,.btn.pri:disabled{background:var(--sunken);color:var(--ink4);box-shadow:var(--inset)}
+.btn.sec{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line2),0 1px 0 var(--line2)}
+.btn.sec:hover{background:var(--hover)}
+.btn.ghost{color:var(--ink2)}.btn.ghost:hover{background:var(--hover);color:var(--ink)}
+.btn.sm{height:28px;padding:0 10px;font-size:12.5px}
+.btn .kbd{margin-left:2px;background:rgba(255,255,255,.16);color:inherit;box-shadow:none}
+.btn.sec .kbd,.btn.ghost .kbd{background:var(--sunken);color:var(--ink3)}
+.readout{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:7px;background:var(--sunken);box-shadow:var(--inset);font:500 12px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.readout.late{color:var(--risk)}
+.readout.ok{color:var(--ok)}
+
+/* trilha de fases: segmentos físicos; concluído recua */
+.track{display:flex;gap:2px;align-items:center}
+.track i{flex:1;min-width:12px;height:8px;border-radius:2.5px;background:var(--pend);box-shadow:var(--inset);position:relative}
+.track i:first-child{border-top-left-radius:5px;border-bottom-left-radius:5px}
+.track i:last-child{border-top-right-radius:5px;border-bottom-right-radius:5px}
+.track i.c{background:var(--done);box-shadow:none}
+.track i.e{background:var(--human);box-shadow:0 0 0 2px var(--human-bg)}
+.track i.a{background:var(--ai);box-shadow:none}
+.track i.a::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);background-size:200% 100%;animation:scan 1.8s linear infinite}
+.track i.b{background:repeating-linear-gradient(135deg,var(--line2) 0 2px,transparent 2px 5px);box-shadow:none}
+@keyframes scan{from{background-position:200% 0}to{background-position:-200% 0}}
+.track.lg i{height:10px}
+.track-lbl{display:flex;gap:2px;margin-top:6px}
+.track-lbl span{flex:1;min-width:12px;font:10.5px var(--mono);color:var(--ink4);text-align:center}
+.track-lbl span.e{color:var(--human-ink);font-weight:500}
+
+/* ================= REVISÕES ================= */
+.hero{padding:20px 22px 18px;display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0;background:var(--human)}
+.hero-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero-top .who{font-size:12.5px;color:var(--ink3)}
+.hero-top .who b{color:var(--ink2);font-weight:500}
+.hero-top .waiting{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink3)}
+.hero h2{font-size:22px;font-weight:600;letter-spacing:-.028em;line-height:1.2}
+.hero .summary{color:var(--ink2);font-size:14px;max-width:70ch;margin-top:4px}
+.hero-mid{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:28px;align-items:end}
+.facts{display:flex;gap:0;justify-self:end}
+.facts div{padding:0 18px;border-left:1px solid var(--line);font-size:12px;color:var(--ink3)}
+.facts div:first-child{border-left:0;padding-left:0}
+.facts b{display:block;color:var(--ink);font-weight:500;font-size:13.5px;margin-top:2px}
+.facts b.mono{font-size:12.5px}
+.facts .r{color:var(--risk)}
+.facts .add{color:var(--ok)}.facts .del{color:var(--risk)}
+.hero-bot{display:flex;align-items:center;gap:10px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
+.hero-bot .gate{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.hero-bot .gate b{font-weight:500;color:var(--risk)}
+.hero-bot .acts{margin-left:auto;display:flex;gap:8px}
+.hero.empty::before{background:var(--ok)}
+.empty-state{display:flex;align-items:center;gap:16px;padding:6px 0}
+.empty-state .badge{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok)}
+.empty-state .badge svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+.empty-state h2{font-size:18px}
+
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:16px;align-items:start}
+.graph{padding:2px 12px 6px;position:relative}
+.graph svg{display:block;width:100%;height:auto}
+.graph .node{cursor:pointer}
+.graph .node rect{transition:fill var(--t-fast),stroke var(--t-fast)}
+.graph .node:hover rect.box{fill:var(--hover)}
+.graph .node.sel rect.box{stroke:var(--ink2);stroke-width:1.5}
+.graph .node.e rect.box{stroke:var(--human);stroke-width:1.5}
+.phase-peek{margin:0 18px 16px;padding:12px 14px;border-radius:var(--r-md);background:var(--panel2);box-shadow:var(--inset);display:grid;grid-template-columns:1fr auto;gap:4px 16px;font-size:13px}
+.phase-peek b{font-weight:600}
+.phase-peek .st{grid-row:1/3;grid-column:2;align-self:center}
+.phase-peek p{color:var(--ink2);font-size:12.5px}
+
+.queue-sec{padding:4px 0 6px}
+.queue-sec h3{font-size:11.5px;font-weight:500;color:var(--ink3);padding:8px 18px 4px;display:flex;gap:6px;align-items:center}
+.queue-sec li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:9px 18px;cursor:pointer;transition:background var(--t-fast)}
+.queue-sec li:hover{background:var(--hover)}
+.queue-sec li b{display:block;font-weight:500;font-size:13.5px;line-height:1.3}
+.queue-sec li small{font-size:12px;color:var(--ink3)}
+.queue-sec li .t{font-size:12px;color:var(--ink3);white-space:nowrap}
+.queue-sec+.queue-sec{border-top:1px solid var(--line)}
+
+/* ================= CARTEIRA ================= */
+.toolbar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.segmented{display:flex;padding:3px;border-radius:var(--r-sm);background:var(--sunken);box-shadow:var(--inset)}
+.segmented button{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+.segmented button .n{font:11px var(--mono);color:var(--ink3)}
+.segmented button[aria-pressed=true]{background:var(--panel);color:var(--ink);font-weight:500;box-shadow:var(--sh1)}
+.filter{margin-left:auto;display:flex;align-items:center;gap:8px;height:34px;width:240px;padding:0 10px;border-radius:var(--r-sm);background:var(--sunken);box-shadow:var(--inset);color:var(--ink3)}
+.filter input{flex:1;border:0;outline:0;background:none;font-size:13px;color:var(--ink);min-width:0}
+.filter input::placeholder{color:var(--ink3)}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:12px;font-weight:500;color:var(--ink3);text-align:left;padding:10px 16px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl th button{display:inline-flex;gap:4px;align-items:center;color:inherit}
+.tbl th button:hover{color:var(--ink)}
+.tbl td:nth-child(3),.tbl td:nth-child(5){white-space:nowrap}
+.tbl td{padding:11px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tbody tr{cursor:pointer;transition:background var(--t-fast)}
+.tbl tbody tr:hover td{background:var(--hover)}
+.tbl tbody tr:last-child td{border-bottom:0}
+.tbl .pn{display:flex;align-items:center;gap:11px}
+.tbl .pn b{font-weight:500;font-size:13.5px;display:block;line-height:1.3}
+.tbl small{display:block;font-size:12px;color:var(--ink3)}
+.tbl .trk{display:flex;align-items:center;gap:10px}
+.tbl .trk .track{width:180px}
+.tbl .trk .mono{color:var(--ink2);min-width:26px}
+.tbl .sig{display:flex;gap:5px;flex-wrap:wrap}
+.tbl .row-acts{opacity:0;display:flex;gap:2px;justify-content:flex-end;transition:opacity var(--t-fast)}
+.tbl tr:hover .row-acts,.tbl tr:focus-within .row-acts{opacity:1}
+.tbl .row-acts .icon-btn{width:28px;height:28px}
+.dirty{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;background:var(--warn-bg);color:var(--warn)}
+.delta{font:11.5px var(--mono);margin-left:6px}
+.delta.late{color:var(--risk)}.delta.ok{color:var(--ok)}
+.gitonly{border-top:1px solid var(--line)}
+.gitonly summary{list-style:none;display:flex;align-items:center;gap:8px;padding:12px 16px;font-size:13px;color:var(--ink2);cursor:pointer}
+.gitonly summary::-webkit-details-marker{display:none}
+.gitonly summary svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;transition:transform var(--t-fast)}
+.gitonly[open] summary svg{transform:rotate(90deg)}
+.gitonly .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 14px 38px}
+.gitonly .chips span{font:12px var(--mono);padding:3px 8px;border-radius:7px;background:var(--panel2);color:var(--ink2)}
+.no-results{padding:28px 16px;text-align:center;color:var(--ink3);font-size:13.5px;display:none}
+
+/* ================= PLANO ================= */
+.plan-head{padding:20px 22px;display:grid;grid-template-columns:1fr auto;gap:18px;align-items:end}
+.plan-head .crumbs{font-size:12.5px;color:var(--ink3);display:flex;gap:6px;align-items:center}
+.plan-head h2{font-size:22px;font-weight:600;letter-spacing:-.028em;margin:6px 0 4px;line-height:1.2}
+.plan-head p{font-size:13.5px;color:var(--ink2);max-width:72ch}
+.instr{display:flex;gap:6px}
+.instr div{padding:9px 12px;border-radius:var(--r-md);background:var(--panel2);box-shadow:var(--inset);min-width:96px}
+.instr small{display:block;font-size:11.5px;color:var(--ink3)}
+.instr b{font:500 15px var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.instr b.late{color:var(--risk)}
+.plan-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,.9fr);gap:16px;align-items:start}
+.steps li{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:11px 18px;cursor:pointer;position:relative;transition:background var(--t-fast)}
+.steps li:hover{background:var(--hover)}
+.steps li[aria-selected=true]{background:var(--panel2)}
+.steps li[aria-selected=true]::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--ink)}
+.steps .num{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:500 11.5px var(--mono);background:var(--sunken);box-shadow:var(--inset);color:var(--ink3)}
+.steps .num.c{background:var(--done);color:var(--panel);box-shadow:none}
+.steps .num.e{background:var(--human);color:#fff;box-shadow:0 0 0 3px var(--human-bg)}
+.steps .num.a{background:var(--ai);color:#fff;box-shadow:none}
+.steps b{font-weight:500;font-size:13.5px;display:block;line-height:1.3}
+.steps small{font-size:12px;color:var(--ink3)}
+.steps li+li{border-top:1px solid var(--line)}
+.detail{padding:18px 20px;display:flex;flex-direction:column;gap:16px}
+.detail h3{font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
+.detail p{font-size:13.5px;color:var(--ink2)}
+.detail h4{font-size:12px;font-weight:500;color:var(--ink3);margin-bottom:6px}
+.kvs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.kvs div{padding:8px 10px;border-radius:var(--r-sm);background:var(--panel2);box-shadow:var(--inset);font-size:13px}
+.kvs small{display:block;font-size:11px;color:var(--ink3)}
+.bullets li{font-size:13px;color:var(--ink2);padding:5px 0 5px 16px;position:relative}
+.bullets li::before{content:"";position:absolute;left:2px;top:12px;width:5px;height:5px;border-radius:50%;background:var(--ink4)}
+
+/* ================= GAVETA ================= */
+.scrim{position:absolute;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity var(--t-med);z-index:40}
+.drawer{position:absolute;top:8px;right:8px;bottom:8px;width:min(500px,calc(100% - 16px));z-index:41;display:flex;flex-direction:column;background:var(--panel);border-radius:var(--r-lg);box-shadow:var(--sh-pop);transform:translateX(calc(100% + 24px));transition:transform .3s var(--ease);overflow:hidden}
+.app.drawer-open .scrim,.app.pal-open .scrim{opacity:1;pointer-events:auto}
+.app.drawer-open .drawer{transform:none}
+.dh{padding:16px 20px 0;border-bottom:1px solid var(--line)}
+.dh-top{display:flex;align-items:center;gap:8px}
+.dh-top .x{margin-left:auto}
+.dh h3{font-size:19px;font-weight:600;letter-spacing:-.025em;line-height:1.25;margin:10px 0 3px}
+.dh .meta{font-size:12.5px;color:var(--ink3)}
+.tabs{display:flex;gap:18px;margin-top:14px}
+.tabs button{padding:8px 0 10px;font-size:13px;color:var(--ink3);position:relative;display:flex;gap:6px;align-items:center}
+.tabs button .n{font:11px var(--mono)}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:500}
+.tabs button[aria-selected=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--ink)}
+.db{flex:1;overflow:auto;padding:16px 20px 20px}
+.pane{display:none;flex-direction:column;gap:18px}.pane.on{display:flex}
+.db h4{font-size:12px;font-weight:500;color:var(--ink3);margin-bottom:8px;display:flex;justify-content:space-between}
+.agent-note{font-size:13.5px;color:var(--ink2);padding:12px 14px;border-radius:var(--r-md);background:var(--panel2);box-shadow:var(--inset)}
+.agent-note b{color:var(--ink);font-weight:500}
+.evi{display:flex;flex-direction:column;gap:6px}
+.evi>div{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-radius:var(--r-md);background:var(--panel2)}
+.evi b{font-weight:500;font-size:13px;display:block}
+.evi small{font-size:12px;color:var(--ink3)}
+.evi .miss{background:var(--risk-bg)}
+.evi .miss b{color:var(--risk)}
+.checks label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;font-size:13.5px;cursor:pointer;border-top:1px solid var(--line);line-height:1.45}
+.checks label:first-child{border-top:0}
+.switch{appearance:none;flex:none;width:34px;height:20px;border-radius:999px;background:var(--pend);box-shadow:var(--inset);position:relative;cursor:pointer;margin:1px 0 0;transition:background var(--t-fast)}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left var(--t-fast) var(--ease)}
+.switch:checked{background:var(--ok)}
+.switch:checked::after{left:16px}
+.checks label:has(:checked) span{color:var(--ink3)}
+.meter{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink3);margin-top:4px}
+.meter .bar{flex:1;height:6px;border-radius:999px;background:var(--sunken);box-shadow:var(--inset);overflow:hidden}
+.meter .bar i{display:block;height:100%;width:0;background:var(--ok);border-radius:999px;transition:width .3s var(--ease)}
+.files li{display:grid;grid-template-columns:1fr auto;gap:10px;padding:8px 2px;border-top:1px solid var(--line);font:12.5px var(--mono)}
+.files li:first-child{border-top:0}
+.files .add{color:var(--ok)}.files .del{color:var(--risk)}
+.files .bars{display:inline-flex;gap:1px;margin-left:8px;vertical-align:middle}
+.files .bars i{width:5px;height:9px;border-radius:1px;background:var(--pend)}
+.files .bars i.a{background:var(--ok)}.files .bars i.d{background:var(--risk)}
+.df{padding:12px 20px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;background:var(--panel)}
+.df .hint{margin-left:auto;font-size:12px;color:var(--ink3)}
+.return-box{display:none;padding:12px 20px 0;border-top:1px solid var(--line)}
+.return-box textarea{width:100%;min-height:76px;resize:vertical;border:0;outline:0;border-radius:var(--r-md);background:var(--sunken);box-shadow:var(--inset);padding:10px 12px;font-size:13.5px;color:var(--ink)}
+.drawer.returning .return-box{display:block}
+
+/* paleta */
+.palette{position:absolute;left:50%;top:11%;width:min(580px,calc(100% - 40px));z-index:45;background:var(--panel);border-radius:var(--r-lg);box-shadow:var(--sh-pop);overflow:hidden;opacity:0;transform:translate(-50%,-6px) scale(.985);pointer-events:none;transition:opacity .14s,transform .14s var(--ease)}
+.app.pal-open .palette{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.pal-in{display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line)}
+.pal-in svg{width:17px;height:17px;stroke:var(--ink3);fill:none;stroke-width:1.7}
+.pal-in input{flex:1;height:52px;border:0;outline:0;background:none;font-size:15px}
+.pal-list{max-height:340px;overflow:auto;padding:6px}
+.pal-list .g{font-size:11.5px;color:var(--ink3);padding:8px 10px 4px}
+.pal-list button{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:var(--r-sm);font-size:13.5px;color:var(--ink2);text-align:left}
+.pal-list button.on{background:var(--panel2);color:var(--ink);box-shadow:var(--inset)}
+.pal-list button small{margin-left:auto;font-size:12px;color:var(--ink3)}
+.pal-foot{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+.pal-foot .kbd{margin:0 4px 0 0}
+
+/* toast */
+.toast{position:absolute;left:50%;bottom:22px;z-index:60;transform:translate(-50%,20px);opacity:0;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 14px;border-radius:var(--r-md);background:var(--cta);color:var(--cta-ink);font-size:13.5px;box-shadow:var(--sh-pop);transition:opacity .2s,transform .25s var(--ease);pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{font-weight:600;padding:3px 8px;border-radius:6px;opacity:.85}
+.toast button:hover{opacity:1;background:rgba(127,127,127,.2)}
+
+/* notas do estudo */
+.notes{position:fixed;right:14px;top:52px;width:min(460px,calc(100vw - 28px));max-height:calc(100vh - 70px);overflow:auto;z-index:90;background:#141415;color:#d6d6d1;border:1px solid #2a2a2b;border-radius:14px;padding:18px 20px 20px;font:13.5px/1.55 "Hanken Grotesk",sans-serif;box-shadow:0 30px 80px rgba(0,0,0,.5);display:none}
+.notes.on{display:block}
+.notes h3{font-size:16px;font-weight:600;color:#fff;margin-bottom:4px}
+.notes>p{color:#a7a7a1;margin-bottom:6px}
+.notes h4{font-size:13px;font-weight:600;color:#fff;margin:14px 0 4px}
+.notes ul{padding-left:18px;list-style:disc;color:#b8b8b2}
+.notes li{margin:3px 0}
+.notes li b{color:#e8e8e3;font-weight:500}
+
+/* ================= MEMÓRIA E ERROS ================= */
+.mem{display:grid;grid-template-columns:380px minmax(0,1fr);gap:16px;align-items:start}
+.mem-list{display:flex;flex-direction:column;min-height:0}
+.mem-tools{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.mem-tools .filter{width:100%;margin:0}
+.chips-row{display:flex;gap:5px;flex-wrap:wrap}
+.chip{height:26px;padding:0 9px;border-radius:999px;font-size:12px;color:var(--ink2);background:var(--panel2);display:inline-flex;align-items:center;gap:5px}
+.chip:hover{color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.mem-items{max-height:calc(100vh - 330px);overflow:auto}
+.mem-items li{padding:12px 16px;border-top:1px solid var(--line);cursor:pointer;position:relative;transition:background var(--t-fast)}
+.mem-items li:first-child{border-top:0}
+.mem-items li:hover{background:var(--hover)}
+.mem-items li[aria-selected=true]{background:var(--panel2)}
+.mem-items li[aria-selected=true]::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--ink)}
+.mem-items .top{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink3)}
+.mem-items .top .t{margin-left:auto}
+.mem-items b{display:block;font-weight:500;font-size:13.5px;line-height:1.35;margin:4px 0 2px}
+.mem-items p{font-size:12.5px;color:var(--ink3);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.type{display:inline-flex;align-items:center;gap:5px;font:500 11px var(--mono);color:var(--ink2)}
+.type::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--ink4)}
+.type.bug::before{background:var(--risk);border-radius:50%}
+.type.decisao::before{background:var(--ai)}
+.type.convencao::before{background:var(--done)}
+.occ{font:500 11px var(--mono);padding:1px 6px;border-radius:999px;background:var(--risk-bg);color:var(--risk)}
+.lint-bad{font:500 11px var(--mono);padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+.reader{padding:22px 24px 26px;display:flex;flex-direction:column;gap:18px}
+.reader .path{font:12px var(--mono);color:var(--ink3);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.reader h2{font-size:21px;font-weight:600;letter-spacing:-.025em;line-height:1.25}
+.reader .sum{font-size:14.5px;color:var(--ink2);max-width:70ch}
+.fm{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.fm div{padding:8px 10px;border-radius:var(--r-sm);background:var(--panel2);box-shadow:var(--inset);font-size:13px;min-width:0}
+.fm small{display:block;font-size:11px;color:var(--ink3)}
+.fm .tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.fm .tags span{font:11.5px var(--mono);color:var(--ink2)}
+.cause{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cause div{padding:12px 14px;border-radius:var(--r-md);background:var(--panel2)}
+.cause div.rc{background:var(--risk-bg)}
+.cause div.res{background:var(--ok-bg)}
+.cause h4{font-size:11.5px;font-weight:500;color:var(--ink3);margin-bottom:4px}
+.cause p{font-size:13.5px;color:var(--ink)}
+.prose{font-size:14px;line-height:1.65;color:var(--ink2);max-width:72ch}
+.prose p+p{margin-top:10px}
+.prose code{font:12.5px var(--mono);padding:1px 5px;border-radius:5px;background:var(--panel2);color:var(--ink)}
+.prose pre{font:12.5px/1.6 var(--mono);padding:12px 14px;border-radius:var(--r-md);background:var(--sunken);box-shadow:var(--inset);color:var(--ink);overflow:auto;margin:10px 0}
+.applies li{font-size:13px;color:var(--ink2);padding:6px 0 6px 18px;position:relative;border-top:1px solid var(--line)}
+.applies li:first-child{border-top:0}
+.applies li::before{content:"→";position:absolute;left:0;color:var(--ink4)}
+.reader-foot{display:flex;gap:8px;align-items:center;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink3)}
+.reader-foot .r{margin-left:auto;display:flex;gap:6px}
+.lint-box{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-md);background:var(--warn-bg);font-size:13px;color:var(--ink)}
+.lint-box b{font-weight:500}
+.lint-box code{font:12px var(--mono)}
+
+/* ================= CONFIGURAÇÕES ================= */
+.cfg{display:grid;grid-template-columns:210px minmax(0,1fr);gap:24px;align-items:start}
+.cfg-nav{position:sticky;top:0;display:flex;flex-direction:column;gap:1px}
+.cfg-nav button{text-align:left;padding:7px 10px;border-radius:var(--r-sm);font-size:13.5px;color:var(--ink2)}
+.cfg-nav button:hover{background:var(--hover);color:var(--ink)}
+.cfg-nav button[aria-current=true]{background:var(--panel);color:var(--ink);font-weight:500;box-shadow:var(--sh1)}
+.cfg-nav .sep{height:1px;background:var(--line);margin:8px 10px}
+.cfg-nav .lbl{font-size:11.5px;color:var(--ink3);padding:8px 10px 4px}
+.cfg-body{display:flex;flex-direction:column;gap:16px}
+.cfg-sec h2{font-size:15px;font-weight:600;letter-spacing:-.01em;padding:16px 20px 2px}
+.cfg-sec>p{font-size:13px;color:var(--ink3);padding:0 20px 8px}
+.setting{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;padding:14px 20px;border-top:1px solid var(--line)}
+.setting b{font-weight:500;font-size:13.5px;display:block}
+.setting small{display:block;font-size:12.5px;color:var(--ink3);max-width:62ch;margin-top:1px}
+.setting code{font:12px var(--mono);color:var(--ink2)}
+.select{height:32px;padding:0 30px 0 10px;border-radius:var(--r-sm);background:var(--sunken) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2374726a' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;box-shadow:var(--inset);border:0;font-size:13px;color:var(--ink);appearance:none}
+.pathbox{display:flex;align-items:center;gap:8px}
+.pathbox .readout{height:32px;padding:0 10px}
+.status-line{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.hooks{display:flex;gap:6px;flex-wrap:wrap}
+.hooks span{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:7px;background:var(--panel2);font:11.5px var(--mono);color:var(--ink2)}
+.update{display:flex;gap:14px;align-items:center;margin:12px 20px 16px;padding:14px 16px;border-radius:var(--r-md);background:var(--human-bg)}
+.update b{font-weight:600;font-size:13.5px;display:block}
+.update small{font-size:12.5px;color:var(--ink2)}
+.update .btn{margin-left:auto}
+.skills li{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:11px 20px;border-top:1px solid var(--line)}
+.skills b{font:500 13px var(--mono)}
+.skills small{display:block;font-size:12.5px;color:var(--ink3)}
+.keys li{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;border-top:1px solid var(--line);font-size:13.5px}
+.keys .k{display:flex;gap:4px}
+.keys .kbd{margin:0}
+.danger b{color:var(--risk)}
+
+/* ================= ATIVIDADE ================= */
+.activity{position:absolute;top:56px;right:16px;width:min(400px,calc(100% - 32px));max-height:calc(100% - 80px);z-index:44;background:var(--panel);border-radius:var(--r-lg);box-shadow:var(--sh-pop);display:flex;flex-direction:column;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .15s,transform .18s var(--ease);overflow:hidden}
+.app.act-open .activity{opacity:1;transform:none;pointer-events:auto}
+.act-h{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
+.act-h h3{font-size:14px;font-weight:600}
+.act-h .segmented{margin-left:auto}
+.act-h .segmented button{height:24px;font-size:12px}
+.act-list{overflow:auto;padding:0 6px 8px}
+.act-list .day{font-size:11.5px;color:var(--ink3);padding:10px 10px 4px}
+.act-list li{display:grid;grid-template-columns:auto 1fr auto;gap:11px;padding:9px 10px;border-radius:var(--r-sm);align-items:start;cursor:pointer}
+.act-list li:hover{background:var(--hover)}
+.act-list li .led{margin-top:6px}
+.act-list b{font-weight:500;font-size:13px;display:block;line-height:1.35}
+.act-list small{font-size:12px;color:var(--ink3)}
+.act-list .t{font:11.5px var(--mono);color:var(--ink3);white-space:nowrap}
+.act-list li.unread b::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--human);margin-left:6px;vertical-align:middle}
+.act-foot{border-top:1px solid var(--line);padding:10px 16px;display:flex;justify-content:space-between;font-size:12.5px}
+
+/* ================= ONBOARDING ================= */
+.onb{position:absolute;inset:0;z-index:70;display:grid;place-items:safe center;overflow:auto;padding:24px 0;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .25s}
+.app.onb-open .onb{opacity:1;pointer-events:auto}
+.onb-card{width:min(780px,calc(100% - 32px));background:var(--panel);border-radius:22px;box-shadow:var(--sh2);display:grid;grid-template-columns:220px minmax(0,1fr);overflow:hidden;min-height:470px}
+.onb-side{background:var(--panel2);padding:24px 20px;display:flex;flex-direction:column;gap:22px}
+.onb-side .logo{width:36px;height:36px}
+.onb-steps li{display:flex;gap:10px;align-items:center;padding:7px 0;font-size:13.5px;color:var(--ink3)}
+.onb-steps li .num{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font:500 11px var(--mono);background:var(--sunken);box-shadow:var(--inset)}
+.onb-steps li.on{color:var(--ink);font-weight:500}
+.onb-steps li.on .num{background:var(--ink);color:var(--panel);box-shadow:none}
+.onb-steps li.done .num{background:var(--done);color:var(--panel);box-shadow:none}
+.onb-side .foot{margin-top:auto;font-size:12px;color:var(--ink3)}
+.onb-main{padding:28px 30px 22px;display:flex;flex-direction:column}
+.onb-pane{display:none;flex-direction:column;gap:16px;flex:1}
+.onb-pane.on{display:flex;animation:rise .3s var(--ease) both}
+.onb-pane h2{font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.2}
+.onb-pane>p{font-size:14px;color:var(--ink2);max-width:52ch}
+.scan{border-radius:var(--r-md);background:var(--panel2);box-shadow:var(--inset);overflow:hidden}
+.scan-h{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:13px;border-bottom:1px solid var(--line)}
+.scan-h .mono{color:var(--ink2)}
+.scan ul{max-height:190px;overflow:auto}
+.scan li{display:flex;align-items:center;gap:10px;padding:8px 14px;font-size:13px;border-top:1px solid var(--line)}
+.scan li:first-child{border-top:0}
+.scan li .mono{margin-left:auto;color:var(--ink3);font-size:11.5px}
+.scan li input{accent-color:var(--ink)}
+.req li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px;border-radius:var(--r-md);background:var(--panel2);margin-top:6px}
+.req b{font-weight:500;font-size:13.5px;display:block}
+.req small{font-size:12.5px;color:var(--ink3)}
+.req code{font:12px var(--mono)}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.how div{padding:12px;border-radius:var(--r-md);background:var(--panel2);display:flex;flex-direction:column;gap:8px}
+.how .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--panel);box-shadow:var(--sh1)}
+.how b{font-weight:600;font-size:13.5px}
+.how p{font-size:12.5px;color:var(--ink2)}
+.how .track{margin-top:auto}
+.onb-foot{display:flex;align-items:center;gap:8px;padding-top:18px;margin-top:auto}
+.onb-foot .skip{font-size:12.5px;color:var(--ink3)}
+.onb-foot .skip:hover{color:var(--ink)}
+.onb-foot .r{margin-left:auto;display:flex;gap:8px}
+.side-foot .cfg-link{display:flex;align-items:center;gap:8px;padding:6px 0;color:var(--ink2);font-size:13px}
+.side-foot .cfg-link:hover{color:var(--ink)}
+.side-foot .cfg-link[aria-current=page]{color:var(--ink);font-weight:500}
+.side-foot .cfg-link svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6}
+
+@media(max-width:1180px){.tbl th:nth-child(5),.tbl td:nth-child(5){display:none}.tbl .trk .track{width:140px}}
+#v-carteira .card{overflow-x:auto}
+@media(max-width:1080px){.mem{grid-template-columns:1fr}.mem-items{max-height:none}.cfg{grid-template-columns:1fr}.cfg-nav{position:static;flex-direction:row;overflow:auto}.cfg-nav .sep,.cfg-nav .lbl{display:none}.fm{grid-template-columns:repeat(2,1fr)}.onb-card{grid-template-columns:1fr}.onb-side{display:none}.how{grid-template-columns:1fr}.cause{grid-template-columns:1fr}}
+@media(max-width:1080px){.cols,.plan-body{grid-template-columns:1fr}.hero-mid{grid-template-columns:1fr}.facts{justify-self:start;flex-wrap:wrap;row-gap:10px}.plan-head{grid-template-columns:1fr}}
+@media(max-width:820px){.app{grid-template-columns:1fr}.side{display:none}.main{padding:6px}.search{width:auto;flex:1}.search span.t{display:none}.sync{display:none}.tbl th:nth-child(4),.tbl td:nth-child(4),.tbl th:nth-child(5),.tbl td:nth-child(5),.tbl th:nth-child(6),.tbl td:nth-child(6){display:none}.tbl .trk .track{width:110px}.inner{padding:18px 14px 40px}.filter{width:100%;margin:0}.instr{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="study">
+  <b>BuilderDev</b><span>Superfície · refinamento</span>
+  <div class="r"><button id="onb-btn">Ver primeira abertura</button><button id="notes-btn" aria-pressed="false">O que mudou</button></div>
+</header>
+
+<div class="app" id="app" data-theme="light">
+  <!-- ========== barra lateral ========== -->
+  <aside class="side">
+    <button class="ws" aria-label="Trocar workspace">
+      <svg class="logo" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="var(--ink)"/><rect x="7" y="14.5" width="3.4" height="6.5" rx="1.7" fill="var(--bg)"/><rect x="12.3" y="10.5" width="3.4" height="10.5" rx="1.7" fill="var(--bg)"/><rect x="17.6" y="6.5" width="3.4" height="14.5" rx="1.7" fill="var(--human)"/></svg>
+      <div><b>BuilderDev</b><small>Projetos · local</small></div>
+      <svg class="chev" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m5 6 3-3 3 3M5 10l3 3 3-3"/></svg>
+    </button>
+    <nav class="nav" aria-label="Principal">
+      <button data-go="revisoes"><svg viewBox="0 0 16 16"><path d="M2.5 8.5 6 12l7.5-8"/></svg>Revisões<span class="count" id="nav-count">2</span></button>
+      <button data-go="carteira"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M6 6.5v7"/></svg>Carteira<span class="key">G C</span></button>
+      <button data-go="plano"><svg viewBox="0 0 16 16"><circle cx="4" cy="4" r="1.7"/><circle cx="12" cy="4" r="1.7"/><circle cx="8" cy="12" r="1.7"/><path d="M5.2 5.3 7 10.5M10.8 5.3 9 10.5"/></svg>Planos<span class="key">G P</span></button>
+      <button data-go="memoria"><svg viewBox="0 0 16 16"><path d="M3.5 2.5h6l3 3v8h-9z"/><path d="M6 8.5h4M6 11h3"/></svg>Memória e erros</button>
+    </nav>
+    <div class="grp">
+      <div class="grp-h"><span>Repositórios</span><button class="icon-btn" style="width:24px;height:24px" aria-label="Adicionar"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+      <div class="repos" id="repos"></div>
+    </div>
+    <div class="side-foot">
+      <button class="cfg-link" data-go="config"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7 3.6 3.6"/></svg>Configurações</button>
+      <div><i class="led a"></i><span id="agents-line">2 agentes executando</span></div>
+      <div class="theme" role="group" aria-label="Tema"><button data-theme="light" aria-pressed="true">Claro</button><button data-theme="dark" aria-pressed="false">Escuro</button><button data-theme="auto" aria-pressed="false">Sistema</button></div>
+    </div>
+  </aside>
+
+  <!-- ========== área principal ========== -->
+  <div class="main">
+    <div class="surface">
+      <header class="bar">
+        <nav class="crumb" id="crumb" aria-label="Você está em"></nav>
+        <span class="sync"><i class="led ok"></i>git lido há 40 s</span>
+        <button class="search" data-pal><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="t">Buscar ou executar comando</span><span class="kbd">Ctrl K</span></button>
+        <button class="icon-btn" aria-label="Atividade" id="act-btn" aria-expanded="false"><svg viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3z"/><path d="M6.5 14h3"/></svg><i class="dot"></i></button>
+      </header>
+      <div class="content" id="content">
+        <!-- REVISÕES -->
+        <section class="view inner" id="v-revisoes">
+          <div class="pagehead"><div><h1>Revisões</h1><p id="rev-sub"></p></div><div class="today">quinta, 26 de novembro<br><span class="mono">10:14</span></div></div>
+          <section class="card hero" id="hero"></section>
+          <div class="cols">
+            <section class="card">
+              <div class="card-h"><h2>v4-autonomia <span class="n">4/7</span></h2><div class="aside"><span>previsão <span class="readout late">21/11</span></span><button class="link" data-go="plano">Abrir plano →</button></div></div>
+              <div class="graph"><svg id="graph" viewBox="0 0 800 196" role="img" aria-label="Grafo de fases do plano v4-autonomia"></svg></div>
+              <div class="phase-peek" id="peek"></div>
+            </section>
+            <section class="card" id="queue"></section>
+          </div>
+        </section>
+
+        <!-- CARTEIRA -->
+        <section class="view inner" id="v-carteira">
+          <div class="pagehead"><div><h1>Carteira</h1><p>7 projetos BuilderDev e 11 repositórios só git em ~/Projetos</p></div></div>
+          <section class="card">
+            <div class="toolbar">
+              <div class="segmented" id="seg" role="group" aria-label="Filtrar"></div>
+              <label class="filter"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="q" placeholder="Filtrar por nome ou plano" aria-label="Filtrar"><span class="kbd">/</span></label>
+            </div>
+            <table class="tbl"><thead><tr><th>Projeto</th><th>Plano</th><th><button>Previsão ↓</button></th><th>Sinais</th><th>Atividade</th><th><span class="sr">Ações</span></th></tr></thead><tbody id="rows"></tbody></table>
+            <div class="no-results" id="none">Nenhum projeto corresponde ao filtro.</div>
+            <details class="gitonly"><summary><svg viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg>11 repositórios só git, sem plano BuilderDev</summary><div class="chips"><span>dotfiles</span><span>leitor-pdf</span><span>tcc-latex</span><span>scripts-rf</span><span>site-pessoal</span><span>anki-tools</span><span>etl-legado</span><span>notebooks</span><span>infra-casa</span><span>bot-telegram</span><span>playground</span></div></details>
+          </section>
+        </section>
+
+        <!-- PLANO -->
+        <section class="view inner" id="v-plano">
+          <section class="card plan-head" id="plan-head"></section>
+          <div class="plan-body">
+            <section class="card"><div class="card-h"><h2>Fases</h2><div class="aside" id="plan-legend"></div></div><ul class="steps" id="steps" role="listbox" aria-label="Fases"></ul></section>
+            <section class="card detail" id="detail"></section>
+          </div>
+        </section>
+
+        <!-- MEMÓRIA E ERROS -->
+        <section class="view inner" id="v-memoria">
+          <div class="pagehead"><div><h1>Memória e erros</h1><p>O que os agentes aprenderam e registraram no projeto. As skills consultam isto antes de implementar ou depurar.</p></div>
+            <div style="display:flex;gap:8px;align-items:center"><select class="select" id="mem-proj" aria-label="Projeto"><option>betterdev</option><option>nucleo-rf</option><option>plink</option><option>atlas</option></select><button class="btn sec">Nova entrada</button></div></div>
+          <div class="segmented" id="mem-tabs" role="tablist" style="align-self:flex-start"></div>
+          <div class="mem">
+            <section class="card mem-list">
+              <div class="mem-tools">
+                <label class="filter"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="mem-q" placeholder="Buscar por título, tag ou módulo" aria-label="Buscar"></label>
+                <div class="chips-row" id="mem-types"></div>
+              </div>
+              <ul class="mem-items" id="mem-items" role="listbox" aria-label="Entradas"></ul>
+            </section>
+            <section class="card reader" id="mem-reader"></section>
+          </div>
+        </section>
+
+        <!-- CONFIGURAÇÕES -->
+        <section class="view inner" id="v-config">
+          <div class="pagehead"><div><h1>Configurações</h1><p>Preferências do app e de cada projeto. O que é do projeto fica versionado em <span class="mono">.dev/</span>.</p></div></div>
+          <div class="cfg">
+            <nav class="cfg-nav" id="cfg-nav" aria-label="Seções">
+              <div class="lbl">App</div>
+              <button data-sec="geral" aria-current="true">Geral</button>
+              <button data-sec="notif">Notificações</button>
+              <button data-sec="atalhos">Atalhos</button>
+              <div class="sep"></div>
+              <div class="lbl">Projeto · betterdev</div>
+              <button data-sec="projeto">Fluxo e verificação</button>
+              <button data-sec="skills">Skills e papéis</button>
+              <button data-sec="integra">Git e Claude Code</button>
+            </nav>
+            <div class="cfg-body" id="cfg-body">
+              <section class="card cfg-sec" data-sec="geral">
+                <h2>Geral</h2><p>Onde o BuilderDev procura projetos e como o app se comporta.</p>
+                <div class="setting"><div><b>Pasta de projetos</b><small>Repositórios git dentro desta pasta aparecem na carteira. Subpastas até 2 níveis.</small></div><div class="pathbox"><span class="readout">~/Desktop/Projetos</span><button class="btn sec sm">Alterar</button></div></div>
+                <div class="setting"><div><b>Tema</b><small>“Sistema” acompanha o Windows ou o macOS.</small></div><div class="segmented" id="cfg-theme"><button data-theme="light">Claro</button><button data-theme="dark">Escuro</button><button data-theme="auto">Sistema</button></div></div>
+                <div class="setting"><div><b>Abrir ao iniciar o computador</b><small>Fica na bandeja do sistema e avisa quando uma entrega chegar.</small></div><input type="checkbox" class="switch" checked aria-label="Abrir ao iniciar"></div>
+                <div class="setting"><div><b>Editor e terminal</b><small>Usados pelos atalhos “abrir no editor” e “abrir terminal” da carteira.</small></div><div style="display:flex;gap:6px"><select class="select" aria-label="Editor"><option>VS Code</option><option>Cursor</option><option>Zed</option></select><select class="select" aria-label="Terminal"><option>Windows Terminal</option><option>PowerShell</option><option>Git Bash</option></select></div></div>
+                <div class="setting"><div><b>Densidade</b><small>Compacta mostra mais linhas na carteira.</small></div><div class="segmented"><button aria-pressed="true">Confortável</button><button aria-pressed="false">Compacta</button></div></div>
+              </section>
+              <section class="card cfg-sec" data-sec="notif">
+                <h2>Notificações</h2><p>O app só interrompe quando algo depende de você.</p>
+                <div class="setting"><div><b>Entrega aguardando revisão</b><small>Quando um agente entrega uma fase.</small></div><input type="checkbox" class="switch" checked aria-label="Entrega aguardando"></div>
+                <div class="setting"><div><b>Verificação falhou</b><small>Quando o <code>verify</code> da fase ativa falha ao final de uma sessão.</small></div><input type="checkbox" class="switch" checked aria-label="Verificação falhou"></div>
+                <div class="setting"><div><b>Plano em risco de atraso</b><small>Quando a previsão passa da meta.</small></div><input type="checkbox" class="switch" checked aria-label="Plano em risco"></div>
+                <div class="setting"><div><b>Mudanças sem commit</b><small>Avisar depois de <span class="mono">3 dias</span> com arquivos modificados.</small></div><input type="checkbox" class="switch" aria-label="Mudanças sem commit"></div>
+                <div class="setting"><div><b>Resumo diário</b><small>Uma notificação às 9h com o que mudou desde ontem.</small></div><select class="select" aria-label="Resumo diário"><option>09:00</option><option>Desligado</option></select></div>
+              </section>
+              <section class="card cfg-sec" data-sec="atalhos">
+                <h2>Atalhos</h2><p>Funcionam em qualquer tela, fora de campos de texto.</p>
+                <ul class="keys">
+                  <li>Abrir a próxima revisão<span class="k"><span class="kbd">R</span></span></li>
+                  <li>Aprovar a fase (com a conferência completa)<span class="k"><span class="kbd">Ctrl</span><span class="kbd">↵</span></span></li>
+                  <li>Buscar ou executar comando<span class="k"><span class="kbd">Ctrl</span><span class="kbd">K</span></span></li>
+                  <li>Filtrar a carteira<span class="k"><span class="kbd">/</span></span></li>
+                  <li>Ir para Revisões · Carteira · Planos<span class="k"><span class="kbd">G</span><span class="kbd">R</span><span class="muted">·</span><span class="kbd">C</span><span class="muted">·</span><span class="kbd">P</span></span></li>
+                  <li>Fechar painel ou gaveta<span class="k"><span class="kbd">Esc</span></span></li>
+                </ul>
+              </section>
+              <section class="card cfg-sec" data-sec="projeto">
+                <h2>Fluxo e verificação</h2><p>Gravado em <span class="mono">.dev/config.json</span> e versionado com o projeto.</p>
+                <div class="update"><i class="led e"></i><div><b>Projeto atrás do plugin</b><small>O template do plano e duas seções do .dev/CLAUDE.md mudaram na versão 0.3.0.</small></div><button class="btn sec sm">Ver diferenças</button><button class="btn pri sm">Sincronizar</button></div>
+                <div class="setting"><div><b>Verificar ao fim da sessão</b><small>O hook <code>Stop</code> roda o <code>verify</code> da fase ativa quando os arquivos dela mudam.</small></div><input type="checkbox" class="switch" checked aria-label="Verificar ao fim da sessão"></div>
+                <div class="setting"><div><b>Exigir conferência humana</b><small>Fases entregues ficam aguardando você até serem aprovadas no painel ou com <code>builderdev approve</code>.</small></div><input type="checkbox" class="switch" checked aria-label="Exigir conferência"></div>
+                <div class="setting"><div><b>Exigir portões de auditoria no commit</b><small>O hook <code>commit-msg</code> recusa a entrega sem a nota “Auditoria:” de cada portão do tipo de plano.</small></div><input type="checkbox" class="switch" checked aria-label="Exigir portões"></div>
+                <div class="setting"><div><b>Tipo de plano padrão</b><small>Usado quando o /plan não consegue inferir o tipo pela conversa.</small></div><select class="select" aria-label="Tipo padrão"><option>feature</option><option>bugfix</option><option>refactor</option><option>ui</option><option>performance</option><option>migracao</option><option>investigacao</option></select></div>
+              </section>
+              <section class="card cfg-sec" data-sec="skills">
+                <h2>Skills e papéis</h2><p>Skills instaladas e o papel de cada uma neste projeto (<span class="mono">.dev/roles.json</span>).</p>
+                <ul class="skills">
+                  <li><div><b>builderdev:plan</b><small>Transforma a conversa num plano por fases</small></div><select class="select" aria-label="Papel"><option>planejamento</option><option>desligada</option></select></li>
+                  <li><div><b>builderdev:recall</b><small>Busca aprendizados antes de implementar ou depurar</small></div><select class="select" aria-label="Papel"><option>contexto</option><option>desligada</option></select></li>
+                  <li><div><b>builderdev:wrap</b><small>Registra uma entrada de memória ao fim da fase</small></div><select class="select" aria-label="Papel"><option>encerramento</option><option>desligada</option></select></li>
+                  <li><div><b>frontend-design</b><small>Interfaces com identidade própria</small></div><select class="select" aria-label="Papel"><option>portão: design</option><option>apoio</option><option>desligada</option></select></li>
+                  <li><div><b>security-review</b><small>Revisão de segurança das mudanças</small></div><select class="select" aria-label="Papel"><option>portão: segurança</option><option>desligada</option></select></li>
+                </ul>
+              </section>
+              <section class="card cfg-sec" data-sec="integra">
+                <h2>Git e Claude Code</h2><p>O que o BuilderDev instalou neste repositório.</p>
+                <div class="setting"><div><b>Git hooks</b><small>Preenchem a mensagem da fase, exigem os portões e encerram a fase no commit de entrega.</small><div class="hooks" style="margin-top:8px"><span><i class="led ok"></i>prepare-commit-msg</span><span><i class="led ok"></i>commit-msg</span><span><i class="led ok"></i>post-commit</span></div></div><button class="btn sec sm">Reinstalar</button></div>
+                <div class="setting"><div><b>Hooks do Claude Code</b><small>SessionStart, Stop, PostCompact e guard, via plugin.</small></div><span class="status-line"><i class="led ok"></i>ativos</span></div>
+                <div class="setting"><div><b>Versão do plugin</b><small>Projeto sincronizado em 13/11/2026.</small></div><span class="readout">0.2.0 → 0.3.0</span></div>
+                <div class="setting danger"><div><b>Remover o BuilderDev deste projeto</b><small>Desinstala os hooks. Planos, memória e histórico em <code>.dev/</code> continuam no repositório.</small></div><button class="btn sec sm">Remover…</button></div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== gaveta de revisão ========== -->
+  <div class="scrim" data-close></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+    <div class="dh">
+      <div class="dh-top"><span class="tag e" id="d-tag"></span><span class="readout" id="d-wait"></span><button class="icon-btn x" data-close aria-label="Fechar"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <h3 id="d-title"></h3><div class="meta" id="d-meta"></div>
+      <div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="resumo">Resumo</button><button role="tab" aria-selected="false" data-tab="arquivos">Arquivos <span class="n" id="d-nfiles"></span></button></div>
+    </div>
+    <div class="db">
+      <div class="pane on" data-pane="resumo">
+        <div class="agent-note" id="d-note"></div>
+        <div><h4>Evidências</h4><div class="evi" id="d-evi"></div></div>
+        <div><h4><span>Conferência humana</span><span id="d-count"></span></h4><div class="checks" id="d-checks"></div><div class="meter"><span class="bar"><i id="d-meter"></i></span></div></div>
+      </div>
+      <div class="pane" data-pane="arquivos"><ul class="files" id="d-files"></ul></div>
+    </div>
+    <div class="return-box"><textarea id="d-reason" placeholder="O que precisa mudar? O agente recebe isto como nota da fase."></textarea></div>
+    <div class="df" id="df">
+      <button class="btn go" id="d-approve" disabled>Aprovar fase <span class="kbd">Ctrl ↵</span></button>
+      <button class="btn sec" id="d-return">Devolver</button>
+      <span class="hint" id="d-hint">Conclua a conferência para aprovar</span>
+    </div>
+  </aside>
+
+  <!-- ========== paleta ========== -->
+  <div class="palette" id="palette" role="dialog" aria-label="Paleta de comandos">
+    <div class="pal-in"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="pal-q" placeholder="Buscar projeto, plano ou comando" aria-label="Buscar"></div>
+    <div class="pal-list" id="pal-list"></div>
+    <div class="pal-foot"><span><span class="kbd">↑↓</span>navegar</span><span><span class="kbd">↵</span>abrir</span><span><span class="kbd">Esc</span>fechar</span></div>
+  </div>
+
+  <!-- ========== atividade ========== -->
+  <div class="activity" id="activity" role="dialog" aria-label="Atividade">
+    <div class="act-h"><h3>Atividade</h3><div class="segmented" id="act-filter"><button data-af="voce" aria-pressed="true">Para você</button><button data-af="tudo" aria-pressed="false">Tudo</button></div></div>
+    <ul class="act-list" id="act-list"></ul>
+    <div class="act-foot"><button class="link" id="act-read">Marcar tudo como lido</button><button class="link" data-go="config" data-sec-go="notif">Preferências</button></div>
+  </div>
+
+  <!-- ========== onboarding ========== -->
+  <div class="onb" id="onb" role="dialog" aria-modal="true" aria-labelledby="onb-title">
+    <div class="onb-card">
+      <div class="onb-side">
+        <svg class="logo" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="var(--ink)"/><rect x="7" y="14.5" width="3.4" height="6.5" rx="1.7" fill="var(--panel2)"/><rect x="12.3" y="10.5" width="3.4" height="10.5" rx="1.7" fill="var(--panel2)"/><rect x="17.6" y="6.5" width="3.4" height="14.5" rx="1.7" fill="var(--human)"/></svg>
+        <ul class="onb-steps" id="onb-steps"><li><span class="num">1</span>Projetos</li><li><span class="num">2</span>Conexões</li><li><span class="num">3</span>Como funciona</li></ul>
+        <div class="foot">Tudo roda na sua máquina. Nada sai do seu computador.</div>
+      </div>
+      <div class="onb-main">
+        <div class="onb-pane" data-step="0">
+          <h2 id="onb-title">Onde ficam seus projetos?</h2>
+          <p>O BuilderDev lê os repositórios git desta pasta. Os que já têm planos em <span class="mono">.dev/plans</span> entram na carteira com fases e previsões.</p>
+          <div class="pathbox"><span class="readout" style="flex:1">~/Desktop/Projetos</span><button class="btn sec sm">Escolher pasta</button></div>
+          <div class="scan"><div class="scan-h"><i class="led ok"></i><span>18 repositórios encontrados · <b style="font-weight:600">7 com BuilderDev</b></span></div><ul id="onb-scan"></ul></div>
+        </div>
+        <div class="onb-pane" data-step="1">
+          <h2>Conecte o fluxo</h2>
+          <p>Para acompanhar as fases, o BuilderDev precisa do plugin no Claude Code e dos git hooks nos projetos.</p>
+          <ul class="req">
+            <li><i class="led ok"></i><div><b>Plugin do Claude Code</b><small>builderdev 0.3.0 encontrado</small></div><span class="tag ok">Pronto</span></li>
+            <li><i class="led ok"></i><div><b>git 2.47</b><small>no PATH</small></div><span class="tag ok">Pronto</span></li>
+            <li id="onb-hooks"><i class="led w"></i><div><b>Git hooks em 3 de 7 projetos</b><small>Faltam em DT, AutomatizarCluster, atlas e smart-events</small></div><button class="btn pri sm" id="onb-install">Instalar nos 4</button></li>
+          </ul>
+        </div>
+        <div class="onb-pane" data-step="2">
+          <h2>Você aprova, os agentes executam</h2>
+          <p>Cada plano é dividido em fases. Os agentes trabalham fase a fase; quando uma fica pronta, ela espera você aqui.</p>
+          <div class="how">
+            <div><span class="ic"><i class="led a"></i></span><b>O agente executa</b><p>Implementa a fase ativa e roda a verificação automática.</p><div class="track"><i class="c"></i><i class="a"></i><i></i></div></div>
+            <div><span class="ic"><i class="led e"></i></span><b>A entrega espera você</b><p>Commit, testes e portões chegam juntos, com uma checklist curta.</p><div class="track"><i class="c"></i><i class="e"></i><i></i></div></div>
+            <div><span class="ic"><i class="led c"></i></span><b>Você aprova</b><p>A aprovação vira um commit no git e a próxima fase começa.</p><div class="track"><i class="c"></i><i class="c"></i><i class="a"></i></div></div>
+          </div>
+          <div class="agent-note">Tem <b>2 entregas</b> esperando você agora. Pressione <span class="kbd" style="margin:0 2px">R</span> a qualquer momento para revisar a próxima.</div>
+        </div>
+        <div class="onb-foot"><button class="skip" id="onb-skip">Pular configuração</button><div class="r"><button class="btn ghost" id="onb-back">Voltar</button><button class="btn pri" id="onb-next">Continuar</button></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><span id="toast-t"></span><button id="toast-undo">Desfazer</button></div>
+</div>
+
+<aside class="notes" id="notes" aria-label="O que mudou">
+  <h3>O que mudou em relação à primeira Superfície</h3>
+  <p>Uma auditoria por área. Cada item está aplicado nesta versão.</p>
+  <h4>Cor e tipografia</h4>
+  <ul>
+    <li><b>Cor só para o que pede ação.</b> Fases concluídas recuam para um neutro escuro; laranja fica exclusivo para “aguarda você”, azul para IA executando, vermelho para risco. Antes, o verde das concluídas brigava com o laranja.</li>
+    <li><b>Mono trocada.</b> Martian Mono era larga e pesada (o hash parecia título). JetBrains Mono, com números tabulares, alinha com o texto.</li>
+    <li><b>Contraste.</b> O cinza terciário escureceu (≈4,6:1 sobre o painel). O cinza mais claro só é usado em detalhes decorativos.</li>
+  </ul>
+  <h4>Profundidade</h4>
+  <ul>
+    <li><b>Três níveis claros:</b> bandeja (barra lateral, fundo), superfície (área de trabalho) e cartões. Campos, leituras e trilhas são rebaixados; botões e item ativo são elevados.</li>
+    <li>Sem bordas nos cartões; a separação vem da sombra e do tom.</li>
+  </ul>
+  <h4>Navegação</h4>
+  <ul>
+    <li>Repositórios agrupados por estado (aguardando, executando, parados, concluídos) em vez de lista solta.</li>
+    <li>Seletor de tema com opção “Sistema”, estado do git na barra (“git lido há 40 s”) e notificação com indicador.</li>
+    <li>Atalhos visíveis: <b>R</b> revisar, <b>Ctrl K</b> paleta, <b>/</b> filtrar, <b>G C</b>/<b>G P</b> ir para carteira e planos.</li>
+  </ul>
+  <h4>Revisão em destaque</h4>
+  <ul>
+    <li>Leitura de cima para baixo: quem/há quanto tempo → o quê → resumo do agente → trilha e fatos → o que bloqueia → ações. Antes, o botão flutuava longe do conteúdo.</li>
+    <li>Duas pílulas coloridas viraram uma; o portão sem evidência desceu para a linha de ação, que é onde ele importa.</li>
+    <li>Trilha com rótulos F1…F7 e o diff com + e − coloridos.</li>
+    <li>Estado vazio quando não há nada a revisar.</li>
+  </ul>
+  <h4>Grafo e fila</h4>
+  <ul>
+    <li>Grafo clicável: cada fase abre um resumo logo abaixo, sem sair da tela.</li>
+    <li>Fila agrupada em “Revisar”, “Atenção” e “Executando”, com tempos alinhados à direita.</li>
+  </ul>
+  <h4>Carteira</h4>
+  <ul>
+    <li>Filtro segmentado com contagens e busca ao vivo.</li>
+    <li>Previsão comparada com a meta (“+3d”), ações por linha no hover (terminal, editor) e os 11 repositórios só git recolhidos.</li>
+  </ul>
+  <h4>Gaveta de revisão</h4>
+  <ul>
+    <li>Abas Resumo e Arquivos (diff por arquivo), nota do agente no topo.</li>
+    <li>Aprovar só libera com a conferência completa; <b>Ctrl ↵</b> aprova. Devolver abre um campo de motivo que vira nota para o agente.</li>
+    <li>Após decidir: aviso com “Desfazer”, contador da navegação, fila e destaque se atualizam.</li>
+  </ul>
+  <h4>Nova tela: Plano</h4>
+  <ul><li>Cabeçalho com instrumentos (progresso, meta, previsão, ritmo), lista de fases e detalhe da fase selecionada.</li></ul>
+  <h4>Telas novas</h4>
+  <ul>
+    <li><b>Memória e erros:</b> abas Conhecimento, Erros e Referências; filtro por tipo; leitura com frontmatter em instrumentos, sintomas, causa raiz e resolução para erros, “quando se aplica” e quantas vezes a skill recall usou a entrada. Problemas de lint aparecem na própria entrada.</li>
+    <li><b>Configurações:</b> separa o que é do app (pasta, tema, editor, notificações, atalhos) do que é do projeto e vai para <span style="font-family:monospace">.dev/</span> (verificação, conferência, portões, tipo padrão, skills e papéis, hooks). Aviso de “projeto atrás do plugin” com Sincronizar.</li>
+    <li><b>Atividade:</b> painel no sino com filtro “Para você”, não lidos e atalho para a tela certa.</li>
+    <li><b>Primeira abertura:</b> três passos (pasta de projetos com varredura, conexões com plugin e hooks, como funciona) e entrada direta na revisão pendente.</li>
+  </ul>
+  <h4>Ainda em aberto</h4>
+  <ul><li>Ícones são provisórios; um conjunto próprio de traço 1,6px ajudaria a identidade.</li><li>Falta testar com dados reais (nomes longos, 18+ projetos, muitos alertas).</li></ul>
+</aside>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],app=$('#app');
+
+/* ================= DADOS ================= */
+const L='ABCDEFG';
+const stLabel={c:'Concluída',e:'Aguarda você',a:'IA executando',b:'Bloqueada',p:'Pendente'};
+const projects=[
+ {id:'betterdev',n:'betterdev',branch:'feat/v4-autonomia',plan:'v4-autonomia',t:'Autonomia da IA, validação humana e tipos de plano',ph:'ccccepb',meta:'18/11',prev:'21/11',delta:3,act:'há 6 min',sig:[['r','Atrasado'],['dirty','27 sem commit']],
+  phases:['Regra de autonomia nas skills','Fase entregue e aprovação humana','Fase ativa automática e skills disparáveis','Escrita no painel: validar fases e editar meta','Tipos de plano e portões de auditoria','Índice de skills, papéis e referências','Fases em rascunho e plano mvp'],ritmo:'1,9 d/fase',desc:'O fluxo deixa com a pessoa o trabalho que é do modelo. A v4 faz as skills decidirem sozinhas o que dá para decidir e reserva a pessoa para aprovar entregas.'},
+ {id:'nucleo-rf',n:'nucleo-rf',branch:'feat/rqual-d1-w1',plan:'rqual-d1-w1',t:'Integração RQUAL D-1 e W-1 no relatório',ph:'cep',meta:'25/11',prev:'25/11',delta:0,act:'há 2 dias',sig:[],phases:['Leitura das bases RQUAL','Bloco RQUAL no relatório D-1','Consolidado W-1'],ritmo:'1,1 d/fase',desc:'Integra as métricas RQUAL ao relatório consolidado diário e semanal.'},
+ {id:'plink',n:'plink',branch:'main',plan:'mvp',t:'Núcleo de tarefas',ph:'ccap',meta:'04/12',prev:'02/12',delta:-2,act:'há 12 min',sig:[],phases:['Modelo de dados','Fluxo de entrega','Núcleo de tarefas','Sincronização'],ritmo:'2,0 d/fase',desc:'MVP do gerenciador de tarefas.'},
+ {id:'cluster',n:'AutomatizarCluster',branch:'feat/fonte-banco',plan:'fonte-banco',t:'Fonte RF direto do banco do cluster',ph:'ap',meta:'26/11',prev:'26/11',delta:0,act:'há 1 h',sig:[['dirty','20 sem commit']],phases:['Importação e abertura do app','Painel sem planilha'],ritmo:'—',desc:'Troca a planilha intermediária pela leitura direta do banco.'},
+ {id:'dt',n:'DT',branch:'feat/pendencias',plan:'voz-phu',t:'Voz no PHU: latência, fallback e qualidade',ph:'pppp',meta:'—',prev:'—',delta:null,act:'há 13 dias',sig:[['w','Parado'],['r','Lint: 4 erros'],['dirty','6 sem commit']],phases:['Medir latência','Fallback EPS','Qualidade de voz','Guia do projeto'],ritmo:'—',desc:'Plano criado, nenhuma fase iniciada.'},
+ {id:'atlas',n:'atlas',branch:'main',plan:'v2-memoria',t:'Índice de memória',ph:'ccapp',meta:'10/12',prev:'08/12',delta:-2,act:'há 3 h',sig:[],phases:['Formato do índice','Coleta','Busca por frontmatter','Leitura seletiva','Testes'],ritmo:'1,4 d/fase',desc:'Índice para recuperar aprendizados do projeto.'},
+ {id:'events',n:'smart-events',branch:'main',plan:'v1-agenda',t:'Agenda de eventos',ph:'cccc',meta:'14/11',prev:'—',delta:null,act:'há 6 dias',sig:[['ok','Concluído']],phases:['Modelo','Importação','Agenda','Notificações'],ritmo:'1,2 d/fase',desc:'Plano concluído.'}
+];
+const reviews=[
+ {id:'bd-f5',pid:'betterdev',f:5,title:'Tipos de plano e portões de auditoria',days:9,when:'17/11',commit:'4488ae8',test:'npm test · 5,3 s',add:412,del:96,
+  note:'Criei <b>sete perfis de plano</b> (feature, bugfix, refactor, ui, performance, migração, investigação), cada um com seções e portões padrão, e a nota <b>“Auditoria:”</b> no commit de entrega. Desvio: adicionei um hook commit-msg para exigir o resultado de cada portão.',
+  gate:'design',evi:[['c','Commit de entrega','4488ae8 · feat: tipos de plano com perfil e portões de auditoria'],['c','Verificação automática','npm test aprovado em 5,3 s'],['r','Portão de auditoria: design','Nenhuma nota “Auditoria:” para design no commit']],
+  checks:['Rodar /plan em três conversas curtas (bug, refatoração, tela) e conferir o tipo detectado.','Ler os sete perfis em templates/types/ e checar se cada um muda o plano na prática.','Conferir a aprovação no painel com a nota “Auditoria:” e os portões destacados no grafo.'],
+  files:[['src/plan/types.ts',118,4],['src/plan/lint.ts',64,22],['templates/types/feature.md',38,0],['templates/types/bugfix.md',41,0],['templates/types/ui.md',36,0],['hooks/commit-msg',29,0],['src/dashboard/approve.ts',52,31],['tests/plan-types.test.ts',34,39]],nfiles:14},
+ {id:'nrf-f2',pid:'nucleo-rf',f:2,title:'Bloco RQUAL no relatório D-1',days:2,when:'24/11',commit:'a209bc3',test:'pytest · 12,8 s',add:188,del:40,
+  note:'Adicionei o <b>bloco RQUAL</b> ao relatório D-1, lendo da view consolidada. Os valores batem com a planilha de referência de 23/11.',
+  gate:null,evi:[['c','Commit de entrega','a209bc3 · feat: bloco RQUAL no relatório D-1'],['c','Verificação automática','pytest aprovado em 12,8 s']],
+  checks:['Gerar o relatório D-1 de 25/11 e comparar o bloco com a planilha.','Conferir o comportamento quando a view RQUAL vem vazia.'],
+  files:[['relatorio/blocos/rqual.py',121,0],['relatorio/d1.py',22,18],['tests/test_rqual.py',45,22]],nfiles:6}
+];
+let pending=[...reviews],current=null,lastDecision=null;
+const P=id=>projects.find(p=>p.id===id);
+const phOf=p=>pending.some(r=>r.pid===p.id)?p.ph:p.ph.replace('e','c');
+const done=p=>[...phOf(p)].filter(x=>x==='c').length;
+const stateOf=p=>{const ph=phOf(p);return ph.includes('e')?'e':ph.includes('a')?'a':/^c+$/.test(ph)?'c':'p'};
+const track=(ph,lg)=>`<div class="track${lg?' lg':''}">${[...ph].map((s,i)=>`<i class="${s}" title="F${i+1} · ${stLabel[s]}"></i>`).join('')}</div>`;
+
+/* ================= NAVEGAÇÃO ================= */
+let view='revisoes',planId='betterdev',selPhase=4,themePref='light';
+function go(v,opts={}){
+ view=v;if(opts.plan)planId=opts.plan;if(opts.phase!=null)selPhase=opts.phase;
+ $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+ $$('.nav [data-go]').forEach(b=>{if(b.dataset.go===v)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ const p=P(planId);
+ const cl=$('.cfg-link');if(v==='config')cl.setAttribute('aria-current','page');else cl.removeAttribute('aria-current');
+ app.classList.remove('act-open');
+ const crumbs={revisoes:['Revisões'],carteira:['Carteira'],plano:['Carteira',p.n,p.plan],memoria:['Memória e erros'],config:['Configurações']}[v];
+ if(v==='memoria')renderMem();
+ if(v==='config')cfgSec(opts.sec||cfgCurrent);
+ $('#crumb').innerHTML=crumbs.map((c,i)=>i===crumbs.length-1?`<b>${c}</b>`:`<button data-go="carteira">${c}</button><span>/</span>`).join('');
+ if(v==='plano')renderPlan();
+ renderRepos();$('#content').scrollTop=0;
+}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g&&!g.closest('.repos')){go(g.dataset.go,{plan:g.dataset.plan,sec:g.dataset.secGo});}});
+
+/* ================= BARRA LATERAL ================= */
+function renderRepos(){
+ const groups=[['e','Aguardando você'],['a','Executando'],['p','Parados'],['c','Concluídos']];
+ $('#repos').innerHTML=groups.map(([k,t])=>{const ps=projects.filter(p=>stateOf(p)===k);if(!ps.length)return'';
+  return `<div class="sub">${t}</div>`+ps.map(p=>`<button data-plan-open="${p.id}" ${view==='plano'&&planId===p.id?'aria-current="true"':''}><i class="led ${k}"></i>${p.n}<span class="mono">${done(p)}/${p.ph.length}</span></button>`).join('')}).join('');
+}
+$('#repos').addEventListener('click',e=>{const b=e.target.closest('[data-plan-open]');if(b){const p=P(b.dataset.planOpen);go('plano',{plan:p.id,phase:Math.max(0,[...p.ph].findIndex(s=>s!=='c'))})}});
+
+/* ================= REVISÕES ================= */
+function renderReviews(){
+ $('#nav-count').textContent=pending.length;$('#nav-count').style.display=pending.length?'':'none';
+ $('#rev-sub').textContent=pending.length?`${pending.length} ${pending.length>1?'entregas aguardam':'entrega aguarda'} você · 3 alertas na carteira`:'Nada aguardando você · 3 alertas na carteira';
+ const r=pending[0],hero=$('#hero');
+ if(!r){hero.classList.add('empty');hero.innerHTML=`<div class="empty-state"><span class="badge"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/></svg></span><div><h2>Tudo revisado</h2><p class="muted" style="font-size:13.5px">Nenhuma entrega aguarda você. Os agentes avisam aqui quando a próxima fase for entregue.</p></div><button class="btn sec" style="margin-left:auto" data-go="carteira">Ver carteira</button></div>`;}
+ else{hero.classList.remove('empty');const p=P(r.pid);
+  hero.innerHTML=`
+  <div class="hero-top"><span class="tag e"><i class="led e"></i>Aguarda você</span><span class="who"><b>${p.n}</b> · ${p.plan} · fase ${r.f} de ${p.ph.length}</span><span class="waiting">entregue em ${r.when}<span class="readout ${r.days>5?'late':''}">${r.days} dias</span></span></div>
+  <div><h2>${r.title}</h2><p class="summary">${r.note.replace(/<[^>]+>/g,'').split('. ')[0]}.</p></div>
+  <div class="hero-mid"><div>${track(phOf(p),true)}<div class="track-lbl">${[...phOf(p)].map((s,i)=>`<span class="${i===r.f-1?'e':''}">F${i+1}</span>`).join('')}</div></div>
+   <div class="facts"><div>Commit<b class="mono">${r.commit}</b></div><div>Verificação<b>${r.test}</b></div><div>Mudanças<b class="mono"><span class="add">+${r.add}</span> <span class="del">−${r.del}</span> · ${r.nfiles} arq.</b></div>${p.delta>0?`<div>Plano<b class="r">${p.delta} dias atrasado</b></div>`:''}</div></div>
+  <div class="hero-bot">${r.gate?`<span class="gate"><i class="led r"></i>Portão <b>${r.gate}</b> sem evidência registrada</span>`:`<span class="gate"><i class="led ok"></i>Todos os portões com evidência</span>`}<div class="acts"><button class="btn ghost">Ver diff</button><button class="btn pri" data-review="${r.id}">Revisar entrega <span class="kbd">R</span></button></div></div>`;}
+ // fila
+ const rest=pending.slice(1);
+ const sec=(t,items)=>items.length?`<div class="queue-sec"><h3>${t}</h3><ul>${items.join('')}</ul></div>`:'';
+ $('#queue').innerHTML=`<div class="card-h"><h2>Fila</h2><span class="aside">por urgência</span></div>`+
+  sec('Revisar',rest.map(r=>`<li data-review="${r.id}"><i class="led e"></i><div><b>${r.title}</b><small>${P(r.pid).n} · fase ${r.f}</small></div><span class="t">${r.days} dias</span></li>`))+
+  sec('Atenção',[`<li data-plan-go="dt"><i class="led w"></i><div><b>DT parado</b><small>4 erros de lint · 6 arquivos sem commit</small></div><span class="t">13 dias</span></li>`,`<li data-plan-go="betterdev"><i class="led r"></i><div><b>v4-autonomia atrasado</b><small>meta 18/11 · previsão 21/11</small></div><span class="t">+3d</span></li>`])+
+  sec('Executando',[`<li data-plan-go="plink"><i class="led a"></i><div><b>Núcleo de tarefas</b><small>plink · mvp/f3</small></div><span class="t">12 min</span></li>`,`<li data-plan-go="cluster"><i class="led a"></i><div><b>Importação e abertura do app</b><small>AutomatizarCluster · fonte-banco/f1</small></div><span class="t">1 h</span></li>`]);
+}
+document.addEventListener('click',e=>{const r=e.target.closest('[data-review]');if(r)openReview(r.dataset.review);const pg=e.target.closest('[data-plan-go]');if(pg){const p=P(pg.dataset.planGo);go('plano',{plan:p.id,phase:Math.max(0,[...p.ph].findIndex(s=>s!=='c'))})}});
+
+/* grafo */
+const N=[[90,98,1],[300,46,2],[300,150,5],[510,46,3],[510,150,6],[715,46,4],[715,150,7]];
+const E=[[0,1],[0,2],[1,3],[3,5],[2,4],[4,6],[2,6]];
+const short=['Regra de autonomia','Aprovação humana','Ativação automática','Escrita no painel','Tipos de plano','Índice de skills','Rascunho e mvp'];
+let graphSel=4;
+function drawGraph(){
+ const p=P('betterdev'),ph=pending.some(r=>r.id==='bd-f5')?p.ph:p.ph.replace('e','c');
+ const w=166,h=50,fill={c:'var(--done)',e:'var(--human)',a:'var(--ai)',p:'var(--pend)',b:'var(--line2)'};
+ let s=E.map(([a,b])=>{const[x1,y1]=N[a],[x2,y2]=N[b],st=ph[N[b][2]-1],sx=x1+w/2,ex=x2-w/2;
+  return `<path d="M${sx} ${y1} C${sx+44} ${y1},${ex-44} ${y2},${ex} ${y2}" fill="none" stroke="${st==='e'?'var(--human)':'var(--line2)'}" stroke-width="${st==='e'?1.6:1.2}" ${st==='p'||st==='b'?'stroke-dasharray="3 4"':''}/>`}).join('');
+ s+=N.map(([x,y,f])=>{const st=ph[f-1];return `<g class="node ${st} ${graphSel===f-1?'sel':''}" data-f="${f-1}" tabindex="0" role="button" aria-label="Fase ${f}: ${short[f-1]}, ${stLabel[st]}">
+  <rect class="box" x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="12" fill="var(--panel)" stroke="var(--line)" ${st==='b'?'stroke-dasharray="3 3"':''}/>
+  <rect x="${x-w/2+12}" y="${y-8}" width="22" height="16" rx="5" fill="${st==='p'||st==='b'?'var(--sunken)':fill[st]}"/>
+  <text x="${x-w/2+23}" y="${y+4}" text-anchor="middle" style="font:500 10.5px var(--mono);fill:${st==='p'||st==='b'?'var(--ink3)':'#fff'}">F${f}</text>
+  <text x="${x-w/2+42}" y="${y-2}" style="font:500 12.5px var(--sans);fill:var(--ink)">${short[f-1]}</text>
+  <text x="${x-w/2+42}" y="${y+13}" style="font:11px var(--sans);fill:var(--ink3)">${stLabel[st]}</text></g>`}).join('');
+ $('#graph').innerHTML=s;
+ const f=graphSel,st=ph[f];
+ $('#peek').innerHTML=`<b>F${f+1} · ${p.phases[f]}</b><span class="st"><span class="tag ${st==='e'?'e':st==='a'?'a':''}">${stLabel[st]}</span></span><p>${f===4?'Entregue em 17/11 · 4488ae8 · portão design sem evidência':st==='c'?'Aprovada · commit e verificação registrados':st==='b'?'Bloqueada por F6 · começa quando o índice de skills for aprovado':'Começa quando F5 for aprovada'}</p>`;
+}
+$('#graph').addEventListener('click',e=>{const n=e.target.closest('.node');if(n){graphSel=+n.dataset.f;drawGraph()}});
+$('#graph').addEventListener('keydown',e=>{const n=e.target.closest('.node');if(n&&(e.key==='Enter'||e.key===' ')){e.preventDefault();graphSel=+n.dataset.f;drawGraph();$(`#graph .node[data-f="${graphSel}"]`).focus()}});
+
+/* ================= CARTEIRA ================= */
+let filter='todos';
+const filters=[['todos','Todos',()=>true],['revisar','Revisar',p=>stateOf(p)==='e'],['atencao','Atenção',p=>p.sig.some(s=>s[0]==='r'||s[0]==='w'||s[0]==='dirty')],['executando','Executando',p=>stateOf(p)==='a'],['concluidos','Concluídos',p=>stateOf(p)==='c']];
+function renderTable(){
+ $('#seg').innerHTML=filters.map(([k,t,fn])=>`<button data-f="${k}" aria-pressed="${filter===k}">${t}<span class="n">${projects.filter(fn).length}</span></button>`).join('');
+ const q=$('#q').value.trim().toLowerCase(),fn=filters.find(f=>f[0]===filter)[2];
+ const rows=projects.filter(p=>fn(p)&&(!q||(p.n+' '+p.plan+' '+p.t).toLowerCase().includes(q)));
+ $('#rows').innerHTML=rows.map(p=>{const st=stateOf(p);
+  const sig=p.sig.length?p.sig.map(([k,t])=>k==='dirty'?`<span class="dirty">${t}</span>`:`<span class="tag ${k}">${t}</span>`).join(''):'<span class="muted" style="font-size:12.5px">Sem alertas</span>';
+  const d=p.delta==null?'':p.delta>0?`<span class="delta late">+${p.delta}d</span>`:p.delta<0?`<span class="delta ok">${p.delta}d</span>`:`<span class="delta muted">no prazo</span>`;
+  return `<tr data-plan-go="${p.id}" tabindex="0"><td><div class="pn"><i class="led ${st}"></i><div><b>${p.n}</b><small class="mono" style="font-size:11.5px">${p.branch}</small></div></div></td>
+   <td><div class="trk">${track(phOf(p))}<span class="mono">${done(p)}/${p.ph.length}</span></div><small>${p.plan} · ${p.t}</small></td>
+   <td><span class="readout ${p.delta>0?'late':''}">${p.prev}</span>${d}</td><td><div class="sig">${sig}</div></td><td><small>${p.act}</small></td>
+   <td><div class="row-acts"><button class="icon-btn" aria-label="Abrir terminal" title="Abrir terminal"><svg viewBox="0 0 16 16"><path d="m3.5 5 3 3-3 3M8.5 11.5h4"/></svg></button><button class="icon-btn" aria-label="Abrir no editor" title="Abrir no editor"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 8 8M11.5 9v4.5h-9v-9H7"/></svg></button></div></td></tr>`}).join('');
+ $('#none').style.display=rows.length?'none':'block';
+}
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filter=b.dataset.f;renderTable()}});
+$('#q').addEventListener('input',renderTable);
+$('#rows').addEventListener('click',e=>{if(e.target.closest('.row-acts'))e.stopPropagation()},true);
+
+/* ================= PLANO ================= */
+function renderPlan(){
+ const p=P(planId),ph=phOf(p);
+ const d=[...ph].filter(x=>x==='c').length;
+ $('#plan-head').innerHTML=`<div><div class="crumbs"><i class="led ${stateOf(p)}"></i>${p.n}<span>·</span><span class="mono">${p.branch}</span></div><h2>${p.t}</h2><p>${p.desc}</p></div>
+  <div class="instr"><div><small>Progresso</small><b>${d}/${ph.length}</b></div><div><small>Meta</small><b>${p.meta}</b></div><div><small>Previsão</small><b class="${p.delta>0?'late':''}">${p.prev}</b></div><div><small>Ritmo</small><b>${p.ritmo}</b></div></div>`;
+ $('#plan-legend').innerHTML=track(ph);$('#plan-legend .track').style.width='140px';
+ if(selPhase>=ph.length)selPhase=0;
+ $('#steps').innerHTML=[...ph].map((s,i)=>`<li role="option" aria-selected="${i===selPhase}" data-i="${i}" tabindex="0"><span class="num ${s}">${s==='c'?'✓':i+1}</span><div><b>${p.phases[i]}</b><small>F${i+1} · ${stLabel[s]}</small></div>${s==='e'?'<span class="tag e">Revisar</span>':s==='a'?'<span class="tag a">Executando</span>':s==='b'?'<span class="tag">Bloqueada</span>':''}</li>`).join('');
+ const s=ph[selPhase],r=pending.find(x=>x.pid===p.id&&x.f===selPhase+1);
+ $('#detail').innerHTML=`<div style="display:flex;gap:8px;align-items:center"><span class="tag ${s==='e'?'e':s==='a'?'a':''}">${stLabel[s]}</span><span class="muted" style="font-size:12.5px">Fase ${selPhase+1} de ${ph.length}</span></div>
+  <div><h3>${p.phases[selPhase]}</h3><p style="margin-top:6px">${r?r.note.replace(/<[^>]+>/g,''):s==='c'?'Fase aprovada. O commit de entrega e a verificação estão registrados no histórico.':s==='a'?'O agente está executando esta fase. Você recebe a entrega para revisar quando ela terminar.':'Ainda não iniciada. Depende das fases anteriores.'}</p></div>
+  ${r?`<div class="kvs"><div><small>Commit</small><span class="mono">${r.commit}</span></div><div><small>Verificação</small>${r.test.split(' · ')[0]}</div><div><small>Entregue</small>${r.when}</div></div>`:''}
+  <div><h4>Critérios de aceite</h4><ul class="bullets">${(r?r.checks:['Comportamento descrito na especificação da fase','Verificação automática aprovada','Commit de entrega com Plan-Step']).map(c=>`<li>${c}</li>`).join('')}</ul></div>
+  ${r?`<div style="display:flex;gap:8px"><button class="btn pri" data-review="${r.id}">Revisar entrega</button><button class="btn ghost">Ver especificação</button></div>`:`<div><button class="btn sec">Ver especificação</button></div>`}`;
+}
+$('#steps').addEventListener('click',e=>{const li=e.target.closest('[data-i]');if(li){selPhase=+li.dataset.i;renderPlan()}});
+$('#steps').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=$$('#steps li').length;selPhase=(selPhase+(e.key==='ArrowDown'?1:-1)+n)%n;renderPlan();$(`#steps [data-i="${selPhase}"]`).focus()}});
+
+/* ================= GAVETA ================= */
+function openReview(id){
+ current=reviews.find(r=>r.id===id);if(!current||!pending.includes(current))return;const p=P(current.pid);
+ $('#d-tag').innerHTML=`<i class="led e"></i>Fase ${current.f} · entrega`;
+ $('#d-wait').textContent=`aguarda há ${current.days} dias`;$('#d-wait').className='readout'+(current.days>5?' late':'');
+ $('#d-title').textContent=current.title;$('#d-meta').textContent=`${p.n} · ${p.plan} · entregue em ${current.when} pelo agente`;
+ $('#d-nfiles').textContent=current.nfiles;
+ $('#d-note').innerHTML=current.note;
+ $('#d-evi').innerHTML=current.evi.map(([k,a,b])=>`<div class="${k==='r'?'miss':''}"><i class="led ${k==='r'?'r':'ok'}"></i><div><b>${a}</b><small>${b}</small></div>${k==='c'&&a.startsWith('Commit')?'<button class="btn ghost sm">Ver</button>':''}</div>`).join('');
+ $('#d-checks').innerHTML=current.checks.map(c=>`<label><input type="checkbox" class="switch"><span>${c}</span></label>`).join('');
+ const max=Math.max(...current.files.map(f=>f[1]+f[2]));
+ $('#d-files').innerHTML=current.files.map(([f,a,d])=>{const n=5,ai=Math.round(a/max*n),di=Math.min(n-ai,Math.round(d/max*n));return `<li><span>${f}</span><span><span class="add">+${a}</span> <span class="del">−${d}</span><span class="bars">${'<i class="a"></i>'.repeat(ai)}${'<i class="d"></i>'.repeat(di)}${'<i></i>'.repeat(n-ai-di)}</span></span></li>`}).join('')+(current.nfiles>current.files.length?`<li class="muted" style="font-family:var(--sans)"><span>+ ${current.nfiles-current.files.length} arquivos menores</span><span></span></li>`:'');
+ tab('resumo');$('#drawer').classList.remove('returning');$('#d-reason').value='';updateChecks();
+ app.classList.remove('pal-open');app.classList.add('drawer-open');
+ setTimeout(()=>$('#d-checks .switch')?.focus({preventScroll:true}),320);
+}
+function updateChecks(){const all=$$('#d-checks .switch'),n=all.filter(i=>i.checked).length;
+ $('#d-count').textContent=`${n} de ${all.length}`;$('#d-meter').style.width=(n/all.length*100)+'%';
+ $('#d-approve').disabled=n<all.length;$('#d-hint').textContent=n<all.length?'Conclua a conferência para aprovar':'Pronto para aprovar';}
+$('#d-checks').addEventListener('change',updateChecks);
+function tab(t){$$('.tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));$$('.pane').forEach(p=>p.classList.toggle('on',p.dataset.pane===t))}
+$('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)tab(b.dataset.tab)});
+function closeAll(){app.classList.remove('drawer-open','pal-open','act-open')}
+document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeAll()});
+function decide(kind){
+ if(!current)return;const r=current;lastDecision={r,idx:pending.indexOf(r)};
+ pending=pending.filter(x=>x!==r);closeAll();refresh();
+ toast(kind==='ok'?`Fase ${r.f} de ${P(r.pid).n} aprovada e registrada no git`:`Fase ${r.f} devolvida ao agente com a sua nota`);
+}
+$('#d-approve').onclick=()=>decide('ok');
+$('#d-return').onclick=()=>{const d=$('#drawer');if(!d.classList.contains('returning')){d.classList.add('returning');$('#d-return').textContent='Enviar devolução';$('#d-reason').focus();return}
+ if(!$('#d-reason').value.trim()){$('#d-reason').focus();$('#d-reason').placeholder='Escreva o motivo antes de devolver.';return}
+ $('#d-return').textContent='Devolver';decide('back')};
+let toastT;
+function toast(t){$('#toast-t').textContent=t;$('#toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
+$('#toast-undo').onclick=()=>{if(!lastDecision)return;pending.splice(lastDecision.idx,0,lastDecision.r);lastDecision=null;$('#toast').classList.remove('on');refresh()};
+
+/* ================= PALETA ================= */
+const cmds=()=>[
+ ...pending.map(r=>({g:'Revisões',t:`Revisar ${r.title}`,s:`${P(r.pid).n} · F${r.f}`,led:'e',run:()=>openReview(r.id)})),
+ ...projects.map(p=>({g:'Projetos',t:p.n,s:p.plan,led:stateOf(p),run:()=>go('plano',{plan:p.id,phase:Math.max(0,[...p.ph].findIndex(s=>s!=='c'))})})),
+ {g:'Ir para',t:'Carteira',s:'G C',run:()=>go('carteira')},{g:'Ir para',t:'Revisões',s:'G R',run:()=>go('revisoes')},
+ {g:'Preferências',t:'Alternar tema claro/escuro',s:'',run:()=>setTheme(app.dataset.theme==='dark'?'light':'dark')}
+];
+let palIdx=0,palItems=[];
+function renderPal(){const q=$('#pal-q').value.trim().toLowerCase();palItems=cmds().filter(c=>!q||(c.t+' '+c.s).toLowerCase().includes(q));palIdx=Math.min(palIdx,Math.max(0,palItems.length-1));
+ let g='';$('#pal-list').innerHTML=palItems.map((c,i)=>{const h=c.g!==g?`<div class="g">${c.g}</div>`:'';g=c.g;return h+`<button data-i="${i}" class="${i===palIdx?'on':''}">${c.led?`<i class="led ${c.led}"></i>`:'<span style="width:8px"></span>'}${c.t}<small>${c.s}</small></button>`}).join('')||'<div class="g">Nada encontrado</div>'}
+function openPal(){app.classList.remove('drawer-open');app.classList.add('pal-open');$('#pal-q').value='';palIdx=0;renderPal();setTimeout(()=>$('#pal-q').focus(),30)}
+document.addEventListener('click',e=>{if(e.target.closest('[data-pal]'))openPal();const b=e.target.closest('#pal-list [data-i]');if(b){const c=palItems[+b.dataset.i];closeAll();c.run()}});
+$('#pal-q').addEventListener('input',()=>{palIdx=0;renderPal()});
+$('#pal-q').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();palIdx=(palIdx+(e.key==='ArrowDown'?1:-1)+palItems.length)%palItems.length;renderPal()}if(e.key==='Enter'&&palItems[palIdx]){const c=palItems[palIdx];closeAll();c.run()}});
+
+/* ================= TEMA E ATALHOS ================= */
+function setTheme(t){themePref=t;if(typeof syncCfgTheme==='function')syncCfgTheme();const real=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;app.dataset.theme=real;
+ $$('.theme [data-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===t)));drawGraph()}
+$('.theme').addEventListener('click',e=>{const b=e.target.closest('[data-theme]');if(b)setTheme(b.dataset.theme)});
+let gKey=0;
+document.addEventListener('keydown',e=>{
+ const typing=/input|textarea/i.test(document.activeElement.tagName);
+ if(e.key==='Escape'){closeAll();return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPal();return}
+ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&app.classList.contains('drawer-open')&&!$('#d-approve').disabled){e.preventDefault();decide('ok');return}
+ if(typing)return;
+ if(e.key==='/'){e.preventDefault();go('carteira');$('#q').focus();return}
+ if(e.key.toLowerCase()==='r'&&pending[0]&&!app.classList.contains('drawer-open')){openReview(pending[0].id);return}
+ if(e.key.toLowerCase()==='g'){gKey=Date.now();return}
+ if(Date.now()-gKey<800){const k=e.key.toLowerCase();if(k==='c')go('carteira');if(k==='p')go('plano');if(k==='r')go('revisoes');gKey=0}
+});
+$('#notes-btn').onclick=()=>{const on=$('#notes').classList.toggle('on');$('#notes-btn').setAttribute('aria-pressed',String(on))};
+
+/* ================= MEMÓRIA E ERROS ================= */
+const mem=[
+ {id:'m1',tr:'conhecimento',type:'decisao',module:'plan',title:'Aprovação humana é um commit vazio com o trailer Plan-Approve',sum:'A aprovação fica no histórico do git, não num arquivo de estado; qualquer clone sabe o que foi aprovado.',tags:['aprovacao','git','trailer'],created:'2026-11-08',updated:'2026-11-17',uses:6,
+  applies:['Ao mudar o fluxo de aprovação no painel ou no CLI','Ao ler o estado de uma fase a partir do git'],
+  body:['Aprovar uma fase gera <code>git commit --allow-empty</code> com <code>Plan-Approve: v4-autonomia/f4</code>. O painel e o <code>builderdev status</code> leem o estado só do log.','Motivo: um arquivo de estado divergia entre branches e quebrava no rebase. O trailer viaja com o histórico.'],code:'git log --format="%(trailers:key=Plan-Approve,valueonly)"'},
+ {id:'m2',tr:'conhecimento',type:'convencao',module:'git',title:'Mensagens de commit em português, com Plan-Step na entrega',sum:'O hook prepare-commit-msg preenche o trailer; não escreva Plan-Step à mão.',tags:['commit','trailer','hooks'],created:'2026-10-21',uses:14,applies:['Ao escrever qualquer commit de fase'],body:['O assunto segue <code>tipo: descrição</code> em português, no imperativo implícito (“feat: painel aprova fases”).','O trailer <code>Plan-Step</code> é inserido pelo hook quando há fase ativa. Escrever à mão duplica o trailer e o lint acusa.']},
+ {id:'m3',tr:'conhecimento',type:'padrao',module:'config',title:'Configuração quebrada cai no padrão, nunca desliga a verificação',sum:'JSON inválido ou campo de tipo errado em .dev/config.json volta ao padrão em silêncio, que é verificar.',tags:['config','verify'],created:'2026-11-02',uses:3,applies:['Ao adicionar uma opção em .dev/config.json'],body:['<code>readConfig</code> parte de <code>DEFAULT_CONFIG</code> e só sobrescreve campos com o tipo certo. Um erro de digitação nunca pode desligar uma proteção.']},
+ {id:'m4',tr:'conhecimento',type:'ferramenta',module:'dashboard',title:'O painel local é servido pelo próprio CLI',sum:'builderdev dashboard sobe um servidor na porta 4318; sem dependências de build no runtime.',tags:['dashboard','cli'],created:'2026-10-30',uses:4,applies:['Ao mexer em src/dashboard'],body:['A UI é compilada para <code>dist/</code> no build. O comando serve os arquivos estáticos e uma API JSON que lê o git a cada requisição.']},
+ {id:'m5',tr:'conhecimento',type:'fluxo',module:'plan',title:'Fase ativa é inferida do git, não declarada',sum:'A primeira fase sem commit de entrega e com dependências aprovadas é a ativa; não existe comando “ativar”.',tags:['fases','estado'],created:'2026-11-12',uses:5,lint:'summary com 128 caracteres (máximo 120)',applies:['Ao mudar a ordem ou as dependências das fases'],body:['Veio da f3 da v4: ligar e desligar a fase à mão gerava esquecimento e fases “ativas” em duas sessões ao mesmo tempo.']},
+ {id:'e1',tr:'bug',type:'integracao',module:'git',title:'Hook commit-msg recusava commits de merge',sum:'O validador exigia portões de auditoria também em merges, que não entregam fase.',tags:['hooks','merge','auditoria'],created:'2026-11-18',uses:2,occ:2,
+  symptoms:['“faltam portões de auditoria” ao rodar git merge','merge abortado sem mensagem de fase'],root:'validate-commit tratava qualquer commit com Plan-Step herdado como entrega.',res:'Ignorar commits com mais de um pai antes de validar portões.',applies:['Ao alterar validate-commit ou os git hooks'],body:['Reproduz com um merge de uma branch que tem commits de fase. O trailer vem na mensagem padrão do merge.'],code:'git rev-parse --verify -q HEAD^2 && exit 0'},
+ {id:'e2',tr:'bug',type:'logica',module:'stats',title:'Datas do plano em UTC viravam o dia anterior',sum:'Previsão e meta apareciam um dia antes para quem está em UTC−3 depois das 21h.',tags:['datas','fuso','previsao'],created:'2026-11-05',uses:3,occ:3,symptoms:['meta mostra 17/11 em vez de 18/11','previsão muda de dia à noite'],root:'new Date("2026-11-18") é meia-noite UTC; formatado no fuso local vira o dia 17.',res:'Datas de plano são datas locais: construir com new Date(ano, mês−1, dia).',applies:['Ao ler ou formatar datas de meta e previsão'],body:['Voltou três vezes em lugares diferentes (stats, painel, report). Use sempre <code>localDate()</code>.']},
+ {id:'e3',tr:'bug',type:'ui',module:'dashboard',title:'Painel não atualizava depois de um rebase',sum:'O cache por hash do HEAD não invalidava quando o rebase reescrevia commits antigos.',tags:['cache','rebase'],created:'2026-11-20',uses:1,occ:1,symptoms:['fases aprovadas aparecem como entregues'],root:'Chave de cache usava só o HEAD, que não muda num rebase interativo sem novos commits.',res:'Chave inclui o hash do reflog.',applies:['Ao mexer no cache da API do painel'],body:['Raro, mas confunde: a aprovação some até reiniciar o painel.']},
+ {id:'r1',tr:'refs',type:'referencia',module:'plan',title:'Formato do plano por fases',sum:'Especificação das seções, frontmatter e trailers usados pelos planos.',tags:['plano','formato'],created:'2026-10-15',uses:9,applies:['Ao criar ou validar um plano'],body:['Arquivo em <code>.dev/refs/formato-plano.md</code>. Lido pela skill /plan antes de propor fases.']},
+ {id:'r2',tr:'refs',type:'referencia',module:'ui',title:'Identidade visual Superfície',sum:'Tokens, componentes e regras de cor do app.',tags:['design','tokens'],created:'2026-11-26',uses:0,applies:['Ao criar telas do app'],body:['Rascunho: este protótipo.']}
+];
+let memTab='conhecimento',memType='todos',memSel='m1';
+const memTabs=[['conhecimento','Conhecimento'],['bug','Erros'],['refs','Referências']];
+const typeLbl={decisao:'decisão',convencao:'convenção',padrao:'padrão',ferramenta:'ferramenta',fluxo:'fluxo',pratica:'prática',integracao:'integração',logica:'lógica',ui:'ui',referencia:'referência'};
+function renderMem(){
+ $('#mem-tabs').innerHTML=memTabs.map(([k,t])=>`<button data-mt="${k}" aria-pressed="${memTab===k}">${t}<span class="n">${mem.filter(m=>m.tr===k).length}</span></button>`).join('');
+ const inTab=mem.filter(m=>m.tr===memTab),types=[...new Set(inTab.map(m=>m.type))];
+ if(memType!=='todos'&&!types.includes(memType))memType='todos';
+ $('#mem-types').innerHTML=[['todos','Todos'],...types.map(t=>[t,typeLbl[t]||t])].map(([k,t])=>`<button class="chip" data-mty="${k}" aria-pressed="${memType===k}">${t}</button>`).join('');
+ const q=$('#mem-q').value.trim().toLowerCase();
+ const list=inTab.filter(m=>(memType==='todos'||m.type===memType)&&(!q||(m.title+' '+m.tags.join(' ')+' '+m.module+' '+m.sum).toLowerCase().includes(q)));
+ if(!list.some(m=>m.id===memSel))memSel=list[0]?.id;
+ $('#mem-items').innerHTML=list.map(m=>`<li role="option" tabindex="0" data-m="${m.id}" aria-selected="${m.id===memSel}"><div class="top"><span class="type ${m.tr==='bug'?'bug':m.type}">${typeLbl[m.type]||m.type}</span><span>· ${m.module}</span>${m.occ>1?`<span class="occ">${m.occ}×</span>`:''}${m.lint?'<span class="lint-bad">lint</span>':''}<span class="t">${fmtDate(m.updated||m.created)}</span></div><b>${m.title}</b><p>${m.sum}</p></li>`).join('')||'<li style="cursor:default"><p>Nada encontrado.</p></li>';
+ const m=mem.find(x=>x.id===memSel),R=$('#mem-reader');
+ if(!m){R.innerHTML='<p class="muted">Selecione uma entrada.</p>';return}
+ const dir={conhecimento:'.dev/memory',bug:'.dev/errors',refs:'.dev/refs'}[m.tr];
+ R.innerHTML=`<div class="path"><span class="type ${m.tr==='bug'?'bug':m.type}">${typeLbl[m.type]||m.type}</span><span>${dir}/${m.id==='m1'?'aprovacao-commit-vazio':m.title.toLowerCase().normalize('NFD').replace(/[^\w\s-]/g,'').trim().split(/\s+/).slice(0,4).join('-')}.md</span></div>
+  <div><h2>${m.title}</h2><p class="sum" style="margin-top:6px">${m.sum}</p></div>
+  ${m.lint?`<div class="lint-box"><i class="led w" style="margin-top:5px"></i><div><b>O lint encontrou um problema</b><br><code>${m.lint}</code></div><button class="btn sec sm" style="margin-left:auto">Corrigir</button></div>`:''}
+  <div class="fm"><div><small>Módulo</small><span class="mono">${m.module}</span></div><div><small>${m.tr==='bug'?'Ocorrências':'Consultada'}</small>${m.tr==='bug'?`${m.occ}×`:`${m.uses} vezes`}</div><div><small>Criada</small>${fmtDate(m.created)}</div><div><small>Tags</small><span class="tags">${m.tags.map(t=>`<span>#${t}</span>`).join('')}</span></div></div>
+  ${m.tr==='bug'?`<div><h4 style="font-size:12px;font-weight:500;color:var(--ink3);margin-bottom:6px">Sintomas</h4><div class="chips-row">${m.symptoms.map(s=>`<span class="chip" style="background:var(--sunken);box-shadow:var(--inset);cursor:default;font-family:var(--mono);font-size:11.5px">${s}</span>`).join('')}</div></div>
+   <div class="cause"><div class="rc"><h4>Causa raiz</h4><p>${m.root}</p></div><div class="res"><h4>Resolução</h4><p>${m.res}</p></div></div>`:''}
+  <div class="prose">${m.body.map(b=>`<p>${b}</p>`).join('')}${m.code?`<pre>${m.code}</pre>`:''}</div>
+  <div><h4 style="font-size:12px;font-weight:500;color:var(--ink3);margin-bottom:4px">Quando se aplica</h4><ul class="applies">${m.applies.map(a=>`<li>${a}</li>`).join('')}</ul></div>
+  <div class="reader-foot"><i class="led ${m.uses?'ok':''}"></i>${m.uses?`Lida pela skill recall em ${m.uses} sessões`:'Ainda não consultada'}<div class="r"><button class="btn ghost sm">Abrir no editor</button><button class="btn sec sm">Editar</button></div></div>`;
+}
+const fmtDate=d=>{const[y,mo,da]=d.split('-');return `${da}/${mo}`};
+$('#mem-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-mt]');if(b){memTab=b.dataset.mt;memType='todos';memSel=null;renderMem()}});
+$('#mem-types').addEventListener('click',e=>{const b=e.target.closest('[data-mty]');if(b){memType=b.dataset.mty;renderMem()}});
+$('#mem-items').addEventListener('click',e=>{const li=e.target.closest('[data-m]');if(li){memSel=li.dataset.m;renderMem()}});
+$('#mem-items').addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();const ids=$$('#mem-items [data-m]').map(l=>l.dataset.m),i=ids.indexOf(memSel);memSel=ids[(i+(e.key==='ArrowDown'?1:-1)+ids.length)%ids.length];renderMem();$(`#mem-items [data-m="${memSel}"]`).focus()});
+$('#mem-q').addEventListener('input',renderMem);
+
+/* ================= CONFIGURAÇÕES ================= */
+let cfgCurrent='geral';
+function cfgSec(s){cfgCurrent=s;$$('#cfg-nav [data-sec]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.sec===s)));$$('#cfg-body .cfg-sec').forEach(c=>c.style.display=c.dataset.sec===s?'':'none');syncCfgTheme()}
+$('#cfg-nav').addEventListener('click',e=>{const b=e.target.closest('[data-sec]');if(b)cfgSec(b.dataset.sec)});
+function syncCfgTheme(){$$('#cfg-theme [data-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===themePref)))}
+$('#cfg-theme').addEventListener('click',e=>{const b=e.target.closest('[data-theme]');if(b)setTheme(b.dataset.theme)});
+$$('#cfg-body .segmented:not(#cfg-theme)').forEach(sg=>sg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}));
+$('#cfg-body').addEventListener('change',e=>{if(e.target.matches('.switch'))toast('Preferência salva')});
+
+/* ================= ATIVIDADE ================= */
+let actFilter='voce',unread=new Set(['a1','a2','a3']);
+const acts=[
+ {id:'a1',d:'Hoje',t:'09:50',led:'e',b:'Índice de skills entregue',s:'betterdev · v4-autonomia/f6 · aguarda as anteriores',you:true,go:()=>go('plano',{plan:'betterdev',phase:5})},
+ {id:'a2',d:'Hoje',t:'09:48',led:'ok',b:'Verificação aprovada',s:'betterdev · npm test · 5,3 s',you:false},
+ {id:'a3',d:'Hoje',t:'09:31',led:'a',b:'Execução iniciada',s:'plink · mvp/f3 · Núcleo de tarefas',you:false,go:()=>go('plano',{plan:'plink',phase:2})},
+ {id:'a4',d:'Hoje',t:'08:12',led:'r',b:'Verificação falhou',s:'DT · voz-phu · lint: 4 erros',you:true,go:()=>go('plano',{plan:'dt',phase:0})},
+ {id:'a5',d:'Hoje',t:'07:45',led:'ok',b:'Verificação aprovada',s:'AutomatizarCluster · pytest',you:false},
+ {id:'a6',d:'Ontem',t:'18:20',led:'w',b:'v4-autonomia passou da meta',s:'previsão 21/11 · meta 18/11',you:true,go:()=>go('plano',{plan:'betterdev',phase:4})},
+ {id:'a7',d:'Ontem',t:'15:02',led:'e',b:'Bloco RQUAL no relatório D-1 entregue',s:'nucleo-rf · rqual-d1-w1/f2',you:true,go:()=>openReview('nrf-f2')},
+ {id:'a8',d:'Ontem',t:'11:40',led:'c',b:'Fase aprovada por você',s:'atlas · v2-memoria/f2',you:false}
+];
+function renderAct(){
+ const list=acts.filter(a=>actFilter==='tudo'||a.you);let d='';
+ $('#act-list').innerHTML=list.map(a=>{const h=a.d!==d?`<li class="day" style="display:block;cursor:default;padding:10px 10px 4px">${a.d}</li>`:'';d=a.d;return h+`<li data-a="${a.id}" class="${unread.has(a.id)?'unread':''}"><i class="led ${a.led}"></i><div><b>${a.b}</b><small>${a.s}</small></div><span class="t">${a.t}</span></li>`}).join('');
+ $$('#act-filter [data-af]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.af===actFilter)));
+ $('#act-btn .dot').style.display=unread.size?'':'none';
+}
+$('#act-btn').addEventListener('click',e=>{e.stopPropagation();const on=app.classList.toggle('act-open');$('#act-btn').setAttribute('aria-expanded',String(on));renderAct()});
+$('#act-filter').addEventListener('click',e=>{const b=e.target.closest('[data-af]');if(b){actFilter=b.dataset.af;renderAct()}});
+$('#act-read').addEventListener('click',()=>{unread.clear();renderAct()});
+$('#act-list').addEventListener('click',e=>{const li=e.target.closest('[data-a]');if(!li)return;const a=acts.find(x=>x.id===li.dataset.a);unread.delete(a.id);app.classList.remove('act-open');a.go?.();renderAct()});
+document.addEventListener('click',e=>{if(app.classList.contains('act-open')&&!e.target.closest('#activity')&&!e.target.closest('#act-btn'))app.classList.remove('act-open')});
+
+/* ================= ONBOARDING ================= */
+let onbStep=0;
+const scanRepos=[['betterdev','v4-autonomia',1],['nucleo-rf','rqual-d1-w1',1],['plink','mvp',1],['AutomatizarCluster','fonte-banco',1],['DT','voz-phu',1],['atlas','v2-memoria',1],['smart-events','v1-agenda',1],['dotfiles','',0],['leitor-pdf','',0],['tcc-latex','',0],['scripts-rf','',0],['site-pessoal','',0]];
+$('#onb-scan').innerHTML=scanRepos.map(([n,p,b])=>`<li><input type="checkbox" ${b?'checked':''} aria-label="${n}"><span>${n}</span>${b?`<span class="tag" style="height:20px">${p}</span>`:''}<span class="mono">${b?'BuilderDev':'só git'}</span></li>`).join('')+'<li class="muted" style="font-size:12.5px">+ 6 repositórios só git</li>';
+function onb(s){onbStep=Math.max(0,Math.min(2,s));$$('.onb-pane').forEach(p=>p.classList.toggle('on',+p.dataset.step===onbStep));
+ $$('#onb-steps li').forEach((l,i)=>{l.className=i===onbStep?'on':i<onbStep?'done':'';l.querySelector('.num').textContent=i<onbStep?'✓':i+1});
+ $('#onb-back').style.visibility=onbStep?'visible':'hidden';$('#onb-next').textContent=onbStep===2?'Abrir o BuilderDev':'Continuar'}
+function openOnb(){app.classList.remove('drawer-open','pal-open','act-open');app.classList.add('onb-open');onb(0);setTimeout(()=>$('#onb-next').focus(),50)}
+function closeOnb(){app.classList.remove('onb-open');go('revisoes')}
+$('#onb-next').onclick=()=>onbStep===2?closeOnb():onb(onbStep+1);
+$('#onb-back').onclick=()=>onb(onbStep-1);
+$('#onb-skip').onclick=closeOnb;
+$('#onb-install').onclick=e=>{const li=$('#onb-hooks');li.querySelector('.led').className='led ok';li.querySelector('b').textContent='Git hooks em 7 de 7 projetos';li.querySelector('small').textContent='Instalados agora';e.target.outerHTML='<span class="tag ok">Pronto</span>'};
+$('#onb-btn').onclick=openOnb;
+
+function refresh(){renderReviews();drawGraph();renderTable();renderRepos();if(view==='plano')renderPlan()}
+refresh();
+const h=location.hash.slice(1);go(['revisoes','carteira','plano','memoria','config'].includes(h)?h:'revisoes');
+if(location.search.includes('onboarding'))openOnb();
+if(location.search.includes('dark'))setTheme('dark');
+</script>
+</body>
+</html>

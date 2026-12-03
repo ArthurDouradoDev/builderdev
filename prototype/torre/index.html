@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BuilderDev · Torre de Controle (Protótipo Superfície)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="study">
+  <b>BuilderDev</b><span>Torre de Controle · Protótipo v5 (Identidade Superfície)</span>
+  <div class="r">
+    <button id="onb-btn">Primeira abertura</button>
+    <button id="guide-btn" aria-pressed="false">Guia de telas</button>
+  </div>
+</header>
+
+<div class="app" id="app" data-theme="light">
+  <!-- ========== BARRA LATERAL (expandida) ========== -->
+  <aside class="side" id="side">
+    <div class="side-top">
+      <button class="ws" data-pal aria-label="Workspace local">
+      <svg class="logo" viewBox="0 0 28 28">
+        <rect width="28" height="28" rx="8" fill="var(--ink)"/>
+        <rect x="7" y="14.5" width="3.4" height="6.5" rx="1.7" fill="var(--bg)"/>
+        <rect x="12.3" y="10.5" width="3.4" height="10.5" rx="1.7" fill="var(--bg)"/>
+        <rect x="17.6" y="6.5" width="3.4" height="14.5" rx="1.7" fill="var(--human)"/>
+      </svg>
+        <div><b>BuilderDev</b><small>Projetos · local</small></div>
+      </button>
+      <button class="tgl" data-rail-toggle title="Recolher menu  [" aria-label="Recolher menu"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg></button>
+    </div>
+
+    <nav class="nav" aria-label="Principal">
+      <button data-go="agora"><svg viewBox="0 0 16 16"><path d="M2.5 8.5 6 12l7.5-8"/></svg>Agora<span class="count" id="nav-count">3</span></button>
+      <button data-go="quadro"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="3.3" height="11" rx="1"/><rect x="6.35" y="2.5" width="3.3" height="7.5" rx="1"/><rect x="10.7" y="2.5" width="3.3" height="9.5" rx="1"/></svg>Quadro<span class="key">G Q</span></button>
+      <button data-go="carteira"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M6 6.5v7"/></svg>Carteira<span class="key">G C</span></button>
+      <button data-go="plano"><svg viewBox="0 0 16 16"><circle cx="4" cy="4" r="1.7"/><circle cx="12" cy="4" r="1.7"/><circle cx="8" cy="12" r="1.7"/><path d="M5.2 5.3 7 10.5M10.8 5.3 9 10.5"/></svg>Planos<span class="key">G P</span></button>
+      <div class="nav-sep"></div>
+      <button data-go="agentes"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Agentes<span class="count ai" id="nav-agents">2</span></button>
+      <button data-go="capacidades"><svg viewBox="0 0 16 16"><path d="M8 2 13 5v6l-5 3-5-3V5z"/><path d="M8 8v6M13 5 8 8 3 5"/></svg>Capacidades<span class="key">G S</span></button>
+      <button data-go="memoria"><svg viewBox="0 0 16 16"><path d="M3.5 2.5h6l3 3v8h-9z"/><path d="M6 8.5h4M6 11h3"/></svg>Memória e erros</button>
+    </nav>
+
+    <div class="grp">
+      <div class="grp-h">
+        <span>Projetos</span>
+        <button class="link" id="paused-toggle" style="font-size:11.5px;font-weight:400"></button>
+      </div>
+      <div class="repos" id="repos"></div>
+    </div>
+
+    <div class="side-foot">
+      <button class="foot-btn" data-go="config"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7 3.6 3.6"/></svg>Configurações</button>
+      <div class="theme" role="group" aria-label="Tema">
+        <button data-theme="light" aria-pressed="true">Claro</button>
+        <button data-theme="dark" aria-pressed="false">Escuro</button>
+        <button data-theme="auto" aria-pressed="false">Sistema</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ========== TRILHO (menu recolhido, 64 px) ========== -->
+  <nav class="rail-nav" id="rail" aria-label="Principal (recolhido)"></nav>
+
+  <!-- ========== ÁREA PRINCIPAL ========== -->
+  <div class="main">
+    <div class="surface">
+      <header class="bar">
+        <nav class="crumb" id="crumb" aria-label="Você está em"></nav>
+        <div class="bar-right">
+          <button class="btn sec sm" data-capture>+ Capturar <span class="kbd">N</span></button>
+          <button class="search" data-pal>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+            <span class="t">Buscar ou comando</span>
+            <span class="kbd">Ctrl K</span>
+          </button>
+          <button class="icon-btn" aria-label="Atividade" id="act-btn" aria-expanded="false">
+            <svg viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3z"/><path d="M6.5 14h3"/></svg>
+            <i class="dot" id="act-dot"></i>
+          </button>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <!-- 1. AGORA (BRIEFING POR QUEM AGE) -->
+        <section class="view inner wide" id="v-agora">
+          <div class="brief">
+            <div><h1 id="agora-h"></h1><p id="agora-sub"></p></div>
+            <div class="today">sexta, 27 de novembro<br><span class="mono">22:05</span></div>
+          </div>
+          <div class="tri">
+            <section class="card" id="agora-you" aria-label="Para você"></section>
+            <section class="card" id="agora-ai" aria-label="Com agentes"></section>
+            <section class="card" id="agora-proj" aria-label="Projetos"></section>
+          </div>
+        </section>
+
+        <!-- 2. QUADRO (FAIXA AGUARDANDO VOCÊ + KANBAN / EISENHOWER / LISTA) -->
+        <section class="view inner wide" id="v-quadro">
+          <div class="pagehead">
+            <div><h1>Quadro</h1><p id="q-sub"></p></div>
+            <div class="actions">
+              <div class="segmented" id="quadro-mode" role="group" aria-label="Visão">
+                <button data-qmode="raias" aria-pressed="true">KanBan</button>
+                <button data-qmode="eis" aria-pressed="false">Eisenhower</button>
+                <button data-qmode="lista" aria-pressed="false">Lista</button>
+              </div>
+              <button class="btn pri" data-capture>Nova tarefa <span class="kbd">N</span></button>
+            </div>
+          </div>
+          <section class="card" style="overflow:hidden">
+            <div class="toolbar">
+              <select class="select" id="q-proj" aria-label="Projeto"></select>
+              <div class="segmented" id="q-quad" role="group" aria-label="Quadrante"></div>
+              <div class="right">
+                <label class="filter">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                  <input id="q-search" placeholder="Filtrar tarefas ou skills" aria-label="Filtrar tarefas">
+                  <span class="kbd">/</span>
+                </label>
+              </div>
+            </div>
+            <div class="band" id="q-band"></div>
+            <div id="quadro-stage"></div>
+          </section>
+        </section>
+
+        <!-- 3. CARTEIRA -->
+        <section class="view inner" id="v-carteira">
+          <div class="pagehead">
+            <div><h1>Carteira</h1><p>7 projetos BuilderDev e 11 repositórios só git em <span class="mono">~/Desktop/Projetos</span>. Clique na prioridade para alternar.</p></div>
+          </div>
+          <section class="card">
+            <div class="toolbar">
+              <div class="segmented" id="cart-seg" role="group" aria-label="Filtrar projetos"></div>
+              <div class="right">
+                <label class="filter">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                  <input id="cart-q" placeholder="Filtrar por nome ou plano" aria-label="Filtrar projetos">
+                  <span class="kbd">/</span>
+                </label>
+              </div>
+            </div>
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th>Projeto</th>
+                  <th>Prioridade</th>
+                  <th>Plano</th>
+                  <th>Tarefas &amp; Uso (7d)</th>
+                  <th>Previsão</th>
+                  <th>Sinais</th>
+                  <th><span class="sr">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody id="cart-rows"></tbody>
+            </table>
+            <details class="gitonly" id="gitonly-box"></details>
+          </section>
+        </section>
+
+        <!-- 4. PLANO -->
+        <section class="view inner" id="v-plano">
+          <section class="card plan-head" id="plan-head"></section>
+          <section class="card">
+            <div class="card-h">
+              <h2>Sequência de fases</h2>
+              <div class="aside"><span id="plan-par">Clique numa fase para inspecionar</span></div>
+            </div>
+            <div class="ptrack" id="plan-graph" role="group" aria-label="Sequência de fases"></div>
+          </section>
+          <div class="plan-body">
+            <section class="card">
+              <div class="card-h"><h2>Fases</h2><div class="aside" id="plan-legend"></div></div>
+              <ul class="steps" id="steps" role="listbox" aria-label="Fases"></ul>
+            </section>
+            <section class="card detail" id="plan-detail"></section>
+          </div>
+        </section>
+
+        <!-- 5. AGENTES (CAIXA DE SESSÕES · SUBPÁGINA TOKENS E CUSTOS) -->
+        <section class="view inner wide" id="v-agentes">
+          <div class="pagehead" id="ag-head"></div>
+          <div id="ag-stage" style="display:flex;flex-direction:column;gap:16px"></div>
+        </section>
+
+        <!-- 6. CAPACIDADES (SKILLS POR TIPO · MCPS · POR PROJETO) -->
+        <section class="view inner wide" id="v-capacidades">
+          <div class="pagehead">
+            <div><h1>Capacidades</h1><p>Catálogo de skills e servidores MCP disponíveis para você e para escolha autônoma dos agentes.</p></div>
+            <div class="actions">
+              <button class="btn sec" data-toast="Importar skill: escolha uma pasta com SKILL.md (entra em Sem tipo)">Importar skill</button>
+              <button class="btn pri" data-toast="Nova skill: cria ~/.claude/skills/&lt;nome&gt;/SKILL.md a partir do modelo">Nova skill</button>
+            </div>
+          </div>
+          <div class="instr" id="cap-instr"></div>
+          <div class="segmented" id="cap-tabs" style="align-self:flex-start" role="group" aria-label="Aba"></div>
+          <div id="cap-stage"></div>
+        </section>
+
+        <!-- 7. MEMÓRIA E ERROS -->
+        <section class="view inner" id="v-memoria">
+          <div class="pagehead">
+            <div><h1>Memória e erros</h1><p>O que os agentes aprenderam e registraram. As skills consultam isto sob demanda antes de implementar ou depurar.</p></div>
+            <div class="actions">
+              <span class="readout ok">index.md · 42/200 linhas · ~1,1k tok</span>
+              <select class="select" id="mem-proj" aria-label="Projeto">
+                <option value="todos">Todos os projetos</option>
+                <option value="betterdev">betterdev</option>
+                <option value="atlas">atlas</option>
+              </select>
+            </div>
+          </div>
+          <div class="segmented" id="mem-tabs" style="align-self:flex-start">
+            <button data-mtrack="todos" aria-pressed="true">Tudo</button>
+            <button data-mtrack="conhecimento" aria-pressed="false">Conhecimento</button>
+            <button data-mtrack="erro" aria-pressed="false">Erros</button>
+            <button data-mtrack="referencia" aria-pressed="false">Referências</button>
+          </div>
+          <div class="mem">
+            <section class="card">
+              <div class="mem-tools">
+                <label class="filter">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                  <input id="mem-q" placeholder="Buscar por título, tag ou módulo" aria-label="Buscar memória">
+                </label>
+              </div>
+              <ul class="mem-items" id="mem-items" role="listbox" aria-label="Entradas"></ul>
+            </section>
+            <section class="card reader" id="mem-reader"></section>
+          </div>
+        </section>
+
+        <!-- 8. CONFIGURAÇÕES -->
+        <section class="view inner" id="v-config">
+          <div class="pagehead">
+            <div><h1>Configurações</h1><p>Preferências locais do app, runners ACP, servidor MCP e regras versionadas em <span class="mono">.dev/</span>.</p></div>
+          </div>
+          <div class="cfg">
+            <nav class="cfg-nav" id="cfg-nav" aria-label="Seções">
+              <div class="lbl">App</div>
+              <button data-sec="geral" aria-current="true">Geral</button>
+              <button data-sec="runners">Runners e Custos</button>
+              <button data-sec="atalhos">Atalhos</button>
+              <div class="sep"></div>
+              <div class="lbl">Projeto · betterdev</div>
+              <button data-sec="mcp">MCP local e Prioridade</button>
+              <button data-sec="fluxo">Fluxo e verificação</button>
+            </nav>
+            <div class="cfg-body" id="cfg-body">
+              <section class="card cfg-sec" data-sec="geral">
+                <h2>Geral</h2><p>Onde o BuilderDev procura repositórios e como o painel se comporta.</p>
+                <div class="setting"><div><b>Pasta de projetos</b><small>Repositórios git dentro desta pasta aparecem na carteira.</small></div><span class="readout">~/Desktop/Projetos</span></div>
+                <div class="setting"><div><b>Editor e terminal</b><small>Atalhos rápidos nas linhas da carteira.</small></div><div style="display:flex;gap:6px"><select class="select"><option>VS Code</option><option>Cursor</option><option>Zed</option></select><select class="select"><option>Windows Terminal</option><option>PowerShell</option></select></div></div>
+              </section>
+              <section class="card cfg-sec" data-sec="runners">
+                <h2>Runners e Custos (ACP / OAuth / BYOK)</h2><p>Conectores detectados na máquina para executar tarefas e fases pelo painel.</p>
+                <div class="setting"><div><b>Claude Code via ACP</b><small>Adaptador <code>@agentclientprotocol/claude-agent-acp</code> · usando sessão local autenticada.</small></div><span class="tag ok">Conectado</span></div>
+                <div class="setting"><div><b>Codex CLI via ACP / app-server</b><small>Adaptador <code>@agentclientprotocol/codex-acp</code> · pronto para execução e retomada de threads.</small></div><span class="tag ok">Conectado</span></div>
+                <div class="setting"><div><b>Gemini CLI</b><small>Suporte nativo <code>gemini --acp</code>.</small></div><span class="tag ok">Conectado</span></div>
+                <div class="setting"><div><b>Sign in with ChatGPT (OAuth oficial)</b><small>Usa sua assinatura ChatGPT Plus/Pro em ferramentas locais sem API key.</small></div><button class="btn sec sm" data-toast="Fluxo OAuth PKCE será conectado na Fase 2">Conectar conta</button></div>
+                <div class="setting"><div><b>Tabela de preços local</b><small>Usada para estimar custos em US$ a partir dos tokens lidos dos transcripts.</small></div><button class="btn sec sm" data-toast="Tabela de preços atualizada (nov/2026)">Editar preços</button></div>
+              </section>
+              <section class="card cfg-sec" data-sec="atalhos">
+                <h2>Atalhos</h2><p>Funcionam em qualquer tela fora de campos de texto.</p>
+                <div class="setting"><div><b>Nova tarefa / ideia rápida</b></div><span class="kbd">N</span></div>
+                <div class="setting"><div><b>Abrir próxima revisão</b></div><span class="kbd">R</span></div>
+                <div class="setting"><div><b>Paleta de comandos</b></div><span class="kbd">Ctrl K</span></div>
+                <div class="setting"><div><b>Navegar (Agora · Quadro · Carteira · Planos · Agentes · Capacidades)</b></div><span class="mono">G + A · Q · C · P · E · S</span></div>
+              </section>
+              <section class="card cfg-sec" data-sec="mcp">
+                <h2>MCP local e Prioridade</h2><p>Ponte compartilhada entre você e os agentes sobre os arquivos em <span class="mono">.dev/</span>.</p>
+                <div class="setting"><div><b>Servidor MCP local</b><small>Escutando em <code>127.0.0.1:4190</code> · aprovação humana bloqueada para agentes.</small></div><button class="btn sec sm" data-toast="Snippet .mcp.json copiado">Copiar config MCP</button></div>
+                <div class="setting"><div><b>Prioridade do projeto</b><small>Gravada em <code>.dev/builderdev.json</code> (<code>projectPriority</code>).</small></div><select class="select"><option>foco</option><option>ativo</option><option>pausado</option></select></div>
+                <div class="setting"><div><b>Skills e papéis</b><small>Gerencie permissões de escolha autônoma e peso de MCPs no catálogo dedicado.</small></div><button class="btn sec sm" data-go="capacidades">Abrir Capacidades →</button></div>
+              </section>
+              <section class="card cfg-sec" data-sec="fluxo">
+                <h2>Fluxo e verificação</h2><p>Gravado em <span class="mono">.dev/builderdev.json</span> e versionado no repositório.</p>
+                <div class="setting"><div><b>Exigir conferência humana</b><small>Fases e tarefas entregues por agentes param em “Aguardando você”.</small></div><input type="checkbox" class="switch" checked></div>
+                <div class="setting"><div><b>Exigir portões no commit de entrega</b><small>Hook <code>commit-msg</code> confere a nota “Auditoria:” antes de aceitar.</small></div><input type="checkbox" class="switch" checked></div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== RODAPÉ DE AGENTES ========== -->
+  <footer class="dock" id="dock" aria-label="Agentes"></footer>
+
+  <!-- ========== CONFIRMAÇÃO CURTA (iniciar agente, rejeitar, promover) ========== -->
+  <div class="ask" id="ask" role="dialog" aria-modal="true" aria-labelledby="ask-t">
+    <h3 id="ask-t"></h3>
+    <p id="ask-p"></p>
+    <textarea id="ask-in" placeholder="Motivo (vai junto para o agente)"></textarea>
+    <div class="ask-f"><button class="btn ghost sm" data-ask="no">Cancelar</button><button class="btn pri sm" data-ask="yes" id="ask-ok">Confirmar</button></div>
+  </div>
+
+  <!-- ========== MENU DO CARD (⋯) ========== -->
+  <div class="cmenu" id="cmenu" role="menu"></div>
+
+  <!-- ========== GAVETA UNIFICADA (REVISÃO / TAREFA / STREAMING) ========== -->
+  <div class="scrim" data-close></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+    <div class="dh">
+      <div class="dh-top" id="d-top"></div>
+      <h3 id="d-title"></h3>
+      <div class="meta" id="d-meta"></div>
+    </div>
+    <div class="db" id="d-body"></div>
+    <div class="df" id="d-foot"></div>
+  </aside>
+
+  <!-- ========== MODAL CAPTURA RÁPIDA (N) ========== -->
+  <div class="capture-modal" id="capture-modal" role="dialog" aria-modal="true" aria-label="Nova tarefa ou ideia">
+    <div class="pal-in">
+      <input id="cap-title" placeholder="Título da ideia ou tarefa…" aria-label="Título">
+      <span class="kbd">Esc</span>
+    </div>
+    <div class="cap-body">
+      <div class="field">
+        <label for="cap-desc">Contexto curto (opcional)</label>
+        <textarea id="cap-desc" placeholder="2 linhas de contexto. Sem burocracia."></textarea>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="cap-proj">Projeto</label>
+          <select id="cap-proj"></select>
+        </div>
+        <div class="field">
+          <label for="cap-status">Entrar como</label>
+          <select id="cap-status">
+            <option value="ideia">Ideia (inbox)</option>
+            <option value="pronto">A fazer (refinada, pode começar)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cap-owner">Responsável</label>
+          <select id="cap-owner">
+            <option value="humano">Você</option>
+            <option value="agente">Agente</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cap-quad">Quadrante Eisenhower</label>
+          <select id="cap-quad">
+            <option value="alta-alta">Q1 · Urgente e Importante</option>
+            <option value="baixa-alta">Q2 · Agendar (Importante)</option>
+            <option value="alta-baixa">Q3 · Delegar (Urgente)</option>
+            <option value="baixa-baixa" selected>Q4 · Reavaliar depois</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="cap-foot">
+      <span class="mono muted">.dev/tasks/&lt;slug&gt;.md</span>
+      <button class="btn ghost sm" data-close>Cancelar</button>
+      <button class="btn pri sm" id="cap-save">Salvar item <span class="kbd">Ctrl ↵</span></button>
+    </div>
+  </div>
+
+  <!-- ========== PALETA (Ctrl K) ========== -->
+  <div class="palette" id="palette" role="dialog" aria-label="Paleta de comandos">
+    <div class="pal-in">
+      <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="var(--ink3)" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <input id="pal-q" placeholder="Ir para tela, projeto, tarefa, skill ou comando…" aria-label="Buscar">
+    </div>
+    <div class="pal-list" id="pal-list"></div>
+  </div>
+
+  <!-- ========== ATIVIDADE ========== -->
+  <div class="activity" id="activity" role="dialog" aria-label="Atividade">
+    <div class="act-h">
+      <h3>Atividade</h3>
+      <div class="segmented" id="act-filter" style="margin-left:auto">
+        <button data-af="voce" aria-pressed="true">Para você</button>
+        <button data-af="tudo" aria-pressed="false">Tudo</button>
+      </div>
+    </div>
+    <ul class="act-list" id="act-list"></ul>
+  </div>
+
+  <!-- ========== PRIMEIRA ABERTURA (ONBOARDING) ========== -->
+  <div class="onb" id="onb" role="dialog" aria-modal="true" aria-label="Primeira abertura">
+    <div class="onb-card">
+      <div class="onb-side">
+        <svg width="34" height="34" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="var(--ink)"/><rect x="7" y="14.5" width="3.4" height="6.5" rx="1.7" fill="var(--panel2)"/><rect x="12.3" y="10.5" width="3.4" height="10.5" rx="1.7" fill="var(--panel2)"/><rect x="17.6" y="6.5" width="3.4" height="14.5" rx="1.7" fill="var(--human)"/></svg>
+        <div style="font-size:13px;color:var(--ink2);line-height:1.5"><b>Torre de Controle local</b><br><br>Planos, tarefas, skills, MCPs e agentes sobre arquivos simples em <span class="mono">.dev/</span>.</div>
+        <div style="margin-top:auto;font-size:12px;color:var(--ink3)">Tudo roda em 127.0.0.1. Nada sai da sua máquina.</div>
+      </div>
+      <div class="onb-main">
+        <h2 style="font-size:22px;letter-spacing:-.025em">Conexões detectadas</h2>
+        <p style="font-size:13.5px;color:var(--ink2)">O BuilderDev encontrou seus projetos em <span class="mono">~/Desktop/Projetos</span> e os conectores locais disponíveis:</p>
+        <ul class="req">
+          <li><i class="led ok"></i><div><b>Servidor MCP local</b><small>127.0.0.1:4190 · pronto para Claude Code, Codex e IDEs</small></div><span class="tag ok">Pronto</span></li>
+          <li><i class="led ok"></i><div><b>Runners ACP detectados</b><small>Claude Code, Codex CLI e Gemini CLI autenticados localmente</small></div><span class="tag ok">3 prontos</span></li>
+          <li><i class="led w"></i><div><b>Git hooks em 3 de 7 projetos</b><small>Faltam em DT, AutomatizarCluster, atlas e smart-events</small></div><button class="btn pri sm" id="onb-install">Instalar nos 4</button></li>
+        </ul>
+        <div style="margin-top:auto;display:flex;justify-content:flex-end;gap:8px;padding-top:16px">
+          <button class="btn pri" id="onb-done">Abrir Torre de Controle</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><span id="toast-t"></span></div>
+</div>
+
+<!-- GUIA DE VALIDAÇÃO DO PROTÓTIPO -->
+<aside class="notes" id="guide" aria-label="Guia de validação">
+  <h3>O que testar nesta torre (Fase 1)</h3>
+  <h4>Casca</h4>
+  <ul>
+    <li>Recolha o menu pelo botão ao lado do workspace ou com <b>[</b>. Expanda de novo pelo logo do trilho.</li>
+    <li>O rodapé mostra os agentes, o gasto do dia e o estado de git e MCP. Clique numa pílula para abrir a sessão.</li>
+  </ul>
+  <h4>Telas da Fase 1</h4>
+  <ul>
+    <li><b>Agora:</b> responda à parada do plink escolhendo uma das duas opções.</li>
+    <li><b>Quadro:</b> no KanBan, arraste cards entre colunas e linhas (as regras de agente valem), confira ou rejeite na faixa do topo, use o ⋯ do card. No Eisenhower, arraste entre quadrantes. Na Lista, marque linhas para editar em lote.</li>
+    <li><b>Agentes:</b> escolha uma sessão na caixa, mande uma orientação, responda à parada. Custos ficam em <b>Tokens e custos →</b>.</li>
+    <li><b>Capacidades:</b> lista por tipo (ou origem), troque o tipo de uma skill no detalhe, aplique a sugestão em Sem tipo e veja a aba <b>Por projeto</b>.</li>
+  </ul>
+  <p style="font-size:12px;color:var(--ink3);margin-top:10px">Decisões em <span class="mono">prototype/DECISOES-FASE1.md</span>.</p>
+</aside>
+
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

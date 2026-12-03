@@ -1,0 +1,9 @@
+<!-- @dsCard group="Dados" height=96 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Instrument</title></head>
+<body>
+<div class="pad"><div class="instr"><div><small>Progresso</small><b>4/8</b></div><div><small>Meta</small><b>18/11</b></div><div><small>Previsão</small><b class="late">26/11</b></div><div><small>Ritmo</small><b>1,6d</b></div></div></div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

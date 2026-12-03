@@ -1,0 +1,9 @@
+<!-- @dsCard group="Superfícies" height=124 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Card</title></head>
+<body>
+<div style="padding:16px;background:var(--surface)"><div class="card"><div class="card-h"><h2>Fila <span class="n">4</span></h2><span class="aside">ordenada por espera</span></div><div style="padding:0 18px 16px" class="muted">Conteúdo do cartão.</div></div></div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>

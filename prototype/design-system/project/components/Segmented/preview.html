@@ -1,0 +1,10 @@
+<!-- @dsCard group="Entradas" height=72 -->
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Segmented</title></head>
+<body>
+<div class="pad row"><div class="segmented"><button aria-pressed="true">Todos <span class="n">7</span></button><button aria-pressed="false">Revisar <span class="n">2</span></button><button aria-pressed="false">Executando <span class="n">1</span></button><button aria-pressed="false">Atrasados <span class="n">1</span></button></div>
+<div class="segmented"><button aria-pressed="false">Claro</button><button aria-pressed="true">Escuro</button><button aria-pressed="false">Sistema</button></div></div>
+<script>document.querySelectorAll("[aria-pressed]").forEach(b=>b.addEventListener("click",()=>{const g=b.parentElement;if(!b.classList.contains("chip"))g.querySelectorAll("[aria-pressed]").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed",b.classList.contains("chip")?String(b.getAttribute("aria-pressed")!=="true"):"true")}))</script>
+</body>
+</html>
