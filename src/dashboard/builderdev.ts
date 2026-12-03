@@ -14,6 +14,14 @@ import { changedFiles, outOfScope } from '../plan/scope';
 import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readSyncRecord } from '../sync';
+import { readProjectMeta, type ProjectMeta } from '../project-meta';
+import { loadTasks, type TaskSummary } from '../tasks/schema';
+import {
+  deriveProjectAppetite,
+  deriveProjectHealth,
+  type ProjectAppetite,
+  type ProjectHealth,
+} from './portfolio';
 
 /** Quanto do fim do `metrics.jsonl` é lido para achar o último `verify`. */
 export const METRICS_TAIL_BYTES = 64 * 1024;
@@ -126,6 +134,14 @@ export interface BuilderdevInfo {
   auditGaps: Array<{ ref: string; gates: Gate[] }>;
   /** Trailers `Plan-Step`/`Plan-Approve` que um squash ou uma reescrita tirou do lugar (ver `lostTrailers`). */
   lostTrailers: LostTrailer[];
+  /** Metadados de portfólio em `.dev/builderdev.json`. */
+  meta?: ProjectMeta;
+  /** Saúde derivada do projeto (nunca salva em arquivo). */
+  health?: ProjectHealth;
+  /** Consumo de apetite derivado (semanas), ou `null` sem marco/apetite ou pausado. */
+  appetite?: ProjectAppetite | null;
+  /** Tarefas legíveis em `.dev/tasks/*.md`. */
+  tasks?: TaskSummary[];
 }
 
 /** O que o card mostra da nota de retomada: a linha que diz onde parou e a confiança. */
@@ -209,6 +225,27 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     return missing.length ? [{ ref, gates: missing }] : [];
   });
 
+  const meta = readProjectMeta(dir);
+  const { tasks } = loadTasks(dir);
+  const planActivity = plans
+    .map((p) => p.lastStep)
+    .filter((d): d is string => Boolean(d))
+    .sort()
+    .at(-1) ?? null;
+  const health = deriveProjectHealth({
+    projectPriority: meta.projectPriority,
+    plans,
+    currentPlan,
+    lastActivity: planActivity,
+    now,
+  });
+  const appetite = deriveProjectAppetite({
+    projectPriority: meta.projectPriority,
+    startedAt: meta.startedAt,
+    apetite: meta.apetite,
+    now,
+  });
+
   return {
     plans,
     currentPlan,
@@ -223,6 +260,10 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     awaiting,
     auditGaps,
     lostTrailers: lostTrailers(dir, log),
+    meta,
+    health,
+    appetite,
+    tasks,
   };
 }
 

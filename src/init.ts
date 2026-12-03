@@ -3,9 +3,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SYNC_FILE, currentPlugin, recordInitial } from './sync';
 
-export const DEV_DIRS = ['.dev', '.dev/plans', '.dev/memory', '.dev/errors', '.dev/refs', '.dev/templates', '.dev/.local'];
+export const DEV_DIRS = ['.dev', '.dev/plans', '.dev/tasks', '.dev/memory', '.dev/errors', '.dev/refs', '.dev/templates', '.dev/.local'];
 /** Estado local e índices gerados pelo `builderdev reindex`: nunca vão para o git. */
-export const IGNORED = ['.dev/.local/', '.dev/memory/index.md', '.dev/errors/index.md', '.dev/refs/index.md'];
+export const IGNORED = ['.dev/.local/', '.dev/memory/index.md', '.dev/errors/index.md', '.dev/refs/index.md', '.dev/tasks/index.md'];
 
 /** Pasta `templates/` do plugin. Vale para `src/init.ts`, `dist/cli.js` e `dist/desktop/main.cjs`. */
 export function pluginTemplatesDir(): string {

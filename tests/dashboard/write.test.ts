@@ -125,4 +125,63 @@ describe('rotas de escrita do painel', { timeout: 30_000 }, () => {
     // Sem mudança, não há o que commitar.
     expect((await writeRoute(url('/meta/commit'), {}, ctx()))?.status).toBe(409);
   });
+
+  it('meta do projeto grava projectPriority, goal, apetite e startedAt em .dev/builderdev.json preservando sync; inválida dá 422/400', async () => {
+    const metaUrl = '/api/projects/meu%20projeto/meta';
+    const events: string[] = [];
+    const reply = await writeRoute(
+      metaUrl,
+      { projectPriority: 'foco', goal: 'Lançar torre', apetite: 4, startedAt: '2026-12-01' },
+      { ...ctx(), onWrite: ({ pathname }) => events.push(pathname) },
+    );
+    expect(reply).toEqual({
+      status: 200,
+      body: { projectPriority: 'foco', goal: 'Lançar torre', apetite: 4, startedAt: '2026-12-01' },
+    });
+    expect(events).toEqual([metaUrl]);
+
+    const raw = JSON.parse(readFileSync(join(project, '.dev/builderdev.json'), 'utf8')) as Record<string, unknown>;
+    expect(raw.version).toBe('0.2.0');
+    expect(raw.approval_since).toBe('2000-01-01');
+    expect(raw.projectPriority).toBe('foco');
+
+    expect((await writeRoute(metaUrl, { projectPriority: 'desconhecida' }, ctx()))?.status).toBe(422);
+    expect((await writeRoute(metaUrl, { apetite: 0 }, ctx()))?.status).toBe(422);
+    expect((await writeRoute(metaUrl, { apetite: 53 }, ctx()))?.status).toBe(422);
+    expect((await writeRoute(metaUrl, { apetite: '4' }, ctx()))?.status).toBe(400);
+    expect((await writeRoute(metaUrl, { startedAt: '2026-02-30' }, ctx()))?.status).toBe(422);
+    expect((await writeRoute(metaUrl, {}, ctx()))?.status).toBe(400);
+    expect((await writeRoute('/api/projects/sem%20bd/meta', { projectPriority: 'foco' }, ctx()))?.status).toBe(404);
+  });
+
+  it('writeRoute de tarefas aplica regras de painel, 403 para agente, 409 em transição ilegal e 404 em ausente', async () => {
+    const baseUrl = '/api/projects/meu%20projeto/tasks';
+    const created = await writeRoute(
+      baseUrl,
+      { title: 'Revisar card', status: 'em-andamento', owner: 'agente', urgency: 'alta', importance: 'alta' },
+      ctx(),
+    );
+    expect(created?.status).toBe(201);
+    const id = (created?.body as { task: { id: string } }).task.id;
+
+    // Agente em em-andamento não pode pular direto para concluida nem entrar em aguardando-validacao pelo painel
+    expect((await writeRoute(`${baseUrl}/${id}`, { status: 'concluida' }, ctx()))?.status).toBe(409);
+    expect((await writeRoute(`${baseUrl}/${id}`, { status: 'aguardando-validacao' }, ctx()))?.status).toBe(409);
+
+    // Sem motivo na revisão rejeitada dá 400
+    expect((await writeRoute(`${baseUrl}/${id}/review`, { action: 'reject', motivo: '  ' }, ctx()))?.status).toBe(400);
+    // Fora de aguardando-validacao dá 409
+    expect((await writeRoute(`${baseUrl}/${id}/review`, { action: 'approve' }, ctx()))?.status).toBe(409);
+
+    // Sessão de agente não pode revisar nem concluir no batch ou atualização
+    for (const key of AGENT_ENV) {
+      const agent = { root, env: { [key]: '1' } as NodeJS.ProcessEnv };
+      expect((await writeRoute(`${baseUrl}/${id}`, { status: 'concluida' }, agent))?.status, key).toBe(403);
+      expect((await writeRoute(`${baseUrl}/${id}/review`, { action: 'approve' }, agent))?.status, key).toBe(403);
+      expect((await writeRoute(`${baseUrl}/batch`, { ids: [id], action: 'archive' }, agent))?.status, key).toBe(403);
+    }
+
+    // Tarefa inexistente dá 404
+    expect((await writeRoute(`${baseUrl}/nao-existe`, { title: 'x' }, ctx()))?.status).toBe(404);
+  });
 });

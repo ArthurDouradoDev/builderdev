@@ -255,6 +255,13 @@ Aplicar os tokens e componentes base da identidade Superfície ao painel real, e
 - (auto) Comparação Playwright da casca expandida, recolhida (`64px`), paleta `Ctrl K` e Configurações nos dois temas contra o protótipo.
 - (humano) Alternar tema Claro/Escuro/Sistema e recolher o trilho com `[` confirmando persistência ao reabrir.
 
+### Resumo de passagem
+
+- **Estado do código (commits `776821e`, `f8f998a`):** Identidade **Superfície** aplicada em `src/dashboard/ui/` (`styles.css`, `index.html`, `icons.ts`, `shell-model.ts`, `shell.ts`, `palette.ts`, `overlays.ts`, `onboarding.ts`, `config-page.ts`, `router.ts`, `main.ts`) com 63/63 tokens idênticos ao protótipo nos temas claro e escuro, CSP estrita `'self'` sem fontes externas nem inline styles, trilho `248px`/`64px` com `#rail-tip` flutuante, rodapé contínuo `46px` (`+ Delegar` desabilitado), paleta `Ctrl K`, onboarding de pasta raiz e Configurações responsivas a partir de `960px`.
+- **Decisões e armadilhas:** Lógica pura de roteamento/paleta isolada em `shell-model.ts` para testes sem DOM; `renderCurrentView()` ativa `#v-plano` tanto para `project` quanto para `plan` mantendo `Carteira` ativa no menu; `refreshHome(force)` usa `scanGen` contra race conditions na troca de `rootDir`; atalhos globais são bloqueados sob modais/onboarding; `.bar` legado foi escopado para não colidir com `<header class="bar">`.
+- **Detalhes QA registrados:** `color-scheme` em `[data-theme]`, duplo POST ao editar WIP e clicar Aplicar, quebra de linha na paleta com `rootDir` longo, restauração do input `#cfg-root` após erro 422 / título `"Projeto"` no acesso direto a `#/config`, e `hoje $0,00` vs `US$ 0,00` no rodapé.
+- **Arquivos-chave:** `src/dashboard/ui/styles.css`, `src/dashboard/ui/main.ts`, `src/dashboard/ui/shell.ts`, `src/dashboard/ui/shell-model.ts`, `src/dashboard/ui/overlays.ts`, `src/dashboard/ui/config-page.ts`, `tests/dashboard/torre-regressions.test.ts`.
+
 ## f3 · Modelo .dev/tasks/, CLI e metadados de projeto
 
 ### Objetivo

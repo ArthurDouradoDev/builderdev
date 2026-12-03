@@ -5,6 +5,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { HOOK_NAMES, hookStatus, installHook, type HookName } from './git/hooks-install';
 import { ensureIgnored, missingIgnoreRules, pluginTemplatesDir } from './init';
 import { ProjectError } from './plan/find';
+import type { ProjectPriority } from './project-meta';
 
 /** Versão do plugin e hashes do que ele entregou ao projeto. Versionado: as cópias também são. */
 export const SYNC_FILE = '.dev/builderdev.json';
@@ -22,8 +23,27 @@ export interface SyncRecord {
    * conta como concluída; sem o campo, toda fase entregue conta como concluída, como antes de a aprovação existir.
    */
   approval_since?: string;
+  /** Metadados de portfólio do projeto preservados pelo sync. */
+  projectPriority?: ProjectPriority;
+  goal?: string | null;
+  apetite?: number | null;
+  startedAt?: string | null;
   /** Hash do que o plugin entregou para cada item, não do que está no disco. */
   managed: Record<string, string>;
+  /** Campos extras do JSON preservados ao reescrever `.dev/builderdev.json`. */
+  [key: string]: unknown;
+}
+
+const SYNC_CORE_KEYS = new Set(['version', 'synced', 'approval_since', 'managed']);
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function extraRecordFields(data: Record<string, unknown>): Record<string, unknown> {
+  const extra: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (SYNC_CORE_KEYS.has(key) || FORBIDDEN_KEYS.has(key) || value === undefined) continue;
+    extra[key] = value;
+  }
+  return extra;
 }
 
 export interface Plugin {
@@ -52,16 +72,20 @@ export function readSyncRecord(root: string): SyncRecord | null {
   const file = join(root, SYNC_FILE);
   if (!existsSync(file)) return null;
   try {
-    const data = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')) as Partial<SyncRecord>;
+    const raw = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')) as unknown;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const data = raw as Partial<SyncRecord>;
     const managed: Record<string, string> = {};
-    if (data.managed && typeof data.managed === 'object') {
+    if (data.managed && typeof data.managed === 'object' && !Array.isArray(data.managed)) {
       for (const [key, hash] of Object.entries(data.managed)) if (typeof hash === 'string') managed[key] = hash;
     }
     const since = typeof data.approval_since === 'string' && ISO_DAY.test(data.approval_since) ? data.approval_since : undefined;
+    const extra = extraRecordFields(raw as Record<string, unknown>);
     return {
       version: typeof data.version === 'string' ? data.version : null,
       synced: typeof data.synced === 'string' ? data.synced : '',
       ...(since ? { approval_since: since } : {}),
+      ...extra,
       managed,
     };
   } catch {
@@ -225,7 +249,14 @@ export function applySync(root: string, plugin = currentPlugin(), { keep = [], n
   // `synced` só muda quando algo muda: rodar de novo sem novidade não toca no arquivo versionado.
   const changed = !record || record.version !== version || JSON.stringify(sortKeys(record.managed)) !== JSON.stringify(sorted);
   if (changed || !record.approval_since) {
-    writeRecord(root, { version, synced: changed ? localDate(now) : record.synced, approval_since: approvalSince, managed: sorted });
+    const preserved = record ? extraRecordFields(record) : {};
+    writeRecord(root, {
+      ...preserved,
+      version,
+      synced: changed ? localDate(now) : record.synced,
+      approval_since: approvalSince,
+      managed: sorted,
+    });
     if (changed) actions.push(`${column(record ? 'atualizado' : 'criado')}${SYNC_FILE} (${version ?? 'versão pendente'})`);
     if (!record?.approval_since) {
       const day = approvalSince.split('-').reverse().join('/');
@@ -266,7 +297,11 @@ function writeRecord(root: string, record: SyncRecord): void {
   mkdirSync(dirname(file), { recursive: true });
   // Ordem fixa das chaves, com `managed` no fim, para o diff do arquivo versionado ficar pequeno.
   const { version, synced, approval_since, managed } = record;
-  writeFileSync(file, `${JSON.stringify({ version, synced, ...(approval_since ? { approval_since } : {}), managed }, null, 2)}\n`);
+  const extra = extraRecordFields(record);
+  writeFileSync(
+    file,
+    `${JSON.stringify({ version, synced, ...(approval_since ? { approval_since } : {}), ...extra, managed }, null, 2)}\n`,
+  );
 }
 
 function sortKeys(map: Record<string, string>): Record<string, string> {

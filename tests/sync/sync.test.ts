@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { init, pluginTemplatesDir } from '../../src/init';
+import { readProjectMeta, writeProjectMeta } from '../../src/project-meta';
 import {
   CLAUDE_FILE,
   SYNC_FILE,
@@ -248,7 +249,10 @@ describe('applySync', { timeout: 30_000 }, () => {
 
     const { actions } = applySync(root, v1, { now: NOW });
 
-    expect(actions).toEqual([`criado      ${TEMPLATE_FILE}`, 'atualizado  .gitignore (.dev/memory/index.md, .dev/errors/index.md, .dev/refs/index.md)']);
+    expect(actions).toEqual([
+      `criado      ${TEMPLATE_FILE}`,
+      'atualizado  .gitignore (.dev/memory/index.md, .dev/errors/index.md, .dev/refs/index.md, .dev/tasks/index.md)',
+    ]);
     expect(readFileSync(join(root, TEMPLATE_FILE), 'utf8')).toBe('template v1\n');
   });
 
@@ -273,6 +277,51 @@ describe('applySync', { timeout: 30_000 }, () => {
     const v1 = writePlugin('0.2.0');
     init(root, v1.templatesDir);
     expect(readSyncRecord(root)?.approval_since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('preserva projectPriority, goal, apetite, startedAt e campos extras durante applySync', () => {
+    projectOnV1();
+    const saved = writeProjectMeta(root, {
+      projectPriority: 'foco',
+      goal: 'Fechar v5',
+      apetite: 6,
+      startedAt: '2026-11-20',
+    });
+    expect(saved).toEqual({
+      projectPriority: 'foco',
+      goal: 'Fechar v5',
+      apetite: 6,
+      startedAt: '2026-11-20',
+    });
+    const raw = JSON.parse(readFileSync(join(root, SYNC_FILE), 'utf8')) as Record<string, unknown>;
+    raw.customNote = 'mantido';
+    writeFileSync(join(root, SYNC_FILE), `${JSON.stringify(raw, null, 2)}\n`);
+
+    const v2 = writePlugin('0.3.0', { plan: 'template v2\n' });
+    applySync(root, v2, { now: NOW });
+
+    const after = JSON.parse(readFileSync(join(root, SYNC_FILE), 'utf8')) as Record<string, unknown>;
+    expect(after.version).toBe('0.3.0');
+    expect(after.projectPriority).toBe('foco');
+    expect(after.goal).toBe('Fechar v5');
+    expect(after.apetite).toBe(6);
+    expect(after.startedAt).toBe('2026-11-20');
+    expect(after.customNote).toBe('mantido');
+    expect(readProjectMeta(root)).toEqual(saved);
+  });
+
+  it('writeProjectMeta valida campos estritamente e readProjectMeta aplica padrões', () => {
+    expect(readProjectMeta(root)).toEqual({
+      projectPriority: 'ativo',
+      goal: null,
+      apetite: null,
+      startedAt: null,
+    });
+    expect(() => writeProjectMeta(root, { projectPriority: 'urgente' as never })).toThrow(/projectPriority inválido/);
+    expect(() => writeProjectMeta(root, { apetite: 0 })).toThrow(/apetite/);
+    expect(() => writeProjectMeta(root, { apetite: 53 })).toThrow(/apetite/);
+    expect(() => writeProjectMeta(root, { apetite: 2.5 })).toThrow(/apetite/);
+    expect(() => writeProjectMeta(root, { startedAt: '2026-02-30' })).toThrow(/startedAt/);
   });
 });
 

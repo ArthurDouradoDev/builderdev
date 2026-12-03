@@ -78,7 +78,16 @@ function collectDeliveries(scan: Scan): AwaitingNotice[] {
     key: `phase:${item.project}/${item.plan}/${item.phase}:${item.deliveredAt}`,
     label: `${item.project} · ${item.plan}/${item.phase}${item.title ? ` (${item.title})` : ''}`,
   }));
-  const tasks = statusHooks.getAwaitingTasks?.(scan) ?? [];
+  const tasks: AwaitingNotice[] = statusHooks.getAwaitingTasks
+    ? statusHooks.getAwaitingTasks(scan)
+    : scan.projects.flatMap((p) =>
+        (p.builderdev?.tasks ?? [])
+          .filter((t) => t.status === 'aguardando-validacao')
+          .map((t) => ({
+            key: `task:${p.name}/${t.id}:${t.updated ?? t.created}`,
+            label: `${p.name} · tarefa ${t.id} (${t.title})`,
+          })),
+      );
   return [...phases, ...tasks];
 }
 
@@ -313,6 +322,9 @@ if (gotSingleInstanceLock) {
       onConfigChange(updated) {
         applyAutoLaunchSetting(updated.openAtLogin);
         tray?.update(awaitingCount, updated.openAtLogin);
+        void pollStatus(false);
+      },
+      onWrite() {
         void pollStatus(false);
       },
     });

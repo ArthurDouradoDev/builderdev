@@ -44,9 +44,9 @@ var require_identity = __commonJS({
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap4 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap5 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
-    var isScalar4 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isScalar5 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
     var isSeq2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
@@ -68,7 +68,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    var hasAnchor = (node) => (isScalar4(node) || isCollection(node)) && !!node.anchor;
+    var hasAnchor = (node) => (isScalar5(node) || isCollection(node)) && !!node.anchor;
     exports2.ALIAS = ALIAS;
     exports2.DOC = DOC;
     exports2.MAP = MAP;
@@ -80,10 +80,10 @@ var require_identity = __commonJS({
     exports2.isAlias = isAlias;
     exports2.isCollection = isCollection;
     exports2.isDocument = isDocument;
-    exports2.isMap = isMap4;
+    exports2.isMap = isMap5;
     exports2.isNode = isNode;
     exports2.isPair = isPair;
-    exports2.isScalar = isScalar4;
+    exports2.isScalar = isScalar5;
     exports2.isSeq = isSeq2;
   }
 });
@@ -1501,7 +1501,7 @@ var require_stringify = __commonJS({
         props.push(doc.directives.tagString(tag));
       return props.join(" ");
     }
-    function stringify(item, ctx, onComment, onChompKeep) {
+    function stringify3(item, ctx, onComment, onChompKeep) {
       if (identity.isPair(item))
         return item.toString(ctx, onComment, onChompKeep);
       if (identity.isAlias(item)) {
@@ -1530,7 +1530,7 @@ var require_stringify = __commonJS({
 ${ctx.indent}${str}`;
     }
     exports2.createStringifyContext = createStringifyContext;
-    exports2.stringify = stringify;
+    exports2.stringify = stringify3;
   }
 });
 
@@ -1540,7 +1540,7 @@ var require_stringifyPair = __commonJS({
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
-    var stringify = require_stringify();
+    var stringify3 = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyPair({ key: key2, value }, ctx, onComment, onChompKeep) {
       const { allNullValues, doc, indent, indentStep, options: { commentString, indentSeq, simpleKeys } } = ctx;
@@ -1562,7 +1562,7 @@ var require_stringifyPair = __commonJS({
       });
       let keyCommentDone = false;
       let chompKeep = false;
-      let str = stringify.stringify(key2, ctx, () => keyCommentDone = true, () => chompKeep = true);
+      let str = stringify3.stringify(key2, ctx, () => keyCommentDone = true, () => chompKeep = true);
       if (!explicitKey && !ctx.inFlow && str.length > 1024) {
         if (simpleKeys)
           throw new Error("With simple keys, single line scalar must not span more than 1024 characters");
@@ -1614,7 +1614,7 @@ ${indent}:`;
         ctx.indent = ctx.indent.substring(2);
       }
       let valueCommentDone = false;
-      const valueStr = stringify.stringify(value, ctx, () => valueCommentDone = true, () => chompKeep = true);
+      const valueStr = stringify3.stringify(value, ctx, () => valueCommentDone = true, () => chompKeep = true);
       let ws = " ";
       if (keyComment || vsb || vcb) {
         ws = vsb ? "\n" : "";
@@ -1755,7 +1755,7 @@ var require_addPairToJSMap = __commonJS({
     "use strict";
     var log = require_log();
     var merge = require_merge();
-    var stringify = require_stringify();
+    var stringify3 = require_stringify();
     var identity = require_identity();
     var toJS = require_toJS();
     function addPairToJSMap(ctx, map, { key: key2, value }) {
@@ -1791,7 +1791,7 @@ var require_addPairToJSMap = __commonJS({
       if (typeof jsKey !== "object")
         return String(jsKey);
       if (identity.isNode(key2) && ctx?.doc) {
-        const strCtx = stringify.createStringifyContext(ctx.doc, {});
+        const strCtx = stringify3.createStringifyContext(ctx.doc, {});
         strCtx.anchors = /* @__PURE__ */ new Set();
         for (const node of ctx.anchors.keys())
           strCtx.anchors.add(node.anchor);
@@ -1858,12 +1858,12 @@ var require_stringifyCollection = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyCollection.js"(exports2) {
     "use strict";
     var identity = require_identity();
-    var stringify = require_stringify();
+    var stringify3 = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyCollection(collection, ctx, options) {
       const flow = ctx.inFlow ?? collection.flow;
-      const stringify2 = flow ? stringifyFlowCollection : stringifyBlockCollection;
-      return stringify2(collection, ctx, options);
+      const stringify4 = flow ? stringifyFlowCollection : stringifyBlockCollection;
+      return stringify4(collection, ctx, options);
     }
     function stringifyBlockCollection({ comment, items }, ctx, { blockItemPrefix, flowChars, itemIndent, onChompKeep, onComment }) {
       const { indent, options: { commentString } } = ctx;
@@ -1888,7 +1888,7 @@ var require_stringifyCollection = __commonJS({
           }
         }
         chompKeep = false;
-        let str2 = stringify.stringify(item, itemCtx, () => comment2 = null, () => chompKeep = true);
+        let str2 = stringify3.stringify(item, itemCtx, () => comment2 = null, () => chompKeep = true);
         if (comment2)
           str2 += stringifyComment.lineComment(str2, itemIndent, commentString(comment2));
         if (chompKeep && comment2)
@@ -1955,7 +1955,7 @@ ${indent}${line}` : "\n";
         }
         if (comment)
           reqNewline = true;
-        let str = stringify.stringify(item, itemCtx, () => comment = null);
+        let str = stringify3.stringify(item, itemCtx, () => comment = null);
         reqNewline || (reqNewline = lines.length > linesAtValue || str.includes("\n"));
         if (i < items.length - 1) {
           str += ",";
@@ -3316,7 +3316,7 @@ var require_stringifyDocument = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyDocument.js"(exports2) {
     "use strict";
     var identity = require_identity();
-    var stringify = require_stringify();
+    var stringify3 = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyDocument(doc, options) {
       const lines = [];
@@ -3331,7 +3331,7 @@ var require_stringifyDocument = __commonJS({
       }
       if (hasDirectives)
         lines.push("---");
-      const ctx = stringify.createStringifyContext(doc, options);
+      const ctx = stringify3.createStringifyContext(doc, options);
       const { commentString } = ctx.options;
       if (doc.commentBefore) {
         if (lines.length !== 1)
@@ -3353,7 +3353,7 @@ var require_stringifyDocument = __commonJS({
           contentComment = doc.contents.comment;
         }
         const onChompKeep = contentComment ? void 0 : () => chompKeep = true;
-        let body = stringify.stringify(doc.contents, ctx, () => contentComment = null, onChompKeep);
+        let body = stringify3.stringify(doc.contents, ctx, () => contentComment = null, onChompKeep);
         if (contentComment)
           body += stringifyComment.lineComment(body, "", commentString(contentComment));
         if ((body[0] === "|" || body[0] === ">") && lines[lines.length - 1] === "---") {
@@ -3361,7 +3361,7 @@ var require_stringifyDocument = __commonJS({
         } else
           lines.push(body);
       } else {
-        lines.push(stringify.stringify(doc.contents, ctx));
+        lines.push(stringify3.stringify(doc.contents, ctx));
       }
       if (doc.directives?.docEnd) {
         if (doc.comment) {
@@ -4192,9 +4192,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap4 = fc.start.source === "{";
-      const fcName = isMap4 ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap4 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const isMap5 = fc.start.source === "{";
+      const fcName = isMap5 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap5 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -4230,7 +4230,7 @@ var require_resolve_flow_collection = __commonJS({
             offset = props.end;
             continue;
           }
-          if (!isMap4 && ctx.options.strict && utilContainsNewline.containsNewline(key2))
+          if (!isMap5 && ctx.options.strict && utilContainsNewline.containsNewline(key2))
             onError(
               key2,
               // checked by containsNewline()
@@ -4270,7 +4270,7 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap4 && !sep2 && !props.found) {
+        if (!isMap5 && !sep2 && !props.found) {
           const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
@@ -4293,7 +4293,7 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap4 && !props.found && ctx.options.strict) {
+            if (!isMap5 && !props.found && ctx.options.strict) {
               if (sep2)
                 for (const st of sep2) {
                   if (st === valueProps.found)
@@ -4325,7 +4325,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap4) {
+          if (isMap5) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -4341,7 +4341,7 @@ var require_resolve_flow_collection = __commonJS({
           offset = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap4 ? "}" : "]";
+      const expectedEnd = isMap5 ? "}" : "]";
       const [ce, ...ee] = fc.end;
       let cePos = offset;
       if (ce?.source === expectedEnd)
@@ -5497,7 +5497,7 @@ var require_cst_scalar = __commonJS({
 var require_cst_stringify = __commonJS({
   "node_modules/yaml/dist/parse/cst-stringify.js"(exports2) {
     "use strict";
-    var stringify = (cst) => "type" in cst ? stringifyToken(cst) : stringifyItem(cst);
+    var stringify3 = (cst) => "type" in cst ? stringifyToken(cst) : stringifyItem(cst);
     function stringifyToken(token) {
       switch (token.type) {
         case "block-scalar": {
@@ -5550,7 +5550,7 @@ var require_cst_stringify = __commonJS({
         res += stringifyToken(value);
       return res;
     }
-    exports2.stringify = stringify;
+    exports2.stringify = stringify3;
   }
 });
 
@@ -5628,7 +5628,7 @@ var require_cst = __commonJS({
     var FLOW_END = "";
     var SCALAR = "";
     var isCollection = (token) => !!token && "items" in token;
-    var isScalar4 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    var isScalar5 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
     function prettyToken(token) {
       switch (token) {
         case BOM:
@@ -5712,7 +5712,7 @@ var require_cst = __commonJS({
     exports2.FLOW_END = FLOW_END;
     exports2.SCALAR = SCALAR;
     exports2.isCollection = isCollection;
-    exports2.isScalar = isScalar4;
+    exports2.isScalar = isScalar5;
     exports2.prettyToken = prettyToken;
     exports2.tokenType = tokenType;
   }
@@ -6311,7 +6311,7 @@ var require_lexer = __commonJS({
 var require_line_counter = __commonJS({
   "node_modules/yaml/dist/parse/line-counter.js"(exports2) {
     "use strict";
-    var LineCounter4 = class {
+    var LineCounter5 = class {
       constructor() {
         this.lineStarts = [];
         this.addNewLine = (offset) => this.lineStarts.push(offset);
@@ -6334,7 +6334,7 @@ var require_line_counter = __commonJS({
         };
       }
     };
-    exports2.LineCounter = LineCounter4;
+    exports2.LineCounter = LineCounter5;
   }
 });
 
@@ -7242,7 +7242,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument4(source, options = {}) {
+    function parseDocument5(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7268,7 +7268,7 @@ var require_public_api = __commonJS({
       } else if (options === void 0 && reviver && typeof reviver === "object") {
         options = reviver;
       }
-      const doc = parseDocument4(src, options);
+      const doc = parseDocument5(src, options);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -7280,7 +7280,7 @@ var require_public_api = __commonJS({
       }
       return doc.toJS(Object.assign({ reviver: _reviver }, options));
     }
-    function stringify(value, replacer, options) {
+    function stringify3(value, replacer, options) {
       let _replacer = null;
       if (typeof replacer === "function" || Array.isArray(replacer)) {
         _replacer = replacer;
@@ -7304,8 +7304,8 @@ var require_public_api = __commonJS({
     }
     exports2.parse = parse;
     exports2.parseAllDocuments = parseAllDocuments;
-    exports2.parseDocument = parseDocument4;
-    exports2.stringify = stringify;
+    exports2.parseDocument = parseDocument5;
+    exports2.stringify = stringify3;
   }
 });
 
@@ -7365,14 +7365,14 @@ var require_dist = __commonJS({
 var main_exports = {};
 module.exports = __toCommonJS(main_exports);
 var import_electron2 = require("electron");
-var import_node_fs16 = require("node:fs");
-var import_node_path17 = require("node:path");
+var import_node_fs20 = require("node:fs");
+var import_node_path21 = require("node:path");
 
 // src/dashboard/server.ts
-var import_node_crypto2 = require("node:crypto");
+var import_node_crypto3 = require("node:crypto");
 var import_promises3 = require("node:fs/promises");
 var import_node_http = require("node:http");
-var import_node_path15 = require("node:path");
+var import_node_path19 = require("node:path");
 
 // src/plan/find.ts
 var import_node_fs2 = require("node:fs");
@@ -7564,105 +7564,14 @@ function isDir(path) {
   return (0, import_node_fs2.existsSync)(path) && (0, import_node_fs2.statSync)(path).isDirectory();
 }
 
-// src/user-config.ts
-var import_node_crypto = require("node:crypto");
-var import_node_fs3 = require("node:fs");
-var import_node_os = require("node:os");
-var import_node_path2 = require("node:path");
-var THEME_MODES = ["light", "dark", "auto"];
-var EDITORS = ["code", "cursor", "zed"];
-var TERMINALS = ["wt", "powershell"];
-var DEFAULT_WIP_LIMIT = { foco: 2, ativo: 3 };
-function defaultRootDir() {
-  return (0, import_node_path2.join)((0, import_node_os.homedir)(), "Desktop", "Projetos");
-}
-function defaultUserConfig() {
-  return {
-    rootDir: defaultRootDir(),
-    onboardingDone: false,
-    theme: "auto",
-    railCollapsed: false,
-    wipLimit: { ...DEFAULT_WIP_LIMIT },
-    editor: "code",
-    terminal: "wt",
-    openAtLogin: false
-  };
-}
-function resolveConfigDir(configDir, env = process.env) {
-  const override = env.BUILDERDEV_CONFIG_DIR?.trim();
-  if (override) return (0, import_node_path2.resolve)(override);
-  const explicit = configDir?.trim();
-  if (explicit) return (0, import_node_path2.resolve)(explicit);
-  return (0, import_node_path2.join)((0, import_node_os.homedir)(), ".builderdev");
-}
-function userConfigPath(configDir, env = process.env) {
-  return (0, import_node_path2.join)(resolveConfigDir(configDir, env), "config.json");
-}
-function isOneOf(value, allowed) {
-  return typeof value === "string" && allowed.includes(value);
-}
-function isValidWipValue(value) {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1;
-}
-function normalizeUserConfig(raw) {
-  const config = defaultUserConfig();
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return config;
-  const data = raw;
-  if (typeof data.rootDir === "string" && data.rootDir.trim()) config.rootDir = data.rootDir.trim();
-  if (typeof data.onboardingDone === "boolean") config.onboardingDone = data.onboardingDone;
-  if (isOneOf(data.theme, THEME_MODES)) config.theme = data.theme;
-  if (typeof data.railCollapsed === "boolean") config.railCollapsed = data.railCollapsed;
-  if (isOneOf(data.editor, EDITORS)) config.editor = data.editor;
-  if (isOneOf(data.terminal, TERMINALS)) config.terminal = data.terminal;
-  if (typeof data.openAtLogin === "boolean") config.openAtLogin = data.openAtLogin;
-  if (data.wipLimit && typeof data.wipLimit === "object" && !Array.isArray(data.wipLimit)) {
-    const wip = data.wipLimit;
-    if (isValidWipValue(wip.foco)) config.wipLimit.foco = wip.foco;
-    if (isValidWipValue(wip.ativo)) config.wipLimit.ativo = wip.ativo;
-  }
-  return config;
-}
-function readUserConfig(configDir, env = process.env) {
-  const file = userConfigPath(configDir, env);
-  if (!(0, import_node_fs3.existsSync)(file)) return defaultUserConfig();
-  try {
-    const raw = (0, import_node_fs3.readFileSync)(file, "utf8").replace(/^\uFEFF/, "");
-    return normalizeUserConfig(JSON.parse(raw));
-  } catch {
-    return defaultUserConfig();
-  }
-}
-function writeUserConfig(config, configDir, env = process.env) {
-  const normalized = normalizeUserConfig(config);
-  const dir = resolveConfigDir(configDir, env);
-  const file = (0, import_node_path2.join)(dir, "config.json");
-  (0, import_node_fs3.mkdirSync)(dir, { recursive: true });
-  const tmp = (0, import_node_path2.join)(dir, `.config-${process.pid}-${(0, import_node_crypto.randomBytes)(6).toString("hex")}.tmp`);
-  try {
-    (0, import_node_fs3.writeFileSync)(tmp, `${JSON.stringify(normalized, null, 2)}
-`, "utf8");
-    (0, import_node_fs3.renameSync)(tmp, file);
-  } catch (err) {
-    (0, import_node_fs3.rmSync)(tmp, { force: true });
-    throw err;
-  }
-  return normalized;
-}
-function updateUserConfig(patch, configDir, env = process.env) {
-  const current = readUserConfig(configDir, env);
-  const merged = {
-    ...current,
-    ...patch,
-    wipLimit: {
-      ...current.wipLimit,
-      ...patch.wipLimit ?? {}
-    }
-  };
-  return writeUserConfig(merged, configDir, env);
-}
-
-// src/dashboard/plan-view.ts
+// src/tasks/store.ts
+var import_node_fs11 = require("node:fs");
 var import_node_path10 = require("node:path");
+var import_yaml4 = __toESM(require_dist(), 1);
+
+// src/plan/approve.ts
+var import_node_fs8 = require("node:fs");
+var import_node_path7 = require("node:path");
 
 // src/git/log.ts
 var import_node_child_process = require("node:child_process");
@@ -7689,7 +7598,7 @@ function git(args, cwd) {
 }
 var GIT_ASYNC_TIMEOUT_MS = 1e4;
 function gitAsync(args, cwd, env) {
-  return new Promise((resolve8, reject) => {
+  return new Promise((resolve9, reject) => {
     (0, import_node_child_process.execFile)(
       "git",
       args,
@@ -7702,7 +7611,7 @@ function gitAsync(args, cwd, env) {
         env: env && { ...process.env, ...env }
       },
       (err, stdout, stderr) => {
-        if (!err) return resolve8(stdout);
+        if (!err) return resolve9(stdout);
         const reason = err.killed ? `tempo esgotado (${GIT_ASYNC_TIMEOUT_MS / 1e3} s)` : gitReason({ stderr, message: err.message });
         reject(new GitError(`git ${args[0]}: ${reason}`, args));
       }
@@ -7847,41 +7756,13 @@ function lostTrailers(cwd, log) {
   return out;
 }
 
-// src/hooks/common.ts
-var METRICS_FILE = ".dev/.local/metrics.jsonl";
-function textList(value) {
-  if (typeof value === "string") return value.trim() ? [value.trim()] : [];
-  return Array.isArray(value) ? value.filter((v) => typeof v === "string" && v.trim() !== "").map((v) => v.trim()) : [];
-}
-
-// src/plan/gates.ts
-var GATES = ["seguranca", "performance", "design", "ux"];
-function isGate(value) {
-  return GATES.some((gate) => gate === value);
-}
-function phaseGates(value) {
-  return Array.isArray(value) ? [...new Set(value.filter(isGate))] : [];
-}
-var SECURITY_PATH = /(?:^|[\/._\s-])(?:authz?|authentication|authorization|autenticacao|autorizacao|oauth\d*|login|sessions?|sessao|sessoes|tokens?|sql|migrate|migrations?|migracao|migracoes|api)(?=$|[\/._\s-])/;
-var DESIGN_PATH = /(?:^|[\/._\s-])(?:components?|componentes?|styles?|estilos?|pages?|paginas?|ui)(?=$|[\/._\s-])|\.(?:css|scss|sass|less|vue|svelte)$/;
-function suggestGates(files) {
-  const paths = files.map((file) => file.replace(/\\/g, "/").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().normalize("NFD").replace(new RegExp("\\p{M}", "gu"), ""));
-  const gates = [];
-  if (paths.some((path) => SECURITY_PATH.test(path))) gates.push("seguranca");
-  if (paths.some((path) => DESIGN_PATH.test(path))) gates.push("design");
-  return gates;
-}
-function missingGateAudits(gates, audit) {
-  const recorded = new Set(audit?.split("\xB7").flatMap((item) => {
-    const match = /^(\w+)(?:\s*:\s*|\s+)([^\s:].*)$/i.exec(item.trim());
-    return match && match[2] !== "<resultado>" ? [match[1].toLowerCase()] : [];
-  }));
-  return gates.filter((gate) => !recorded.has(gate));
-}
+// src/state.ts
+var import_node_fs7 = require("node:fs");
+var import_node_path6 = require("node:path");
 
 // src/plan/notes.ts
-var import_node_fs4 = require("node:fs");
-var import_node_path3 = require("node:path");
+var import_node_fs3 = require("node:fs");
+var import_node_path2 = require("node:path");
 var NOTE_LINE_MAX = 200;
 var NOTES_DIR = ".dev/.local/notes";
 var NOTE_PREFIXES = [
@@ -7983,145 +7864,18 @@ function noteHeadline(note) {
   return note.rejected ? `rejeitada: ${note.rejected}` : note.stopped || note.next || "";
 }
 function readResumeNote(root, plan, phase) {
-  const file = (0, import_node_path3.join)(root, notePath(plan, phase));
-  if (!(0, import_node_fs4.existsSync)(file)) return null;
+  const file = (0, import_node_path2.join)(root, notePath(plan, phase));
+  if (!(0, import_node_fs3.existsSync)(file)) return null;
   try {
-    return parseResumeNote((0, import_node_fs4.readFileSync)(file, "utf8"));
+    return parseResumeNote((0, import_node_fs3.readFileSync)(file, "utf8"));
   } catch {
     return null;
   }
 }
 
-// src/plan/pace.ts
-var DAY_MS = 24 * 60 * 60 * 1e3;
-var PACE_SAMPLE = 10;
-var PACE_MIN = 3;
-var DEADLINE_LABEL = {
-  concluido: "conclu\xEDdo",
-  "sem-meta": "sem meta",
-  "no-prazo": "no prazo",
-  "em-risco": "em risco",
-  atrasado: "atrasado",
-  "sem-historico": "sem hist\xF3rico"
-};
-var delivered = (phase) => phase.status === "concluida" || phase.status === "entregue";
-function dayStart(day) {
-  return day === null ? Number.NaN : Date.parse(`${day}T00:00:00Z`);
-}
-function phaseDurations(plans, dates) {
-  const out = [];
-  for (const plan of plans) {
-    const ends = /* @__PURE__ */ new Map();
-    for (const phase of plan.phases) {
-      if (!delivered(phase)) continue;
-      const times = phase.commits.map((hash) => Date.parse(dates.get(hash) ?? "")).filter(Number.isFinite);
-      if (times.length) ends.set(phase.id, Math.min(...times));
-    }
-    for (const phase of plan.phases) {
-      const end = ends.get(phase.id);
-      if (end === void 0) continue;
-      const starts = phase.dependsOn.length ? phase.dependsOn.map((dep) => ends.get(dep) ?? Number.NaN) : [dayStart(plan.created)];
-      const start = Math.max(...starts);
-      if (!Number.isFinite(start) || start > end) continue;
-      out.push({ plan: plan.id, phase: phase.id, end: new Date(end).toISOString(), days: (end - start) / DAY_MS });
-    }
-  }
-  return out;
-}
-function projectPace(durations) {
-  const recent = [...durations].sort((a, b) => Date.parse(b.end) - Date.parse(a.end)).slice(0, PACE_SAMPLE);
-  if (recent.length < PACE_MIN) return null;
-  const days = recent.map((d) => d.days).sort((a, b) => a - b);
-  const middle = days.length >> 1;
-  return days.length % 2 ? days[middle] : (days[middle - 1] + days[middle]) / 2;
-}
-function forecast(plan, pace, active, now) {
-  if (pace === null) return null;
-  let days = 0;
-  let pending = 0;
-  for (const phase of plan.phases) {
-    if (delivered(phase)) continue;
-    pending++;
-    if (phase.status === "ativa" && active?.plan === plan.id && active.phase === phase.id) {
-      const started = Date.parse(active.startedAt);
-      const elapsed = Number.isFinite(started) ? Math.max(0, (now.getTime() - started) / DAY_MS) : 0;
-      days += Math.max(0, pace - elapsed);
-    } else {
-      days += pace;
-    }
-  }
-  return pending ? new Date(now.getTime() + days * DAY_MS).toISOString() : null;
-}
-function localDay(date) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-function deadlineStatus(plan, forecastAt, now) {
-  if (plan.phases.length && plan.phases.every((p) => p.status === "concluida")) return "concluido";
-  if (plan.target === null) return "sem-meta";
-  if (localDay(now) > plan.target) return "atrasado";
-  if (plan.phases.length && plan.phases.every(delivered)) return "no-prazo";
-  if (forecastAt === null) return "sem-historico";
-  return localDay(new Date(forecastAt)) > plan.target ? "em-risco" : "no-prazo";
-}
-function outlook(plan, pace, active, now) {
-  const at = forecast(plan, pace, active, now);
-  return { forecast: at, deadline: deadlineStatus(plan, at, now) };
-}
-function shortDate(day, now) {
-  const [year, month, date] = day.split("-");
-  return year === String(now.getFullYear()) ? `${date}/${month}` : `${date}/${month}/${year}`;
-}
-function deadlineText(plan, now) {
-  const { deadline, target, forecast: at } = plan;
-  if (target === null || deadline === "concluido" || deadline === "sem-meta") return null;
-  const goal = `meta ${shortDate(target, now)}`;
-  if (deadline === "sem-historico") return `${goal} \xB7 previs\xE3o depois de ${PACE_MIN} fases conclu\xEDdas`;
-  const parts = [...at ? [`previs\xE3o ${shortDate(localDay(new Date(at)), now)}`] : [], goal];
-  return `${DEADLINE_LABEL[deadline]}: ${parts.join(", ")}`;
-}
-
-// src/plan/scope.ts
-var IGNORED_DIRS = [".dev/", "dist/"];
-var normalize = (path) => path.trim().replace(/\\/g, "/").replace(/^\.\//, "");
-function outOfScope(files, changed, { ignoreCase = process.platform === "win32" } = {}) {
-  const fold2 = (path) => ignoreCase ? normalize(path).toLowerCase() : normalize(path);
-  const items = files.map(fold2).filter(Boolean);
-  if (!items.length) return [];
-  const folders = items.filter((item) => item.endsWith("/"));
-  const exact = new Set(items.filter((item) => !item.endsWith("/")));
-  const out = /* @__PURE__ */ new Set();
-  for (const path of changed) {
-    const key2 = fold2(path);
-    if (!key2 || IGNORED_DIRS.some((dir) => key2.startsWith(dir))) continue;
-    if (exact.has(key2) || folders.some((dir) => key2.startsWith(dir))) continue;
-    out.add(normalize(path));
-  }
-  return [...out];
-}
-function changedFiles(cwd) {
-  let out;
-  try {
-    out = git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd);
-  } catch {
-    return [];
-  }
-  const tokens = out.split("\0");
-  const paths = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const entry = tokens[i];
-    if (entry.length < 4) continue;
-    const code = entry.slice(0, 2);
-    if (code === "!!") continue;
-    paths.push(entry.slice(3));
-    if (code.includes("R") || code.includes("C")) i++;
-  }
-  return [...new Set(paths)];
-}
-
 // src/sync.ts
-var import_node_fs6 = require("node:fs");
-var import_node_path5 = require("node:path");
+var import_node_fs5 = require("node:fs");
+var import_node_path4 = require("node:path");
 
 // package.json
 var package_default = {
@@ -8186,45 +7940,59 @@ function hookBlock(name) {
 var HOOK_BLOCK = hookBlock("prepare-commit-msg");
 
 // src/init.ts
-var import_node_fs5 = require("node:fs");
-var import_node_path4 = require("node:path");
+var import_node_fs4 = require("node:fs");
+var import_node_path3 = require("node:path");
 var import_node_url = require("node:url");
 function pluginTemplatesDir() {
-  const here = (0, import_node_path4.dirname)((0, import_node_url.fileURLToPath)(__importMetaUrl));
+  const here = (0, import_node_path3.dirname)((0, import_node_url.fileURLToPath)(__importMetaUrl));
   for (const rel of ["../templates", "../../templates"]) {
-    const candidate = (0, import_node_path4.resolve)(here, rel);
-    if ((0, import_node_fs5.existsSync)((0, import_node_path4.join)(candidate, "plan.md"))) return candidate;
+    const candidate = (0, import_node_path3.resolve)(here, rel);
+    if ((0, import_node_fs4.existsSync)((0, import_node_path3.join)(candidate, "plan.md"))) return candidate;
   }
-  return (0, import_node_path4.resolve)(here, "..", "templates");
+  return (0, import_node_path3.resolve)(here, "..", "templates");
 }
 
 // src/sync.ts
 var SYNC_FILE = ".dev/builderdev.json";
+var SYNC_CORE_KEYS = /* @__PURE__ */ new Set(["version", "synced", "approval_since", "managed"]);
+var FORBIDDEN_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+function extraRecordFields(data) {
+  const extra = {};
+  for (const [key2, value] of Object.entries(data)) {
+    if (SYNC_CORE_KEYS.has(key2) || FORBIDDEN_KEYS.has(key2) || value === void 0) continue;
+    extra[key2] = value;
+  }
+  return extra;
+}
 function currentPlugin(templatesDir = pluginTemplatesDir()) {
   return { templatesDir, version: pluginVersion(templatesDir) };
 }
 function pluginVersion(templatesDir) {
   try {
-    const manifest = JSON.parse((0, import_node_fs6.readFileSync)((0, import_node_path5.join)(templatesDir, "..", ".claude-plugin", "plugin.json"), "utf8"));
+    const manifest = JSON.parse((0, import_node_fs5.readFileSync)((0, import_node_path4.join)(templatesDir, "..", ".claude-plugin", "plugin.json"), "utf8"));
     if (typeof manifest.version === "string" && manifest.version.trim()) return manifest.version.trim();
   } catch {
   }
   return package_default.version;
 }
 function readSyncRecord(root) {
-  const file = (0, import_node_path5.join)(root, SYNC_FILE);
-  if (!(0, import_node_fs6.existsSync)(file)) return null;
+  const file = (0, import_node_path4.join)(root, SYNC_FILE);
+  if (!(0, import_node_fs5.existsSync)(file)) return null;
   try {
-    const data = JSON.parse((0, import_node_fs6.readFileSync)(file, "utf8").replace(/^﻿/, ""));
+    const raw = JSON.parse((0, import_node_fs5.readFileSync)(file, "utf8").replace(/^﻿/, ""));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const data = raw;
     const managed = {};
-    if (data.managed && typeof data.managed === "object") {
+    if (data.managed && typeof data.managed === "object" && !Array.isArray(data.managed)) {
       for (const [key2, hash] of Object.entries(data.managed)) if (typeof hash === "string") managed[key2] = hash;
     }
     const since = typeof data.approval_since === "string" && ISO_DAY.test(data.approval_since) ? data.approval_since : void 0;
+    const extra = extraRecordFields(raw);
     return {
       version: typeof data.version === "string" ? data.version : null,
       synced: typeof data.synced === "string" ? data.synced : "",
       ...since ? { approval_since: since } : {},
+      ...extra,
       managed
     };
   } catch {
@@ -8236,8 +8004,33 @@ function readApprovalSince(root) {
   return readSyncRecord(root)?.approval_since ?? null;
 }
 
+// src/plan/gates.ts
+var GATES = ["seguranca", "performance", "design", "ux"];
+function isGate(value) {
+  return GATES.some((gate) => gate === value);
+}
+function phaseGates(value) {
+  return Array.isArray(value) ? [...new Set(value.filter(isGate))] : [];
+}
+var SECURITY_PATH = /(?:^|[\/._\s-])(?:authz?|authentication|authorization|autenticacao|autorizacao|oauth\d*|login|sessions?|sessao|sessoes|tokens?|sql|migrate|migrations?|migracao|migracoes|api)(?=$|[\/._\s-])/;
+var DESIGN_PATH = /(?:^|[\/._\s-])(?:components?|componentes?|styles?|estilos?|pages?|paginas?|ui)(?=$|[\/._\s-])|\.(?:css|scss|sass|less|vue|svelte)$/;
+function suggestGates(files) {
+  const paths = files.map((file) => file.replace(/\\/g, "/").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().normalize("NFD").replace(new RegExp("\\p{M}", "gu"), ""));
+  const gates = [];
+  if (paths.some((path) => SECURITY_PATH.test(path))) gates.push("seguranca");
+  if (paths.some((path) => DESIGN_PATH.test(path))) gates.push("design");
+  return gates;
+}
+function missingGateAudits(gates, audit) {
+  const recorded = new Set(audit?.split("\xB7").flatMap((item) => {
+    const match = /^(\w+)(?:\s*:\s*|\s+)([^\s:].*)$/i.exec(item.trim());
+    return match && match[2] !== "<resultado>" ? [match[1].toLowerCase()] : [];
+  }));
+  return gates.filter((gate) => !recorded.has(gate));
+}
+
 // src/plan/lint.ts
-var import_node_fs7 = require("node:fs");
+var import_node_fs6 = require("node:fs");
 
 // src/skills/roles.ts
 var import_yaml2 = __toESM(require_dist(), 1);
@@ -8247,14 +8040,14 @@ function isRole(value) {
 }
 
 // src/plan/types.ts
-var import_node_path6 = require("node:path");
+var import_node_path5 = require("node:path");
 var PLAN_TYPES = ["feature", "bugfix", "refactor", "ui", "performance", "migracao", "investigacao"];
 function planType(value) {
   if (value === void 0) return "feature";
   return PLAN_TYPES.find((t) => t === value) ?? null;
 }
 function readPlanProfile(type) {
-  const path = (0, import_node_path6.join)(pluginTemplatesDir(), "types", `${type}.md`);
+  const path = (0, import_node_path5.join)(pluginTemplatesDir(), "types", `${type}.md`);
   const { frontmatter: { sections, gates, roles, research }, lines, bodyStartLine } = readPlan(path);
   if (!isTextList(sections) || !Array.isArray(roles) || !roles.every(isRole) || !Array.isArray(gates) || !gates.every(isGate) || typeof research !== "boolean") {
     throw new Error(`perfil de plano inv\xE1lido em ${path}`);
@@ -8290,7 +8083,7 @@ var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 var PHASE_ID = /^f\d+$/;
 var OBJECTIVE_MAX_LINES = 3;
 function lintPlanFile(path) {
-  return lintPlanSource((0, import_node_fs7.readFileSync)(path, "utf8"));
+  return lintPlanSource((0, import_node_fs6.readFileSync)(path, "utf8"));
 }
 function lintPlanSource(source) {
   try {
@@ -8524,6 +8317,95 @@ function sameTitle(a, b) {
   return a.trim().toLowerCase() === b.toLowerCase();
 }
 
+// src/plan/pace.ts
+var DAY_MS = 24 * 60 * 60 * 1e3;
+var PACE_SAMPLE = 10;
+var PACE_MIN = 3;
+var DEADLINE_LABEL = {
+  concluido: "conclu\xEDdo",
+  "sem-meta": "sem meta",
+  "no-prazo": "no prazo",
+  "em-risco": "em risco",
+  atrasado: "atrasado",
+  "sem-historico": "sem hist\xF3rico"
+};
+var delivered = (phase) => phase.status === "concluida" || phase.status === "entregue";
+function dayStart(day) {
+  return day === null ? Number.NaN : Date.parse(`${day}T00:00:00Z`);
+}
+function phaseDurations(plans, dates) {
+  const out = [];
+  for (const plan of plans) {
+    const ends = /* @__PURE__ */ new Map();
+    for (const phase of plan.phases) {
+      if (!delivered(phase)) continue;
+      const times = phase.commits.map((hash) => Date.parse(dates.get(hash) ?? "")).filter(Number.isFinite);
+      if (times.length) ends.set(phase.id, Math.min(...times));
+    }
+    for (const phase of plan.phases) {
+      const end = ends.get(phase.id);
+      if (end === void 0) continue;
+      const starts = phase.dependsOn.length ? phase.dependsOn.map((dep) => ends.get(dep) ?? Number.NaN) : [dayStart(plan.created)];
+      const start = Math.max(...starts);
+      if (!Number.isFinite(start) || start > end) continue;
+      out.push({ plan: plan.id, phase: phase.id, end: new Date(end).toISOString(), days: (end - start) / DAY_MS });
+    }
+  }
+  return out;
+}
+function projectPace(durations) {
+  const recent = [...durations].sort((a, b) => Date.parse(b.end) - Date.parse(a.end)).slice(0, PACE_SAMPLE);
+  if (recent.length < PACE_MIN) return null;
+  const days = recent.map((d) => d.days).sort((a, b) => a - b);
+  const middle = days.length >> 1;
+  return days.length % 2 ? days[middle] : (days[middle - 1] + days[middle]) / 2;
+}
+function forecast(plan, pace, active, now) {
+  if (pace === null) return null;
+  let days = 0;
+  let pending = 0;
+  for (const phase of plan.phases) {
+    if (delivered(phase)) continue;
+    pending++;
+    if (phase.status === "ativa" && active?.plan === plan.id && active.phase === phase.id) {
+      const started = Date.parse(active.startedAt);
+      const elapsed = Number.isFinite(started) ? Math.max(0, (now.getTime() - started) / DAY_MS) : 0;
+      days += Math.max(0, pace - elapsed);
+    } else {
+      days += pace;
+    }
+  }
+  return pending ? new Date(now.getTime() + days * DAY_MS).toISOString() : null;
+}
+function localDay(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+function deadlineStatus(plan, forecastAt, now) {
+  if (plan.phases.length && plan.phases.every((p) => p.status === "concluida")) return "concluido";
+  if (plan.target === null) return "sem-meta";
+  if (localDay(now) > plan.target) return "atrasado";
+  if (plan.phases.length && plan.phases.every(delivered)) return "no-prazo";
+  if (forecastAt === null) return "sem-historico";
+  return localDay(new Date(forecastAt)) > plan.target ? "em-risco" : "no-prazo";
+}
+function outlook(plan, pace, active, now) {
+  const at = forecast(plan, pace, active, now);
+  return { forecast: at, deadline: deadlineStatus(plan, at, now) };
+}
+function shortDate(day, now) {
+  const [year, month, date] = day.split("-");
+  return year === String(now.getFullYear()) ? `${date}/${month}` : `${date}/${month}/${year}`;
+}
+function deadlineText(plan, now) {
+  const { deadline, target, forecast: at } = plan;
+  if (target === null || deadline === "concluido" || deadline === "sem-meta") return null;
+  const goal = `meta ${shortDate(target, now)}`;
+  if (deadline === "sem-historico") return `${goal} \xB7 previs\xE3o depois de ${PACE_MIN} fases conclu\xEDdas`;
+  const parts = [...at ? [`previs\xE3o ${shortDate(localDay(new Date(at)), now)}`] : [], goal];
+  return `${DEADLINE_LABEL[deadline]}: ${parts.join(", ")}`;
+}
+
 // src/plan/status.ts
 var STATUS_LABEL = {
   concluida: "conclu\xEDda",
@@ -8619,14 +8501,12 @@ function readPace(cwd, plans, known = /* @__PURE__ */ new Map()) {
 }
 
 // src/state.ts
-var import_node_fs8 = require("node:fs");
-var import_node_path7 = require("node:path");
 var STATE_FILE = ".dev/.local/state.json";
 function readState(root) {
-  const file = (0, import_node_path7.join)(root, STATE_FILE);
-  if (!(0, import_node_fs8.existsSync)(file)) return null;
+  const file = (0, import_node_path6.join)(root, STATE_FILE);
+  if (!(0, import_node_fs7.existsSync)(file)) return null;
   try {
-    const data = JSON.parse((0, import_node_fs8.readFileSync)(file, "utf8"));
+    const data = JSON.parse((0, import_node_fs7.readFileSync)(file, "utf8"));
     if (typeof data.plan !== "string" || typeof data.phase !== "string") return null;
     return { plan: data.plan, phase: data.phase, startedAt: typeof data.startedAt === "string" ? data.startedAt : "" };
   } catch {
@@ -8634,25 +8514,951 @@ function readState(root) {
   }
 }
 function writeState(root, state) {
-  const file = (0, import_node_path7.join)(root, STATE_FILE);
-  (0, import_node_fs8.mkdirSync)((0, import_node_path7.dirname)(file), { recursive: true });
-  (0, import_node_fs8.writeFileSync)(file, `${JSON.stringify(state, null, 2)}
+  const file = (0, import_node_path6.join)(root, STATE_FILE);
+  (0, import_node_fs7.mkdirSync)((0, import_node_path6.dirname)(file), { recursive: true });
+  (0, import_node_fs7.writeFileSync)(file, `${JSON.stringify(state, null, 2)}
 `);
 }
 function clearState(root) {
   const previous = readState(root);
-  (0, import_node_fs8.rmSync)((0, import_node_path7.join)(root, STATE_FILE), { force: true });
+  (0, import_node_fs7.rmSync)((0, import_node_path6.join)(root, STATE_FILE), { force: true });
   return previous;
 }
 
-// src/dashboard/builderdev.ts
+// src/plan/approve.ts
+var AGENT_ENV = ["CLAUDECODE", "ANTIGRAVITY_AGENT"];
+function assertHuman(action, env = process.env) {
+  const name = AGENT_ENV.find((key2) => env[key2]);
+  if (name) {
+    throw new ProjectError(`${action} \xE9 decis\xE3o do humano e foi recusado dentro de uma sess\xE3o de agente (${name} definido): rode no seu terminal, fora da sess\xE3o, ou use o painel`);
+  }
+}
+function emptyCommit(root, message, reflog) {
+  if (!hasCommits(root)) throw new ProjectError("reposit\xF3rio sem commits: nada a registrar");
+  const head = git(["rev-parse", "HEAD"], root).trim();
+  const tree = git(["rev-parse", "HEAD^{tree}"], root).trim();
+  const file = (0, import_node_path7.join)(git(["rev-parse", "--absolute-git-dir"], root).trim(), "BUILDERDEV_MSG");
+  (0, import_node_fs8.writeFileSync)(file, message);
+  try {
+    const hash = git(["commit-tree", tree, "-p", head, "-F", file], root).trim();
+    git(["update-ref", "-m", reflog, "HEAD", hash, head], root);
+    return hash;
+  } finally {
+    (0, import_node_fs8.rmSync)(file, { force: true });
+  }
+}
+function phaseStatus(root, ref) {
+  const { plan: planId, phase: phaseId } = parsePhaseRef(ref);
+  const entry = findPlan(root, planId);
+  findPhase(entry, phaseId);
+  const log = readPlanLog(root);
+  const phase = planStatus(entry, log, readState(root)).phases.find((p) => p.id === phaseId);
+  return { plan: entry.id, phase, approvalSince: log.approvalSince };
+}
+function notDelivered(ref, phase, approvalSince) {
+  if (phase.status === "concluida" && approvalSince === null) {
+    return `${ref} j\xE1 conta como conclu\xEDda: o projeto n\xE3o exige aprova\xE7\xE3o (sem approval_since em .dev/builderdev.json; builderdev sync grava)`;
+  }
+  if (phase.status === "concluida") return `${ref} j\xE1 est\xE1 conclu\xEDda`;
+  if (phase.status === "ativa" && phase.commits.length) return `${ref} foi reaberta e est\xE1 ativa: s\xF3 a pr\xF3xima entrega pode ser aprovada`;
+  return `${ref} est\xE1 ${STATUS_LABEL[phase.status]}: s\xF3 fase entregue espera valida\xE7\xE3o`;
+}
+function approvePhases(root, target, { all = false, env = process.env } = {}) {
+  assertHuman("aprovar fase", env);
+  let refs;
+  if (all) {
+    const planId = target.includes("/") ? parsePhaseRef(target).plan : target.trim();
+    const entry = findPlan(root, planId);
+    refs = planStatus(entry, readPlanLog(root), readState(root)).phases.filter((p) => p.status === "entregue").map((p) => `${entry.id}/${p.id}`);
+    if (!refs.length) throw new ProjectError(`nenhuma fase de ${entry.id} esperando valida\xE7\xE3o`);
+  } else {
+    const { plan: plan2, phase, approvalSince } = phaseStatus(root, target);
+    const ref = `${plan2}/${phase.id}`;
+    if (phase.status !== "entregue") throw new ProjectError(notDelivered(ref, phase, approvalSince));
+    refs = [ref];
+  }
+  const plan = refs[0].split("/")[0];
+  const subject = `chore: aprova ${plan}/${refs.map((r) => r.slice(plan.length + 1)).join(", ")}`;
+  const message = `${subject}
+
+${refs.map((r) => `${APPROVE_KEY}: ${r}`).join("\n")}
+`;
+  const hash = emptyCommit(root, message, `builderdev approve: ${refs.join(" ")}`);
+  const state = readState(root);
+  const clearedActive = state && refs.includes(`${state.plan}/${state.phase}`) ? clearState(root) : null;
+  return { refs, hash, clearedActive };
+}
+function rejectPhase(root, target, reason, { env = process.env, now = /* @__PURE__ */ new Date() } = {}) {
+  assertHuman("rejeitar fase", env);
+  const motive = reason.replace(/\s+/g, " ").trim();
+  if (!motive) throw new ProjectError('diga o motivo da rejei\xE7\xE3o: builderdev reject <plano>/<fase> "<motivo>"');
+  const { plan, phase, approvalSince } = phaseStatus(root, target);
+  const ref = `${plan}/${phase.id}`;
+  if (phase.status !== "entregue") throw new ProjectError(notDelivered(ref, phase, approvalSince));
+  const note = notePath(plan, phase.id);
+  const file = (0, import_node_path7.join)(root, note);
+  const previousNote = (0, import_node_fs8.existsSync)(file) ? (0, import_node_fs8.readFileSync)(file, "utf8").replace(/^﻿/, "").trim() : "";
+  (0, import_node_fs8.mkdirSync)((0, import_node_path7.dirname)(file), { recursive: true });
+  (0, import_node_fs8.writeFileSync)(file, `Rejeitada: ${motive}
+${previousNote ? `${previousNote}
+` : ""}`);
+  const previous = readState(root);
+  writeState(root, { plan, phase: phase.id, startedAt: now.toISOString() });
+  return { ref, note, previous };
+}
+
+// src/tasks/index.ts
 var import_node_fs10 = require("node:fs");
 var import_node_path9 = require("node:path");
 
-// src/memory/schema.ts
+// src/tasks/schema.ts
 var import_node_fs9 = require("node:fs");
 var import_node_path8 = require("node:path");
 var import_yaml3 = __toESM(require_dist(), 1);
+var TASKS_DIR = ".dev/tasks";
+var TASK_INDEX_FILE = "index.md";
+var TASK_STATUSES = [
+  "ideia",
+  "pronto",
+  "em-andamento",
+  "aguardando-validacao",
+  "concluida",
+  "descartada"
+];
+var TASK_OWNERS = ["humano", "agente"];
+var TASK_LEVELS = ["alta", "baixa"];
+var SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+var ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+var RESERVED_SLUGS = /* @__PURE__ */ new Set(["index", "batch"]);
+var KNOWN_FIELDS = /* @__PURE__ */ new Set([
+  "id",
+  "title",
+  "status",
+  "owner",
+  "urgency",
+  "importance",
+  "module",
+  "tags",
+  "skills",
+  "plan",
+  "created",
+  "updated",
+  "order",
+  "rejectionReason"
+]);
+var TaskParseError = class extends Error {
+  constructor(message, line) {
+    super(message);
+    this.line = line;
+    this.name = "TaskParseError";
+  }
+  line;
+};
+var TaskConflictError = class extends ProjectError {
+  constructor(message) {
+    super(message);
+    this.name = "TaskConflictError";
+  }
+};
+var TaskValidationError = class extends ProjectError {
+  constructor(message) {
+    super(message);
+    this.name = "TaskValidationError";
+  }
+};
+function slugifyTitle(title) {
+  const clean = title.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64).replace(/-+$/g, "");
+  const base = clean || "tarefa";
+  return RESERVED_SLUGS.has(base) ? `${base}-tarefa` : base;
+}
+function isValidTaskUpdated(value) {
+  if (value instanceof Date) return !Number.isNaN(value.getTime());
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (planDate(trimmed) !== null) return true;
+  return ISO_TS_RE.test(trimmed) && !Number.isNaN(Date.parse(trimmed));
+}
+function normalizeUpdated(value) {
+  if (value === void 0 || value === null) return void 0;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? void 0 : value.toISOString();
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return void 0;
+}
+function parseTaskSource(source, path = "") {
+  const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const text = source.slice(bom.length);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.split(/\r?\n/);
+  if (lines[0]?.trim() !== "---") {
+    throw new TaskParseError("frontmatter ausente: a tarefa deve come\xE7ar com uma linha '---' seguida do YAML", 1);
+  }
+  const closeIndex = lines.findIndex((l, i) => i > 0 && (l.trim() === "---" || l.trim() === "..."));
+  if (closeIndex < 0) {
+    throw new TaskParseError("frontmatter sem fechamento: falta a linha '---' que encerra o YAML", 1);
+  }
+  const yamlText = lines.slice(1, closeIndex).join("\n");
+  const lineCounter = new import_yaml3.LineCounter();
+  const doc = (0, import_yaml3.parseDocument)(yamlText, { lineCounter });
+  const fileLine = (offset) => lineCounter.linePos(offset).line + 1;
+  const firstError = doc.errors[0];
+  if (firstError) {
+    const reason = (firstError.message.split("\n")[0] ?? "").replace(/ at line \d+, column \d+:?$/, "");
+    throw new TaskParseError(`frontmatter inv\xE1lido: ${reason}`, fileLine(firstError.pos[0]));
+  }
+  if (!(0, import_yaml3.isMap)(doc.contents)) {
+    throw new TaskParseError("frontmatter inv\xE1lido: o YAML deve ser um mapeamento (chave: valor)", 2);
+  }
+  const fieldLines = {};
+  for (const { key: key2 } of doc.contents.items) {
+    if ((0, import_yaml3.isScalar)(key2) && key2.range) fieldLines[String(key2.value)] = fileLine(key2.range[0]);
+  }
+  const rawBody = lines.slice(closeIndex + 1);
+  if (rawBody.length > 0 && rawBody[0] === "") rawBody.shift();
+  while (rawBody.length > 0 && rawBody[rawBody.length - 1] === "") rawBody.pop();
+  const slug = path ? (0, import_node_path8.basename)(path).replace(/\.md$/, "") : "";
+  return {
+    path,
+    slug,
+    bom,
+    eol,
+    yamlText,
+    frontmatter: doc.toJS() ?? {},
+    fieldLines,
+    bodyStartLine: closeIndex + 2,
+    body: rawBody.join("\n"),
+    lines
+  };
+}
+function validateTask(parsed) {
+  const problems = [];
+  const fm = parsed.frontmatter;
+  const at = (field2) => parsed.fieldLines[field2] ?? 1;
+  const error = (field2, code, message) => problems.push({ line: at(field2), severity: "erro", code, message });
+  const warn = (field2, code, message) => problems.push({ line: at(field2), severity: "aviso", code, message });
+  if (typeof fm.id !== "string" || !fm.id.trim()) {
+    error("id", "task-field-missing", 'campo "id" ausente ou vazio');
+  } else if (!SLUG_RE.test(fm.id) || RESERVED_SLUGS.has(fm.id)) {
+    error("id", "task-id-invalid", `"id" inv\xE1lido ("${fm.id}"): use slug min\xFAsculo com h\xEDfens`);
+  } else if (parsed.slug && parsed.slug !== fm.id) {
+    error("id", "task-id-mismatch", `campo "id" ("${fm.id}") difere do nome do arquivo "${parsed.slug}.md"`);
+  }
+  if (typeof fm.title !== "string" || !fm.title.trim()) {
+    error("title", "task-field-missing", 'campo "title" ausente ou vazio');
+  }
+  checkEnum("status", TASK_STATUSES, "task-status-invalid");
+  checkEnum("owner", TASK_OWNERS, "task-owner-invalid");
+  checkEnum("urgency", TASK_LEVELS, "task-urgency-invalid");
+  checkEnum("importance", TASK_LEVELS, "task-importance-invalid");
+  if (fm.module !== void 0 && fm.module !== null) {
+    if (typeof fm.module !== "string" || !fm.module.trim()) {
+      error("module", "task-field-invalid", '"module" deve ser texto n\xE3o vazio ou null');
+    }
+  }
+  for (const field2 of ["tags", "skills"]) {
+    const val = fm[field2];
+    if (val !== void 0 && val !== null) {
+      if (!Array.isArray(val) || !val.every((item) => typeof item === "string" && item.trim() !== "")) {
+        error(field2, "task-field-invalid", `"${field2}" deve ser uma lista de textos n\xE3o vazios`);
+      }
+    }
+  }
+  if (fm.plan !== void 0 && fm.plan !== null) {
+    if (typeof fm.plan !== "string" || !fm.plan.trim() || /[/\\\0]/.test(fm.plan)) {
+      error("plan", "task-field-invalid", '"plan" deve ser o id de um plano ou null');
+    }
+  }
+  if (fm.created === void 0 || fm.created === null || fm.created === "") {
+    error("created", "task-field-missing", 'campo "created" ausente: use a data AAAA-MM-DD');
+  } else if (planDate(fm.created) === null) {
+    error("created", "task-date-invalid", `"created" deve ser uma data AAAA-MM-DD, n\xE3o "${String(fm.created)}"`);
+  }
+  if (fm.updated !== void 0 && fm.updated !== null && !isValidTaskUpdated(fm.updated)) {
+    error("updated", "task-date-invalid", `"updated" deve ser data AAAA-MM-DD ou timestamp ISO, n\xE3o "${String(fm.updated)}"`);
+  }
+  if (fm.order !== void 0 && fm.order !== null) {
+    if (typeof fm.order !== "number" || !Number.isInteger(fm.order)) {
+      error("order", "task-order-invalid", '"order" deve ser um n\xFAmero inteiro');
+    }
+  }
+  if (fm.rejectionReason !== void 0 && fm.rejectionReason !== null && typeof fm.rejectionReason !== "string") {
+    error("rejectionReason", "task-field-invalid", '"rejectionReason" deve ser texto ou null');
+  }
+  for (const key2 of Object.keys(fm)) {
+    if (!KNOWN_FIELDS.has(key2)) {
+      warn(key2, "task-field-unknown", `campo "${key2}" n\xE3o faz parte do schema de tarefa e \xE9 ignorado`);
+    }
+  }
+  return problems.sort((a, b) => a.line - b.line);
+  function checkEnum(field2, allowed, code) {
+    const val = fm[field2];
+    if (val === void 0 || val === null || val === "") {
+      error(field2, "task-field-missing", `campo "${field2}" ausente: use ${allowed.join(" | ")}`);
+    } else if (typeof val !== "string" || !allowed.includes(val)) {
+      error(field2, code, `"${field2}" inv\xE1lido ("${String(val)}"): use ${allowed.join(" | ")}`);
+    }
+  }
+}
+function taskFromParsed(parsed, displayPath = parsed.path) {
+  const firstError = validateTask(parsed).find((p) => p.severity === "erro");
+  if (firstError) throw new TaskParseError(firstError.message, firstError.line);
+  const fm = parsed.frontmatter;
+  const list = (v) => Array.isArray(v) ? v.map((item) => String(item).trim()).filter(Boolean) : [];
+  const updated = normalizeUpdated(fm.updated);
+  const order = typeof fm.order === "number" && Number.isInteger(fm.order) ? fm.order : void 0;
+  const rejectionReason = typeof fm.rejectionReason === "string" && fm.rejectionReason.trim() ? fm.rejectionReason.trim() : void 0;
+  return {
+    id: String(fm.id).trim(),
+    title: String(fm.title).trim(),
+    status: fm.status,
+    owner: fm.owner,
+    urgency: fm.urgency,
+    importance: fm.importance,
+    module: typeof fm.module === "string" && fm.module.trim() ? fm.module.trim() : null,
+    tags: list(fm.tags),
+    skills: list(fm.skills),
+    plan: typeof fm.plan === "string" && fm.plan.trim() ? fm.plan.trim() : null,
+    created: planDate(fm.created),
+    ...updated !== void 0 ? { updated } : {},
+    ...order !== void 0 ? { order } : {},
+    ...rejectionReason !== void 0 ? { rejectionReason } : {},
+    body: parsed.body,
+    path: displayPath
+  };
+}
+function serializeTask(fm, body = "", eol = "\n") {
+  const obj = {
+    id: fm.id,
+    title: fm.title,
+    status: fm.status,
+    owner: fm.owner,
+    urgency: fm.urgency,
+    importance: fm.importance
+  };
+  if (fm.module !== void 0 && fm.module !== null) obj.module = fm.module;
+  obj.tags = fm.tags ?? [];
+  obj.skills = fm.skills ?? [];
+  obj.plan = fm.plan ?? null;
+  obj.created = fm.created;
+  if (fm.updated !== void 0) obj.updated = fm.updated;
+  if (fm.order !== void 0) obj.order = fm.order;
+  if (fm.rejectionReason !== void 0 && fm.rejectionReason !== null) obj.rejectionReason = fm.rejectionReason;
+  const yamlBlock = (0, import_yaml3.stringify)(obj, { lineWidth: 0 }).replace(/\r?\n+$/, "");
+  const cleanBody = body.replace(/^\r?\n+|\r?\n+$/g, "");
+  const bodyBlock = cleanBody ? `${eol}${eol}${cleanBody.replace(/\r?\n/g, eol)}${eol}` : eol;
+  return `---${eol}${yamlBlock.replace(/\r?\n/g, eol)}${eol}---${bodyBlock}`;
+}
+var PATCH_KEY_ORDER = [
+  "id",
+  "title",
+  "status",
+  "owner",
+  "urgency",
+  "importance",
+  "module",
+  "tags",
+  "skills",
+  "plan",
+  "created",
+  "updated",
+  "order",
+  "rejectionReason"
+];
+function applyTaskPatch(source, patch) {
+  const parsed = parseTaskSource(source, "");
+  const doc = (0, import_yaml3.parseDocument)(parsed.yamlText);
+  for (const key2 of PATCH_KEY_ORDER) {
+    if (!(key2 in patch) || patch[key2] === void 0) continue;
+    const value = patch[key2];
+    if ((key2 === "order" || key2 === "updated" || key2 === "rejectionReason") && value === null) {
+      doc.delete(key2);
+    } else {
+      doc.set(key2, value);
+    }
+  }
+  const yamlBlock = doc.toString({ lineWidth: 0 }).replace(/\r?\n+$/, "");
+  const nextBody = (patch.body !== void 0 ? patch.body : parsed.body).replace(/^\r?\n+|\r?\n+$/g, "");
+  const { bom, eol } = parsed;
+  const bodyBlock = nextBody ? `${eol}${eol}${nextBody.replace(/\r?\n/g, eol)}${eol}` : eol;
+  return `${bom}---${eol}${yamlBlock.replace(/\r?\n/g, eol)}${eol}---${bodyBlock}`;
+}
+var STATUS_RANK = {
+  "aguardando-validacao": 0,
+  "em-andamento": 1,
+  pronto: 2,
+  ideia: 3,
+  concluida: 4,
+  descartada: 5
+};
+function sortTasks(tasks) {
+  return [...tasks].sort((a, b) => {
+    const rankDiff = STATUS_RANK[a.status] - STATUS_RANK[b.status];
+    if (rankDiff !== 0) return rankDiff;
+    const orderA = a.order ?? Number.POSITIVE_INFINITY;
+    const orderB = b.order ?? Number.POSITIVE_INFINITY;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+function listTaskFiles(root) {
+  const dir = (0, import_node_path8.join)(root, TASKS_DIR);
+  if (!(0, import_node_fs9.existsSync)(dir) || !(0, import_node_fs9.statSync)(dir).isDirectory()) return [];
+  return (0, import_node_fs9.readdirSync)(dir).filter((f) => f.endsWith(".md") && f !== TASK_INDEX_FILE).sort((a, b) => a < b ? -1 : a > b ? 1 : 0).map((f) => (0, import_node_path8.join)(dir, f));
+}
+function readTaskFile(filePath, displayPath = filePath) {
+  const parsed = parseTaskSource((0, import_node_fs9.readFileSync)(filePath, "utf8"), filePath);
+  return taskFromParsed(parsed, displayPath);
+}
+function loadTasks(root) {
+  const tasks = [];
+  const skipped = [];
+  for (const file of listTaskFiles(root)) {
+    const rel = `${TASKS_DIR}/${(0, import_node_path8.basename)(file)}`;
+    try {
+      tasks.push(readTaskFile(file, rel));
+    } catch (err) {
+      if (!(err instanceof TaskParseError)) throw err;
+      skipped.push({ path: file, line: err.line, message: err.message });
+    }
+  }
+  return { tasks: sortTasks(tasks), skipped };
+}
+function validateTaskMove(current, next, opts = {}) {
+  const targetStatus = next.status ?? current.status;
+  const statusChanged = targetStatus !== current.status;
+  if (opts.fromReview) {
+    assertHuman("validar tarefa", opts.env);
+    if (current.status !== "aguardando-validacao") {
+      throw new TaskConflictError(`tarefa est\xE1 em "${current.status}": s\xF3 tarefas em aguardando-validacao podem ser validadas`);
+    }
+    if (targetStatus !== "concluida" && targetStatus !== "em-andamento") {
+      throw new TaskConflictError(`revis\xE3o s\xF3 move para concluida ou em-andamento, n\xE3o "${targetStatus}"`);
+    }
+    if (targetStatus === "em-andamento" && !opts.motivo?.trim()) {
+      throw new TaskValidationError("diga o motivo da rejei\xE7\xE3o para devolver a tarefa");
+    }
+    return;
+  }
+  if (!statusChanged) return;
+  if (targetStatus === "concluida" || targetStatus === "descartada") {
+    assertHuman("concluir/descartar tarefa", opts.env);
+  }
+  if (opts.fromBoard) {
+    if (targetStatus === "aguardando-validacao") {
+      throw new TaskConflictError("n\xE3o \xE9 permitido mover manualmente para aguardando-validacao pelo painel");
+    }
+    if (current.status === "aguardando-validacao") {
+      throw new TaskConflictError("tarefa em aguardando-validacao s\xF3 sai por Conferir (aprovar) ou Rejeitar");
+    }
+  }
+  if (current.owner === "agente" && current.status === "em-andamento" && targetStatus === "concluida") {
+    throw new TaskConflictError("tarefa de agente em andamento n\xE3o pode ir direto para concluida: precisa passar por aguardando-validacao");
+  }
+  if (current.status === "aguardando-validacao") {
+    assertHuman("validar ou devolver tarefa em aguardando-validacao", opts.env);
+    if (targetStatus === "em-andamento" && !opts.motivo?.trim()) {
+      throw new TaskValidationError("diga o motivo da rejei\xE7\xE3o para devolver a tarefa");
+    }
+  }
+}
+
+// src/tasks/index.ts
+var TASKS_INDEX_HEADER = "<!-- GERADO por builderdev; n\xE3o editar -->";
+function cleanOneLine(text) {
+  return text.replace(/\s+/g, " ").trim();
+}
+function formatTasksIndex(tasks) {
+  const sorted = sortTasks(tasks);
+  const open = sorted.filter((t) => t.status !== "concluida" && t.status !== "descartada");
+  const doneCount = sorted.filter((t) => t.status === "concluida").length;
+  const discardedCount = sorted.filter((t) => t.status === "descartada").length;
+  const stats = [`${open.length} ${open.length === 1 ? "aberta" : "abertas"}`];
+  if (doneCount > 0) stats.push(`${doneCount} ${doneCount === 1 ? "conclu\xEDda" : "conclu\xEDdas"}`);
+  if (discardedCount > 0) stats.push(`${discardedCount} ${discardedCount === 1 ? "descartada" : "descartadas"}`);
+  const lines = open.map((t) => {
+    const meta = [
+      t.status,
+      t.owner,
+      `u:${t.urgency} i:${t.importance}`,
+      ...t.module ? [cleanOneLine(t.module)] : [],
+      ...t.plan ? [`plano:${t.plan}`] : []
+    ].join(" \xB7 ");
+    return `- [${t.id}](${t.id}.md) \xB7 ${meta} - ${cleanOneLine(t.title)}`;
+  });
+  return [TASKS_INDEX_HEADER, `# Tarefas \xB7 ${stats.join(" \xB7 ")}`, "", ...lines, ""].join("\n");
+}
+function reindexTasks(root) {
+  const dir = (0, import_node_path9.join)(root, TASKS_DIR);
+  if (!(0, import_node_fs10.existsSync)(dir) || !(0, import_node_fs10.statSync)(dir).isDirectory()) return null;
+  const { tasks, skipped } = loadTasks(root);
+  const content = formatTasksIndex(tasks);
+  const file = (0, import_node_path9.join)(dir, TASK_INDEX_FILE);
+  const changed = !(0, import_node_fs10.existsSync)(file) || (0, import_node_fs10.readFileSync)(file, "utf8") !== content;
+  if (changed) (0, import_node_fs10.writeFileSync)(file, content, "utf8");
+  const lines = content.endsWith("\n") ? content.split("\n").length - 1 : content.split("\n").length;
+  const open = tasks.filter((t) => t.status !== "concluida" && t.status !== "descartada").length;
+  return {
+    path: `${TASKS_DIR}/${TASK_INDEX_FILE}`,
+    entries: tasks.length,
+    open,
+    lines,
+    changed,
+    skipped
+  };
+}
+
+// src/tasks/store.ts
+function localDay2(now) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+function ensureDevExists(root) {
+  if (!(0, import_node_fs11.existsSync)((0, import_node_path10.join)(root, ".dev"))) {
+    throw new ProjectError("nenhuma pasta .dev/ encontrada: rode builderdev init antes");
+  }
+}
+function assertValidEnum(value, allowed, label) {
+  if (typeof value !== "string" || !allowed.includes(value)) {
+    throw new TaskValidationError(`${label} inv\xE1lido ("${String(value)}"): use ${allowed.join(" | ")}`);
+  }
+  return value;
+}
+function normalizeStringList(list, field2) {
+  if (!list) return [];
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== "string") throw new TaskValidationError(`"${field2}" deve conter apenas textos`);
+    const trimmed = item.trim();
+    if (trimmed) out.push(trimmed);
+  }
+  return out;
+}
+function taskFilePath(root, id) {
+  return (0, import_node_path10.join)(root, TASKS_DIR, `${id}.md`);
+}
+function assertValidTaskId(id) {
+  const trimmed = id.trim();
+  if (!SLUG_RE.test(trimmed) || trimmed === "index" || trimmed === "batch") {
+    throw new TaskValidationError(`id de tarefa inv\xE1lido "${id}": use min\xFAsculas, n\xFAmeros e h\xEDfens`);
+  }
+  return trimmed;
+}
+function listTasks(root, filter = {}) {
+  const { tasks } = loadTasks(root);
+  return tasks.filter(
+    (t) => (filter.status === void 0 || t.status === filter.status) && (filter.owner === void 0 || t.owner === filter.owner)
+  );
+}
+function findTask(root, id) {
+  const cleanId = assertValidTaskId(id);
+  const file = taskFilePath(root, cleanId);
+  if (!(0, import_node_fs11.existsSync)(file)) {
+    throw new ProjectError(`tarefa "${cleanId}" n\xE3o encontrada em ${TASKS_DIR}/`);
+  }
+  return readTaskFile(file, `${TASKS_DIR}/${cleanId}.md`);
+}
+function uniqueTaskSlug(root, title) {
+  const base = slugifyTitle(title);
+  if (!(0, import_node_fs11.existsSync)(taskFilePath(root, base))) return base;
+  let n = 2;
+  while ((0, import_node_fs11.existsSync)(taskFilePath(root, `${base}-${n}`))) n++;
+  return `${base}-${n}`;
+}
+function createTask(root, input, opts = {}) {
+  ensureDevExists(root);
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (!title) throw new TaskValidationError("t\xEDtulo da tarefa n\xE3o pode estar vazio");
+  const status = input.status !== void 0 ? assertValidEnum(input.status, TASK_STATUSES, "status") : "ideia";
+  const owner = input.owner !== void 0 ? assertValidEnum(input.owner, TASK_OWNERS, "owner") : "humano";
+  const urgency = input.urgency !== void 0 ? assertValidEnum(input.urgency, TASK_LEVELS, "urgency") : "baixa";
+  const importance = input.importance !== void 0 ? assertValidEnum(input.importance, TASK_LEVELS, "importance") : "baixa";
+  if (status === "concluida" || status === "descartada") {
+    assertHuman("concluir/descartar tarefa", opts.env);
+  }
+  let mod;
+  if (input.module !== void 0) {
+    if (input.module === null) mod = null;
+    else if (typeof input.module === "string") mod = input.module.trim() || null;
+    else throw new TaskValidationError('"module" deve ser texto ou null');
+  }
+  const tags = normalizeStringList(input.tags, "tags");
+  const skills = normalizeStringList(input.skills, "skills");
+  if (input.order !== void 0 && !Number.isInteger(input.order)) {
+    throw new TaskValidationError('"order" deve ser um n\xFAmero inteiro');
+  }
+  let id;
+  if (input.id !== void 0) {
+    id = assertValidTaskId(input.id);
+    if ((0, import_node_fs11.existsSync)(taskFilePath(root, id))) {
+      throw new TaskConflictError(`j\xE1 existe tarefa "${id}" em ${TASKS_DIR}/`);
+    }
+  } else {
+    id = uniqueTaskSlug(root, title);
+  }
+  const now = opts.now ?? /* @__PURE__ */ new Date();
+  const fm = {
+    id,
+    title,
+    status,
+    owner,
+    urgency,
+    importance,
+    ...mod !== void 0 ? { module: mod } : {},
+    tags,
+    skills,
+    plan: input.plan?.trim() || null,
+    created: localDay2(now),
+    ...input.order !== void 0 ? { order: input.order } : {}
+  };
+  const dir = (0, import_node_path10.join)(root, TASKS_DIR);
+  (0, import_node_fs11.mkdirSync)(dir, { recursive: true });
+  const file = taskFilePath(root, id);
+  (0, import_node_fs11.writeFileSync)(file, serializeTask(fm, input.body ?? ""), { encoding: "utf8", flag: "wx" });
+  reindexTasks(root);
+  return readTaskFile(file, `${TASKS_DIR}/${id}.md`);
+}
+function validatePatchFields(patch) {
+  if (patch.title !== void 0 && (typeof patch.title !== "string" || !patch.title.trim())) {
+    throw new TaskValidationError("t\xEDtulo da tarefa n\xE3o pode estar vazio");
+  }
+  if (patch.status !== void 0) assertValidEnum(patch.status, TASK_STATUSES, "status");
+  if (patch.owner !== void 0) assertValidEnum(patch.owner, TASK_OWNERS, "owner");
+  if (patch.urgency !== void 0) assertValidEnum(patch.urgency, TASK_LEVELS, "urgency");
+  if (patch.importance !== void 0) assertValidEnum(patch.importance, TASK_LEVELS, "importance");
+  if (patch.module !== void 0 && patch.module !== null && typeof patch.module !== "string") {
+    throw new TaskValidationError('"module" deve ser texto ou null');
+  }
+  if (patch.tags !== void 0) normalizeStringList(patch.tags, "tags");
+  if (patch.skills !== void 0) normalizeStringList(patch.skills, "skills");
+  if (patch.order !== void 0 && patch.order !== null && !Number.isInteger(patch.order)) {
+    throw new TaskValidationError('"order" deve ser um n\xFAmero inteiro ou null');
+  }
+  if (patch.rejectionReason !== void 0 && patch.rejectionReason !== null && typeof patch.rejectionReason !== "string") {
+    throw new TaskValidationError('"rejectionReason" deve ser texto ou null');
+  }
+  if (patch.body !== void 0 && typeof patch.body !== "string") {
+    throw new TaskValidationError('"body" deve ser texto');
+  }
+}
+function buildYamlPatch(patch, updatedIso) {
+  const out = { updated: updatedIso };
+  if (patch.title !== void 0) out.title = patch.title.trim();
+  if (patch.status !== void 0) out.status = patch.status;
+  if (patch.owner !== void 0) out.owner = patch.owner;
+  if (patch.urgency !== void 0) out.urgency = patch.urgency;
+  if (patch.importance !== void 0) out.importance = patch.importance;
+  if (patch.module !== void 0) out.module = patch.module === null ? null : patch.module.trim() || null;
+  if (patch.tags !== void 0) out.tags = normalizeStringList(patch.tags, "tags");
+  if (patch.skills !== void 0) out.skills = normalizeStringList(patch.skills, "skills");
+  if (patch.plan !== void 0) out.plan = patch.plan === null ? null : patch.plan.trim() || null;
+  if (patch.order !== void 0) out.order = patch.order;
+  if (patch.rejectionReason !== void 0) {
+    out.rejectionReason = patch.rejectionReason === null ? null : patch.rejectionReason.trim() || null;
+  }
+  if (patch.body !== void 0) out.body = patch.body;
+  return out;
+}
+function updateTask(root, id, patch, opts = {}) {
+  validatePatchFields(patch);
+  const current = findTask(root, id);
+  validateTaskMove(current, { status: patch.status, owner: patch.owner }, opts);
+  const file = taskFilePath(root, current.id);
+  const original = (0, import_node_fs11.readFileSync)(file, "utf8");
+  const updatedIso = (opts.now ?? /* @__PURE__ */ new Date()).toISOString();
+  const yamlPatch = buildYamlPatch(patch, updatedIso);
+  const nextContent = applyTaskPatch(original, yamlPatch);
+  (0, import_node_fs11.writeFileSync)(file, nextContent, "utf8");
+  reindexTasks(root);
+  return readTaskFile(file, `${TASKS_DIR}/${current.id}.md`);
+}
+function reviewTask(root, id, review, opts = {}) {
+  assertHuman("validar tarefa", opts.env);
+  if (review.action !== "approve" && review.action !== "reject") {
+    throw new TaskValidationError(`a\xE7\xE3o de revis\xE3o inv\xE1lida ("${String(review.action)}"): use approve ou reject`);
+  }
+  const patch = review.action === "approve" ? { status: "concluida", rejectionReason: null } : { status: "em-andamento", rejectionReason: review.motivo?.trim() ?? "" };
+  return updateTask(root, id, patch, {
+    fromReview: true,
+    motivo: review.motivo,
+    env: opts.env,
+    now: opts.now
+  });
+}
+function batchUpdateTasks(root, ids, patch, opts = {}) {
+  if (!ids.length) throw new TaskValidationError("lista de ids n\xE3o pode estar vazia");
+  validatePatchFields(patch);
+  if (patch.status === "concluida" || patch.status === "descartada") {
+    assertHuman("concluir/descartar tarefa", opts.env);
+  }
+  const uniqueIds = [...new Set(ids)];
+  const targets = uniqueIds.map((id) => {
+    const task = findTask(root, id);
+    validateTaskMove(task, { status: patch.status, owner: patch.owner }, opts);
+    return task;
+  });
+  const updatedIso = (opts.now ?? /* @__PURE__ */ new Date()).toISOString();
+  const yamlPatch = buildYamlPatch(patch, updatedIso);
+  const updated = [];
+  for (const task of targets) {
+    const file = taskFilePath(root, task.id);
+    const original = (0, import_node_fs11.readFileSync)(file, "utf8");
+    (0, import_node_fs11.writeFileSync)(file, applyTaskPatch(original, yamlPatch), "utf8");
+    updated.push(readTaskFile(file, `${TASKS_DIR}/${task.id}.md`));
+  }
+  reindexTasks(root);
+  return updated;
+}
+function promoteTask(root, id, opts = {}) {
+  ensureDevExists(root);
+  const task = findTask(root, id);
+  const plansDir = (0, import_node_path10.join)(root, PLANS_DIR);
+  if (task.plan && (0, import_node_fs11.existsSync)((0, import_node_path10.join)(plansDir, `${task.plan}.md`))) {
+    throw new TaskConflictError(`tarefa "${task.id}" j\xE1 est\xE1 vinculada ao plano "${task.plan}"`);
+  }
+  let planId;
+  if (opts.planId !== void 0) {
+    const trimmed = opts.planId.trim();
+    if (!SLUG_RE.test(trimmed)) {
+      throw new TaskValidationError(`id de plano inv\xE1lido "${opts.planId}": use min\xFAsculas, n\xFAmeros e h\xEDfens`);
+    }
+    if ((0, import_node_fs11.existsSync)((0, import_node_path10.join)(plansDir, `${trimmed}.md`))) {
+      throw new TaskConflictError(`j\xE1 existe um plano "${trimmed}" em ${PLANS_DIR}/`);
+    }
+    planId = trimmed;
+  } else {
+    planId = task.id;
+    let suffix = 2;
+    while ((0, import_node_fs11.existsSync)((0, import_node_path10.join)(plansDir, `${planId}.md`))) {
+      planId = `${task.id}-${suffix++}`;
+    }
+  }
+  const now = opts.now ?? /* @__PURE__ */ new Date();
+  const created = localDay2(now);
+  const phaseTitle = (opts.phaseTitle ?? task.title).replace(/\s+/g, " ").trim();
+  const modulePath = task.module && /^[a-z0-9_.-]+$/i.test(task.module) ? `src/${task.module}/` : "src/";
+  const files = opts.files?.length ? opts.files : [modulePath];
+  const verify = opts.verify?.length ? opts.verify : ["npm test"];
+  const gates = suggestGates(files);
+  const shortTitle = task.title.replace(/\s+/g, " ").trim();
+  const commitMsg = (opts.commitMsg ?? `feat: ${shortTitle}`).replace(/\s+/g, " ").trim();
+  const safeCommitMsg = /^(feat|fix|refactor|test|docs|chore|perf|style|build|ci): \S/.test(commitMsg) ? commitMsg : `feat: ${shortTitle}`;
+  const frontmatterObj = {
+    id: planId,
+    title: shortTitle,
+    created,
+    type: "feature",
+    from_task: task.id,
+    phases: [
+      {
+        id: "f1",
+        title: phaseTitle,
+        files,
+        ...gates.length ? { gates } : {},
+        verify,
+        commit_msg: safeCommitMsg
+      }
+    ]
+  };
+  const bodyLines = task.body.split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => !/^#{1,4}\s/.test(l.trim()));
+  const contextText = bodyLines.some((l) => l.trim() !== "") ? bodyLines.join("\n") : `Plano originado da tarefa \`${task.id}\` para entregar: ${shortTitle}.`;
+  const scopeBullets = bodyLines.filter((l) => l.trim() !== "").slice(0, 5);
+  const scopeText = scopeBullets.length ? scopeBullets.map((l) => l.trim().startsWith("-") ? l.trim() : `- ${l.trim()}`).join("\n") : `- Implementar ${shortTitle} nos arquivos declarados em \`files\`.`;
+  const yamlBlock = (0, import_yaml4.stringify)(frontmatterObj, { lineWidth: 0 }).replace(/\r?\n+$/, "");
+  const planSourceText = [
+    "---",
+    yamlBlock,
+    "---",
+    "",
+    `# ${shortTitle}`,
+    "",
+    "## Contexto",
+    "",
+    contextText,
+    "",
+    `## f1 \xB7 ${phaseTitle}`,
+    "",
+    "### Objetivo",
+    "",
+    `Entregar ${shortTitle}.`,
+    "",
+    "### Escopo",
+    "",
+    "#### C\xF3digo",
+    "",
+    scopeText,
+    "",
+    "### Valida\xE7\xE3o visual",
+    "",
+    `- (auto) Rodar \`${verify.join(" && ")}\` e confirmar passagem.`,
+    `- (humano) Conferir a entrega da tarefa \`${task.id}\`.`,
+    ""
+  ].join("\n");
+  const lintErrors = lintPlanSource(planSourceText).filter((p) => p.severity === "erro");
+  if (lintErrors.length) {
+    throw new Error(`falha interna ao gerar plano v\xE1lido: ${lintErrors.map((p) => p.message).join("; ")}`);
+  }
+  (0, import_node_fs11.mkdirSync)(plansDir, { recursive: true });
+  (0, import_node_fs11.writeFileSync)((0, import_node_path10.join)(plansDir, `${planId}.md`), planSourceText, { encoding: "utf8", flag: "wx" });
+  const updatedTask = updateTask(root, task.id, { plan: planId }, { now });
+  return {
+    task: updatedTask,
+    planId,
+    planPath: `${PLANS_DIR}/${planId}.md`
+  };
+}
+
+// src/user-config.ts
+var import_node_crypto = require("node:crypto");
+var import_node_fs12 = require("node:fs");
+var import_node_os = require("node:os");
+var import_node_path11 = require("node:path");
+var THEME_MODES = ["light", "dark", "auto"];
+var EDITORS = ["code", "cursor", "zed"];
+var TERMINALS = ["wt", "powershell"];
+var DEFAULT_WIP_LIMIT = { foco: 2, ativo: 3 };
+function defaultRootDir() {
+  return (0, import_node_path11.join)((0, import_node_os.homedir)(), "Desktop", "Projetos");
+}
+function defaultUserConfig() {
+  return {
+    rootDir: defaultRootDir(),
+    onboardingDone: false,
+    theme: "auto",
+    railCollapsed: false,
+    wipLimit: { ...DEFAULT_WIP_LIMIT },
+    editor: "code",
+    terminal: "wt",
+    openAtLogin: false
+  };
+}
+function resolveConfigDir(configDir, env = process.env) {
+  const override = env.BUILDERDEV_CONFIG_DIR?.trim();
+  if (override) return (0, import_node_path11.resolve)(override);
+  const explicit = configDir?.trim();
+  if (explicit) return (0, import_node_path11.resolve)(explicit);
+  return (0, import_node_path11.join)((0, import_node_os.homedir)(), ".builderdev");
+}
+function userConfigPath(configDir, env = process.env) {
+  return (0, import_node_path11.join)(resolveConfigDir(configDir, env), "config.json");
+}
+function isOneOf(value, allowed) {
+  return typeof value === "string" && allowed.includes(value);
+}
+function isValidWipValue(value) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+function normalizeUserConfig(raw) {
+  const config = defaultUserConfig();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return config;
+  const data = raw;
+  if (typeof data.rootDir === "string" && data.rootDir.trim()) config.rootDir = data.rootDir.trim();
+  if (typeof data.onboardingDone === "boolean") config.onboardingDone = data.onboardingDone;
+  if (isOneOf(data.theme, THEME_MODES)) config.theme = data.theme;
+  if (typeof data.railCollapsed === "boolean") config.railCollapsed = data.railCollapsed;
+  if (isOneOf(data.editor, EDITORS)) config.editor = data.editor;
+  if (isOneOf(data.terminal, TERMINALS)) config.terminal = data.terminal;
+  if (typeof data.openAtLogin === "boolean") config.openAtLogin = data.openAtLogin;
+  if (data.wipLimit && typeof data.wipLimit === "object" && !Array.isArray(data.wipLimit)) {
+    const wip = data.wipLimit;
+    if (isValidWipValue(wip.foco)) config.wipLimit.foco = wip.foco;
+    if (isValidWipValue(wip.ativo)) config.wipLimit.ativo = wip.ativo;
+  }
+  return config;
+}
+function readUserConfig(configDir, env = process.env) {
+  const file = userConfigPath(configDir, env);
+  if (!(0, import_node_fs12.existsSync)(file)) return defaultUserConfig();
+  try {
+    const raw = (0, import_node_fs12.readFileSync)(file, "utf8").replace(/^\uFEFF/, "");
+    return normalizeUserConfig(JSON.parse(raw));
+  } catch {
+    return defaultUserConfig();
+  }
+}
+function writeUserConfig(config, configDir, env = process.env) {
+  const normalized = normalizeUserConfig(config);
+  const dir = resolveConfigDir(configDir, env);
+  const file = (0, import_node_path11.join)(dir, "config.json");
+  (0, import_node_fs12.mkdirSync)(dir, { recursive: true });
+  const tmp = (0, import_node_path11.join)(dir, `.config-${process.pid}-${(0, import_node_crypto.randomBytes)(6).toString("hex")}.tmp`);
+  try {
+    (0, import_node_fs12.writeFileSync)(tmp, `${JSON.stringify(normalized, null, 2)}
+`, "utf8");
+    (0, import_node_fs12.renameSync)(tmp, file);
+  } catch (err) {
+    (0, import_node_fs12.rmSync)(tmp, { force: true });
+    throw err;
+  }
+  return normalized;
+}
+function updateUserConfig(patch, configDir, env = process.env) {
+  const current = readUserConfig(configDir, env);
+  const merged = {
+    ...current,
+    ...patch,
+    wipLimit: {
+      ...current.wipLimit,
+      ...patch.wipLimit ?? {}
+    }
+  };
+  return writeUserConfig(merged, configDir, env);
+}
+
+// src/dashboard/plan-view.ts
+var import_node_path15 = require("node:path");
+
+// src/hooks/common.ts
+var METRICS_FILE = ".dev/.local/metrics.jsonl";
+function textList(value) {
+  if (typeof value === "string") return value.trim() ? [value.trim()] : [];
+  return Array.isArray(value) ? value.filter((v) => typeof v === "string" && v.trim() !== "").map((v) => v.trim()) : [];
+}
+
+// src/plan/scope.ts
+var IGNORED_DIRS = [".dev/", "dist/"];
+var normalize = (path) => path.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+function outOfScope(files, changed, { ignoreCase = process.platform === "win32" } = {}) {
+  const fold2 = (path) => ignoreCase ? normalize(path).toLowerCase() : normalize(path);
+  const items = files.map(fold2).filter(Boolean);
+  if (!items.length) return [];
+  const folders = items.filter((item) => item.endsWith("/"));
+  const exact = new Set(items.filter((item) => !item.endsWith("/")));
+  const out = /* @__PURE__ */ new Set();
+  for (const path of changed) {
+    const key2 = fold2(path);
+    if (!key2 || IGNORED_DIRS.some((dir) => key2.startsWith(dir))) continue;
+    if (exact.has(key2) || folders.some((dir) => key2.startsWith(dir))) continue;
+    out.add(normalize(path));
+  }
+  return [...out];
+}
+function changedFiles(cwd) {
+  let out;
+  try {
+    out = git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd);
+  } catch {
+    return [];
+  }
+  const tokens = out.split("\0");
+  const paths = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const entry = tokens[i];
+    if (entry.length < 4) continue;
+    const code = entry.slice(0, 2);
+    if (code === "!!") continue;
+    paths.push(entry.slice(3));
+    if (code.includes("R") || code.includes("C")) i++;
+  }
+  return [...new Set(paths)];
+}
+
+// src/dashboard/builderdev.ts
+var import_node_fs15 = require("node:fs");
+var import_node_path14 = require("node:path");
+
+// src/memory/schema.ts
+var import_node_fs13 = require("node:fs");
+var import_node_path12 = require("node:path");
+var import_yaml5 = __toESM(require_dist(), 1);
 var TRACKS = ["conhecimento", "bug"];
 var TRACK_DIRS = { conhecimento: ".dev/memory", bug: ".dev/errors" };
 var COLLECTIONS = [...TRACKS, "refs"];
@@ -8669,7 +9475,7 @@ var EntryParseError = class extends Error {
   line;
 };
 function readEntry(path) {
-  return parseEntry((0, import_node_fs9.readFileSync)(path, "utf8"), path);
+  return parseEntry((0, import_node_fs13.readFileSync)(path, "utf8"), path);
 }
 function parseEntry(source, path) {
   const lines = source.replace(/^﻿/, "").split(/\r?\n/);
@@ -8678,20 +9484,20 @@ function parseEntry(source, path) {
   }
   const closeIndex = lines.findIndex((l, i) => i > 0 && (l.trim() === "---" || l.trim() === "..."));
   if (closeIndex < 0) throw new EntryParseError("frontmatter sem fechamento: falta a linha '---' que encerra o YAML", 1);
-  const lineCounter = new import_yaml3.LineCounter();
-  const doc = (0, import_yaml3.parseDocument)(lines.slice(1, closeIndex).join("\n"), { lineCounter });
+  const lineCounter = new import_yaml5.LineCounter();
+  const doc = (0, import_yaml5.parseDocument)(lines.slice(1, closeIndex).join("\n"), { lineCounter });
   const fileLine = (offset) => lineCounter.linePos(offset).line + 1;
   const firstError = doc.errors[0];
   if (firstError) {
     const reason = (firstError.message.split("\n")[0] ?? "").replace(/ at line \d+, column \d+:?$/, "");
     throw new EntryParseError(`frontmatter inv\xE1lido: ${reason}`, fileLine(firstError.pos[0]));
   }
-  if (!(0, import_yaml3.isMap)(doc.contents)) throw new EntryParseError("frontmatter inv\xE1lido: o YAML deve ser um mapeamento (chave: valor)", 2);
+  if (!(0, import_yaml5.isMap)(doc.contents)) throw new EntryParseError("frontmatter inv\xE1lido: o YAML deve ser um mapeamento (chave: valor)", 2);
   const fieldLines = {};
   for (const { key: key2 } of doc.contents.items) {
-    if ((0, import_yaml3.isScalar)(key2) && key2.range) fieldLines[String(key2.value)] = fileLine(key2.range[0]);
+    if ((0, import_yaml5.isScalar)(key2) && key2.range) fieldLines[String(key2.value)] = fileLine(key2.range[0]);
   }
-  const slug = (0, import_node_path8.basename)(path).replace(/\.md$/, "");
+  const slug = (0, import_node_path12.basename)(path).replace(/\.md$/, "");
   return {
     path,
     slug,
@@ -8721,8 +9527,8 @@ function findTitle(lines, startIndex) {
   return null;
 }
 function listEntryFiles(dir) {
-  if (!(0, import_node_fs9.existsSync)(dir) || !(0, import_node_fs9.statSync)(dir).isDirectory()) return [];
-  return (0, import_node_fs9.readdirSync)(dir).filter((f) => f.endsWith(".md") && f !== INDEX_FILE).sort().map((f) => (0, import_node_path8.join)(dir, f));
+  if (!(0, import_node_fs13.existsSync)(dir) || !(0, import_node_fs13.statSync)(dir).isDirectory()) return [];
+  return (0, import_node_fs13.readdirSync)(dir).filter((f) => f.endsWith(".md") && f !== INDEX_FILE).sort().map((f) => (0, import_node_path12.join)(dir, f));
 }
 
 // src/plan/checklist.ts
@@ -8800,6 +9606,227 @@ function compareNext(a, b) {
   return Number(b.active) - Number(a.active) || urgency(a) - urgency(b) || priority(a) - priority(b) || (slack(a) === slack(b) ? 0 : slack(a) < slack(b) ? -1 : 1) || created(a).localeCompare(created(b));
 }
 
+// src/project-meta.ts
+var import_node_crypto2 = require("node:crypto");
+var import_node_fs14 = require("node:fs");
+var import_node_path13 = require("node:path");
+var PROJECT_PRIORITIES = ["foco", "ativo", "proximo", "pausado", "arquivado"];
+var APETITE_MIN = 1;
+var APETITE_MAX = 52;
+var ProjectMetaError = class extends ProjectError {
+  constructor(message) {
+    super(message);
+    this.name = "ProjectMetaError";
+  }
+};
+function defaultProjectMeta() {
+  return {
+    projectPriority: "ativo",
+    goal: null,
+    apetite: null,
+    startedAt: null
+  };
+}
+function isProjectPriority(value) {
+  return typeof value === "string" && PROJECT_PRIORITIES.includes(value);
+}
+function isValidApetite(value) {
+  return typeof value === "number" && Number.isInteger(value) && value >= APETITE_MIN && value <= APETITE_MAX;
+}
+function normalizeProjectMeta(raw) {
+  const meta = defaultProjectMeta();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return meta;
+  const data = raw;
+  if (isProjectPriority(data.projectPriority)) meta.projectPriority = data.projectPriority;
+  if (typeof data.goal === "string" && data.goal.trim()) meta.goal = data.goal.trim();
+  if (isValidApetite(data.apetite)) meta.apetite = data.apetite;
+  const started = planDate(data.startedAt);
+  if (started !== null) meta.startedAt = started;
+  return meta;
+}
+function readProjectMeta(root) {
+  const file = (0, import_node_path13.join)(root, ".dev", "builderdev.json");
+  if (!(0, import_node_fs14.existsSync)(file)) return defaultProjectMeta();
+  try {
+    const raw = JSON.parse((0, import_node_fs14.readFileSync)(file, "utf8").replace(/^\uFEFF/, ""));
+    return normalizeProjectMeta(raw);
+  } catch {
+    return defaultProjectMeta();
+  }
+}
+function writeProjectMeta(root, patch) {
+  const validated = {};
+  if ("projectPriority" in patch && patch.projectPriority !== void 0) {
+    if (!isProjectPriority(patch.projectPriority)) {
+      throw new ProjectMetaError(`projectPriority inv\xE1lido: use ${PROJECT_PRIORITIES.join(", ")}`);
+    }
+    validated.projectPriority = patch.projectPriority;
+  }
+  if ("goal" in patch && patch.goal !== void 0) {
+    if (patch.goal === null) {
+      validated.goal = null;
+    } else if (typeof patch.goal === "string") {
+      validated.goal = patch.goal.trim() || null;
+    } else {
+      throw new ProjectMetaError("goal deve ser texto ou null");
+    }
+  }
+  if ("apetite" in patch && patch.apetite !== void 0) {
+    if (patch.apetite === null) {
+      validated.apetite = null;
+    } else if (isValidApetite(patch.apetite)) {
+      validated.apetite = patch.apetite;
+    } else {
+      throw new ProjectMetaError(`apetite deve ser um inteiro entre ${APETITE_MIN} e ${APETITE_MAX}, ou null`);
+    }
+  }
+  if ("startedAt" in patch && patch.startedAt !== void 0) {
+    if (patch.startedAt === null) {
+      validated.startedAt = null;
+    } else if (typeof patch.startedAt === "string") {
+      const valid = planDate(patch.startedAt);
+      if (valid === null || patch.startedAt.trim() !== valid) {
+        throw new ProjectMetaError("startedAt deve ser uma data v\xE1lida AAAA-MM-DD ou null");
+      }
+      validated.startedAt = valid;
+    } else {
+      throw new ProjectMetaError("startedAt deve ser texto AAAA-MM-DD ou null");
+    }
+  }
+  const file = (0, import_node_path13.join)(root, ".dev", "builderdev.json");
+  let base;
+  if ((0, import_node_fs14.existsSync)(file)) {
+    let parsed;
+    try {
+      parsed = JSON.parse((0, import_node_fs14.readFileSync)(file, "utf8").replace(/^\uFEFF/, ""));
+    } catch {
+      throw new ProjectMetaError(".dev/builderdev.json cont\xE9m JSON inv\xE1lido");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new ProjectMetaError(".dev/builderdev.json deve ser um objeto JSON");
+    }
+    base = { ...parsed };
+  } else {
+    base = { version: null, synced: "", managed: {} };
+  }
+  const next = { ...base };
+  for (const [key2, value] of Object.entries(validated)) {
+    if (value !== void 0) next[key2] = value;
+  }
+  const ordered = {};
+  for (const key2 of Object.keys(next)) {
+    if (key2 !== "managed") ordered[key2] = next[key2];
+  }
+  if ("managed" in next) ordered.managed = next.managed;
+  const dir = (0, import_node_path13.dirname)(file);
+  (0, import_node_fs14.mkdirSync)(dir, { recursive: true });
+  const tmp = (0, import_node_path13.join)(dir, `.builderdev-${process.pid}-${(0, import_node_crypto2.randomBytes)(6).toString("hex")}.tmp`);
+  try {
+    (0, import_node_fs14.writeFileSync)(tmp, `${JSON.stringify(ordered, null, 2)}
+`, "utf8");
+    (0, import_node_fs14.renameSync)(tmp, file);
+  } catch (err) {
+    (0, import_node_fs14.rmSync)(tmp, { force: true });
+    throw err;
+  }
+  return normalizeProjectMeta(ordered);
+}
+
+// src/dashboard/portfolio.ts
+var DAY_MS3 = 24 * 60 * 60 * 1e3;
+var PARADO_DIAS = 5;
+function daysBetweenCalendar(fromDay, toDay) {
+  const a = Date.parse(`${fromDay}T00:00:00Z`);
+  const b = Date.parse(`${toDay}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.round((b - a) / DAY_MS3);
+}
+function idleDaysOf(lastActivity, now) {
+  if (!lastActivity) return 0;
+  const last = Date.parse(lastActivity);
+  if (!Number.isFinite(last)) return 0;
+  return Math.max(0, Math.floor((now.getTime() - last) / DAY_MS3));
+}
+function pickPlan(plans, currentPlan) {
+  if (currentPlan) {
+    const found = plans.find((p) => p.id === currentPlan);
+    if (found) return found;
+  }
+  return plans.find((p) => !p.error && p.total > 0) ?? plans[0] ?? null;
+}
+function forecastDeltaDays(plan, now) {
+  if (!plan || plan.error || !plan.target) return null;
+  const target = planDate(plan.target);
+  if (!target) return null;
+  if (plan.forecast) {
+    const forecastMs = Date.parse(plan.forecast);
+    if (Number.isFinite(forecastMs)) {
+      return daysBetweenCalendar(target, localDay(new Date(forecastMs)));
+    }
+  }
+  const today = localDay(now);
+  if (plan.deadline === "atrasado" || today > target) {
+    return daysBetweenCalendar(target, today);
+  }
+  return null;
+}
+function deriveProjectHealth({
+  projectPriority,
+  plans,
+  currentPlan,
+  lastActivity,
+  now = /* @__PURE__ */ new Date()
+}) {
+  if (projectPriority === "arquivado") {
+    return { kind: "arquivado", label: "Arquivado", tone: "", days: null };
+  }
+  const plan = pickPlan(plans, currentPlan);
+  const allConcluded = plan !== null && !plan.error && (plan.phases.length > 0 && plan.phases.every((p) => p.status === "concluida") || plan.total > 0 && plan.done === plan.total);
+  if (allConcluded) {
+    return { kind: "entregue", label: "Marco entregue", tone: "ok", days: null };
+  }
+  const idleDays = idleDaysOf(lastActivity, now);
+  if (projectPriority === "pausado") {
+    return { kind: "pausado", label: `Pausado h\xE1 ${idleDays} d`, tone: "", days: idleDays };
+  }
+  if (projectPriority === "proximo") {
+    return { kind: "fila", label: "Na fila", tone: "", days: null };
+  }
+  const delta = forecastDeltaDays(plan, now);
+  if (delta !== null && delta > 0) {
+    return { kind: "atrasado", label: `Atrasado +${delta} d`, tone: "r", days: delta };
+  }
+  if (idleDays >= PARADO_DIAS) {
+    return { kind: "parado", label: `Parado h\xE1 ${idleDays} d`, tone: "w", days: idleDays };
+  }
+  if (delta === 0) {
+    return { kind: "limite", label: "No limite", tone: "w", days: 0 };
+  }
+  if (delta !== null && delta < 0) {
+    return { kind: "prazo", label: "No prazo", tone: "ok", days: delta };
+  }
+  return { kind: "semmeta", label: "Sem meta", tone: "", days: null };
+}
+function deriveProjectAppetite({
+  projectPriority,
+  startedAt,
+  apetite,
+  now = /* @__PURE__ */ new Date()
+}) {
+  if (projectPriority === "pausado" || projectPriority === "arquivado") return null;
+  if (!startedAt || apetite === null || apetite === void 0 || apetite <= 0) return null;
+  const validStart = planDate(startedAt);
+  if (!validStart) return null;
+  const days = daysBetweenCalendar(validStart, localDay(now));
+  if (days === null) return null;
+  const usedWeeks = Math.max(0, days / 7);
+  return {
+    usedWeeks,
+    totalWeeks: apetite,
+    over: usedWeeks > apetite
+  };
+}
+
 // src/dashboard/builderdev.ts
 var METRICS_TAIL_BYTES = 64 * 1024;
 var NEXT_PER_PROJECT = 3;
@@ -8812,7 +9839,7 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
   const pacePlans = entries.map((entry, i) => pacePlan(entry, statuses[i]));
   const { pace } = readPace(dir, pacePlans, dates);
   const plans = entries.map((entry, i) => {
-    const lintErrors = countLintErrors((0, import_node_path9.join)(dir, entry.path));
+    const lintErrors = countLintErrors((0, import_node_path14.join)(dir, entry.path));
     const created = createdOf(entry.plan?.frontmatter.created);
     const status = statuses[i];
     const { forecast: forecast2, deadline } = outlook(pacePlans[i], pace, state, now);
@@ -8850,6 +9877,22 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
     const missing = missingGateAudits(gates, notes.get(commit)?.audit);
     return missing.length ? [{ ref, gates: missing }] : [];
   });
+  const meta = readProjectMeta(dir);
+  const { tasks } = loadTasks(dir);
+  const planActivity = plans.map((p) => p.lastStep).filter((d) => Boolean(d)).sort().at(-1) ?? null;
+  const health = deriveProjectHealth({
+    projectPriority: meta.projectPriority,
+    plans,
+    currentPlan,
+    lastActivity: planActivity,
+    now
+  });
+  const appetite = deriveProjectAppetite({
+    projectPriority: meta.projectPriority,
+    startedAt: meta.startedAt,
+    apetite: meta.apetite,
+    now
+  });
   return {
     plans,
     currentPlan,
@@ -8863,7 +9906,11 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
     pace,
     awaiting,
     auditGaps,
-    lostTrailers: lostTrailers(dir, log)
+    lostTrailers: lostTrailers(dir, log),
+    meta,
+    health,
+    appetite,
+    tasks
   };
 }
 function changesOutsideScope(dir, entries, active) {
@@ -8911,7 +9958,7 @@ function createdOf(value) {
   return null;
 }
 function lastVerify(dir, ref) {
-  const lines = tailLines((0, import_node_path9.join)(dir, METRICS_FILE), METRICS_TAIL_BYTES);
+  const lines = tailLines((0, import_node_path14.join)(dir, METRICS_FILE), METRICS_TAIL_BYTES);
   for (let i = lines.length - 1; i >= 0; i--) {
     let record;
     try {
@@ -8933,25 +9980,25 @@ function lastVerify(dir, ref) {
   return null;
 }
 function tailLines(file, bytes) {
-  if (!(0, import_node_fs10.existsSync)(file)) return [];
+  if (!(0, import_node_fs15.existsSync)(file)) return [];
   let fd;
   try {
-    fd = (0, import_node_fs10.openSync)(file, "r");
-    const size = (0, import_node_fs10.fstatSync)(fd).size;
+    fd = (0, import_node_fs15.openSync)(file, "r");
+    const size = (0, import_node_fs15.fstatSync)(fd).size;
     const start = Math.max(0, size - bytes);
     const buffer = Buffer.alloc(size - start);
-    const read = (0, import_node_fs10.readSync)(fd, buffer, 0, buffer.length, start);
+    const read = (0, import_node_fs15.readSync)(fd, buffer, 0, buffer.length, start);
     const lines = buffer.subarray(0, read).toString("utf8").split(/\r?\n/);
     if (start > 0) lines.shift();
     return lines.filter((l) => l.trim() !== "");
   } catch {
     return [];
   } finally {
-    if (fd !== void 0) (0, import_node_fs10.closeSync)(fd);
+    if (fd !== void 0) (0, import_node_fs15.closeSync)(fd);
   }
 }
 function memoryCounts(dir) {
-  const bugFiles = listEntryFiles((0, import_node_path9.join)(dir, TRACK_DIRS.bug));
+  const bugFiles = listEntryFiles((0, import_node_path14.join)(dir, TRACK_DIRS.bug));
   let repeated = 0;
   for (const file of bugFiles) {
     try {
@@ -8960,7 +10007,7 @@ function memoryCounts(dir) {
     } catch {
     }
   }
-  return { knowledge: listEntryFiles((0, import_node_path9.join)(dir, TRACK_DIRS.conhecimento)).length, bugs: bugFiles.length, repeated };
+  return { knowledge: listEntryFiles((0, import_node_path14.join)(dir, TRACK_DIRS.conhecimento)).length, bugs: bugFiles.length, repeated };
 }
 
 // src/dashboard/plan-view.ts
@@ -8978,7 +10025,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
   const { forecast: forecast2, deadline } = outlook(pacePlans[plans.indexOf(entry)], pace, state, now);
   const durationOf = new Map(durations.filter((d) => d.plan === entry.id).map((d) => [d.phase, d.days]));
   const yaml = new Map(planPhases(plan).map((p) => [p.id, p.yaml.data]));
-  const resolve8 = (md) => md === null ? null : resolveLinks(md, import_node_path10.posix.dirname(entry.path));
+  const resolve9 = (md) => md === null ? null : resolveLinks(md, import_node_path15.posix.dirname(entry.path));
   const known = new Set(status.phases.map((p) => p.id));
   const orphanRefs = [...steps.keys()].filter((ref) => ref.startsWith(`${entry.id}/`) && !known.has(ref.slice(entry.id.length + 1))).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
   const hashes = [...status.phases.flatMap((p) => [...p.commits, ...p.approvals]), ...orphanRefs.flatMap((ref) => steps.get(ref))];
@@ -8986,7 +10033,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
   const refs = (list) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: "", date: "" });
   const notes = notesFor(dir, status.phases.filter(isDelivered).flatMap((p) => p.commits));
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
-  const planSection = (name) => resolve8(sectionText(plan, level2.find((s) => sameTitle2(s.title, name))));
+  const planSection = (name) => resolve9(sectionText(plan, level2.find((s) => sameTitle2(s.title, name))));
   const phases = status.phases.map((p) => {
     const data = yaml.get(p.id) ?? {};
     const body = plan.bodyPhases.find((b) => b.id === p.id);
@@ -9005,13 +10052,13 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
       verify: textList(data.verify),
       commitMsg: typeof data.commit_msg === "string" && data.commit_msg.trim() ? data.commit_msg.trim() : null,
       sections: {
-        objective: resolve8(sections.objective),
-        code: resolve8(sections.code),
-        interface: resolve8(sections.interface),
-        tests: resolve8(sections.tests),
-        visualValidation: resolve8(sections.visualValidation)
+        objective: resolve9(sections.objective),
+        code: resolve9(sections.code),
+        interface: resolve9(sections.interface),
+        tests: resolve9(sections.tests),
+        visualValidation: resolve9(sections.visualValidation)
       },
-      extraSections: extras.map((x) => ({ title: x.title, markdown: resolve8(x.markdown) })),
+      extraSections: extras.map((x) => ({ title: x.title, markdown: resolve9(x.markdown) })),
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
       durationDays: isDelivered(p) ? durationOf.get(p.id) ?? null : null,
@@ -9143,7 +10190,7 @@ function resolveTarget(target, base) {
   const path = hashAt < 0 ? target : target.slice(0, hashAt);
   const hash = hashAt < 0 ? "" : target.slice(hashAt);
   if (!path) return null;
-  const joined = import_node_path10.posix.normalize(import_node_path10.posix.join(base, path));
+  const joined = import_node_path15.posix.normalize(import_node_path15.posix.join(base, path));
   if (joined === ".." || joined.startsWith("../")) return null;
   return `${joined}${hash}`;
 }
@@ -9156,18 +10203,18 @@ function dateField(value) {
 }
 
 // src/dashboard/scan.ts
-var import_node_fs11 = require("node:fs");
+var import_node_fs16 = require("node:fs");
 var import_promises2 = require("node:fs/promises");
-var import_node_path12 = require("node:path");
+var import_node_path17 = require("node:path");
 
 // src/dashboard/alerts.ts
 var MINUTE_MS = 6e4;
-var DAY_MS3 = 24 * 60 * MINUTE_MS;
-var STALE_CHANGES_MS = 2 * DAY_MS3;
-var IDLE_MS = 30 * DAY_MS3;
-var STALLED_PHASE_MS = 3 * DAY_MS3;
-var IDLE_PLAN_MS = 14 * DAY_MS3;
-var AWAITING_MS = 3 * DAY_MS3;
+var DAY_MS4 = 24 * 60 * MINUTE_MS;
+var STALE_CHANGES_MS = 2 * DAY_MS4;
+var IDLE_MS = 30 * DAY_MS4;
+var STALLED_PHASE_MS = 3 * DAY_MS4;
+var IDLE_PLAN_MS = 14 * DAY_MS4;
+var AWAITING_MS = 3 * DAY_MS4;
 function alertsFor(project, now) {
   const alerts = [];
   const age = (iso) => iso === null ? null : now.getTime() - Date.parse(iso);
@@ -9278,8 +10325,8 @@ function builderdevAlerts(bd, lastActivity, now) {
 }
 function formatAge(ms) {
   if (ms < 60 * MINUTE_MS) return `${Math.max(1, Math.floor(ms / MINUTE_MS))} min`;
-  if (ms < DAY_MS3) return `${Math.floor(ms / (60 * MINUTE_MS))} h`;
-  const days = Math.floor(ms / DAY_MS3);
+  if (ms < DAY_MS4) return `${Math.floor(ms / (60 * MINUTE_MS))} h`;
+  const days = Math.floor(ms / DAY_MS4);
   if (days < 60) return `${days} ${days === 1 ? "dia" : "dias"}`;
   const months = Math.floor(days / 30);
   if (months < 24) return `${months} meses`;
@@ -9288,10 +10335,10 @@ function formatAge(ms) {
 
 // src/dashboard/git-info.ts
 var import_promises = require("node:fs/promises");
-var import_node_path11 = require("node:path");
+var import_node_path16 = require("node:path");
 var MAX_STAT_PATHS = 200;
 async function gitInfo(dir) {
-  const run = (args) => gitAsync(args, dir, { GIT_CEILING_DIRECTORIES: (0, import_node_path11.dirname)(dir) });
+  const run = (args) => gitAsync(args, dir, { GIT_CEILING_DIRECTORIES: (0, import_node_path16.dirname)(dir) });
   const head = await run(["rev-parse", "--verify", "-q", "HEAD"]).then(
     (out) => out.trim() || null,
     async () => {
@@ -9343,7 +10390,7 @@ async function readChanges(dir, out) {
     paths.push(entry.slice(3));
     if (code.includes("R") || code.includes("C")) i++;
   }
-  const times = await Promise.all(paths.slice(0, MAX_STAT_PATHS).map((p) => mtimeOf((0, import_node_path11.join)(dir, p))));
+  const times = await Promise.all(paths.slice(0, MAX_STAT_PATHS).map((p) => mtimeOf((0, import_node_path16.join)(dir, p))));
   const valid = times.filter((t) => t !== null);
   const iso = (t) => t === void 0 ? null : new Date(t).toISOString();
   return {
@@ -9374,10 +10421,10 @@ function awaitingAcross(projects) {
 }
 async function scanRoot(root, now = () => /* @__PURE__ */ new Date()) {
   const started = performance.now();
-  const abs = (0, import_node_path12.resolve)(root);
+  const abs = (0, import_node_path17.resolve)(root);
   const dirs = await projectNames(abs);
   const at = now();
-  const projects = (await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject((0, import_node_path12.join)(abs, name), name, at))).sort(byAttention);
+  const projects = (await mapLimit(dirs, SCAN_CONCURRENCY, (name) => readProject((0, import_node_path17.join)(abs, name), name, at))).sort(byAttention);
   return {
     root: abs,
     scannedAt: at.toISOString(),
@@ -9395,17 +10442,22 @@ async function scanProject(root, name, now = () => /* @__PURE__ */ new Date()) {
   return found && readProject(found.path, name, now());
 }
 async function findProject(root, name) {
-  const abs = (0, import_node_path12.resolve)(root);
+  const abs = (0, import_node_path17.resolve)(root);
   if (!(await projectNames(abs)).includes(name)) return null;
-  const path = (0, import_node_path12.join)(abs, name);
+  const path = (0, import_node_path17.join)(abs, name);
   return { name, path, kind: classify(path) };
+}
+async function listBuilderdevProjects(root) {
+  const abs = (0, import_node_path17.resolve)(root);
+  const names = await projectNames(abs);
+  return names.map((name) => ({ name, path: (0, import_node_path17.join)(abs, name) })).filter((p) => classify(p.path) === "builderdev");
 }
 async function projectNames(root) {
   return (await (0, import_promises2.readdir)(root, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== "node_modules").map((d) => d.name).sort((a, b) => a.localeCompare(b));
 }
 function classify(dir) {
-  if (!(0, import_node_fs11.existsSync)((0, import_node_path12.join)(dir, ".git"))) return "sem-git";
-  return (0, import_node_fs11.existsSync)((0, import_node_path12.join)(dir, ".dev", "plans")) ? "builderdev" : "git";
+  if (!(0, import_node_fs16.existsSync)((0, import_node_path17.join)(dir, ".git"))) return "sem-git";
+  return (0, import_node_fs16.existsSync)((0, import_node_path17.join)(dir, ".dev", "plans")) ? "builderdev" : "git";
 }
 async function readProject(path, name, now) {
   const kind = classify(path);
@@ -9416,14 +10468,34 @@ async function readProject(path, name, now) {
       kind === "builderdev" ? Promise.resolve().then(() => builderdevInfo(path, now)) : null
     ]);
     const lastActivity = git2 ? git2.lastActivity : await newestEntry(path);
-    return { ...base, git: git2, builderdev, lastActivity, alerts: alertsFor({ kind, git: git2, builderdev, lastActivity }, now), error: null };
+    const enrichedBd = builderdev && builderdev.meta ? {
+      ...builderdev,
+      health: deriveProjectHealth({
+        projectPriority: builderdev.meta.projectPriority,
+        plans: builderdev.plans,
+        currentPlan: builderdev.currentPlan,
+        lastActivity,
+        now
+      })
+    } : builderdev;
+    return {
+      ...base,
+      git: git2,
+      builderdev: enrichedBd,
+      lastActivity,
+      alerts: alertsFor({ kind, git: git2, builderdev: enrichedBd, lastActivity }, now),
+      error: null,
+      ...enrichedBd?.meta ? { meta: enrichedBd.meta } : {},
+      ...enrichedBd?.health ? { health: enrichedBd.health } : {},
+      ...enrichedBd && "appetite" in enrichedBd ? { appetite: enrichedBd.appetite } : {}
+    };
   } catch (err) {
     return { ...base, git: null, builderdev: null, lastActivity: null, alerts: [], error: err.message };
   }
 }
 async function newestEntry(dir) {
   const names = await (0, import_promises2.readdir)(dir);
-  const times = await Promise.all([dir, ...names.map((n) => (0, import_node_path12.join)(dir, n))].map(mtimeOf));
+  const times = await Promise.all([dir, ...names.map((n) => (0, import_node_path17.join)(dir, n))].map(mtimeOf));
   return latest(times.map((t) => t === null ? null : new Date(t).toISOString()));
 }
 function byAttention(a, b) {
@@ -9446,106 +10518,22 @@ async function mapLimit(items, limit, fn) {
 
 // src/dashboard/write.ts
 var import_node_child_process2 = require("node:child_process");
-var import_node_fs14 = require("node:fs");
+var import_node_fs18 = require("node:fs");
 var import_node_os2 = require("node:os");
-var import_node_path14 = require("node:path");
-
-// src/plan/approve.ts
-var import_node_fs12 = require("node:fs");
-var import_node_path13 = require("node:path");
-var AGENT_ENV = ["CLAUDECODE", "ANTIGRAVITY_AGENT"];
-function assertHuman(action, env = process.env) {
-  const name = AGENT_ENV.find((key2) => env[key2]);
-  if (name) {
-    throw new ProjectError(`${action} \xE9 decis\xE3o do humano e foi recusado dentro de uma sess\xE3o de agente (${name} definido): rode no seu terminal, fora da sess\xE3o, ou use o painel`);
-  }
-}
-function emptyCommit(root, message, reflog) {
-  if (!hasCommits(root)) throw new ProjectError("reposit\xF3rio sem commits: nada a registrar");
-  const head = git(["rev-parse", "HEAD"], root).trim();
-  const tree = git(["rev-parse", "HEAD^{tree}"], root).trim();
-  const file = (0, import_node_path13.join)(git(["rev-parse", "--absolute-git-dir"], root).trim(), "BUILDERDEV_MSG");
-  (0, import_node_fs12.writeFileSync)(file, message);
-  try {
-    const hash = git(["commit-tree", tree, "-p", head, "-F", file], root).trim();
-    git(["update-ref", "-m", reflog, "HEAD", hash, head], root);
-    return hash;
-  } finally {
-    (0, import_node_fs12.rmSync)(file, { force: true });
-  }
-}
-function phaseStatus(root, ref) {
-  const { plan: planId, phase: phaseId } = parsePhaseRef(ref);
-  const entry = findPlan(root, planId);
-  findPhase(entry, phaseId);
-  const log = readPlanLog(root);
-  const phase = planStatus(entry, log, readState(root)).phases.find((p) => p.id === phaseId);
-  return { plan: entry.id, phase, approvalSince: log.approvalSince };
-}
-function notDelivered(ref, phase, approvalSince) {
-  if (phase.status === "concluida" && approvalSince === null) {
-    return `${ref} j\xE1 conta como conclu\xEDda: o projeto n\xE3o exige aprova\xE7\xE3o (sem approval_since em .dev/builderdev.json; builderdev sync grava)`;
-  }
-  if (phase.status === "concluida") return `${ref} j\xE1 est\xE1 conclu\xEDda`;
-  if (phase.status === "ativa" && phase.commits.length) return `${ref} foi reaberta e est\xE1 ativa: s\xF3 a pr\xF3xima entrega pode ser aprovada`;
-  return `${ref} est\xE1 ${STATUS_LABEL[phase.status]}: s\xF3 fase entregue espera valida\xE7\xE3o`;
-}
-function approvePhases(root, target, { all = false, env = process.env } = {}) {
-  assertHuman("aprovar fase", env);
-  let refs;
-  if (all) {
-    const planId = target.includes("/") ? parsePhaseRef(target).plan : target.trim();
-    const entry = findPlan(root, planId);
-    refs = planStatus(entry, readPlanLog(root), readState(root)).phases.filter((p) => p.status === "entregue").map((p) => `${entry.id}/${p.id}`);
-    if (!refs.length) throw new ProjectError(`nenhuma fase de ${entry.id} esperando valida\xE7\xE3o`);
-  } else {
-    const { plan: plan2, phase, approvalSince } = phaseStatus(root, target);
-    const ref = `${plan2}/${phase.id}`;
-    if (phase.status !== "entregue") throw new ProjectError(notDelivered(ref, phase, approvalSince));
-    refs = [ref];
-  }
-  const plan = refs[0].split("/")[0];
-  const subject = `chore: aprova ${plan}/${refs.map((r) => r.slice(plan.length + 1)).join(", ")}`;
-  const message = `${subject}
-
-${refs.map((r) => `${APPROVE_KEY}: ${r}`).join("\n")}
-`;
-  const hash = emptyCommit(root, message, `builderdev approve: ${refs.join(" ")}`);
-  const state = readState(root);
-  const clearedActive = state && refs.includes(`${state.plan}/${state.phase}`) ? clearState(root) : null;
-  return { refs, hash, clearedActive };
-}
-function rejectPhase(root, target, reason, { env = process.env, now = /* @__PURE__ */ new Date() } = {}) {
-  assertHuman("rejeitar fase", env);
-  const motive = reason.replace(/\s+/g, " ").trim();
-  if (!motive) throw new ProjectError('diga o motivo da rejei\xE7\xE3o: builderdev reject <plano>/<fase> "<motivo>"');
-  const { plan, phase, approvalSince } = phaseStatus(root, target);
-  const ref = `${plan}/${phase.id}`;
-  if (phase.status !== "entregue") throw new ProjectError(notDelivered(ref, phase, approvalSince));
-  const note = notePath(plan, phase.id);
-  const file = (0, import_node_path13.join)(root, note);
-  const previousNote = (0, import_node_fs12.existsSync)(file) ? (0, import_node_fs12.readFileSync)(file, "utf8").replace(/^﻿/, "").trim() : "";
-  (0, import_node_fs12.mkdirSync)((0, import_node_path13.dirname)(file), { recursive: true });
-  (0, import_node_fs12.writeFileSync)(file, `Rejeitada: ${motive}
-${previousNote ? `${previousNote}
-` : ""}`);
-  const previous = readState(root);
-  writeState(root, { plan, phase: phase.id, startedAt: now.toISOString() });
-  return { ref, note, previous };
-}
+var import_node_path18 = require("node:path");
 
 // src/plan/edit.ts
-var import_node_fs13 = require("node:fs");
+var import_node_fs17 = require("node:fs");
 var FIELDS = ["priority", "target"];
 function setPlanMeta(path, patch) {
-  const original = (0, import_node_fs13.readFileSync)(path, "utf8");
+  const original = (0, import_node_fs17.readFileSync)(path, "utf8");
   const next = applyMeta(original, patch);
   const changed = next !== original;
   if (changed) {
     const before = errorKeys(lintPlanSource(original));
     const added = lintPlanSource(next).filter((p) => p.severity === "erro" && !before.has(key(p)));
     if (added.length) throw new ProjectError(`a meta n\xE3o foi gravada: ${added.map((p) => p.message).join("; ")}`);
-    (0, import_node_fs13.writeFileSync)(path, next);
+    (0, import_node_fs17.writeFileSync)(path, next);
   }
   return { changed, ...readMeta(next) };
 }
@@ -9606,9 +10594,13 @@ var key = (p) => `${p.code}\0${p.message}`;
 var errorKeys = (problems) => new Set(problems.filter((p) => p.severity === "erro").map(key));
 
 // src/dashboard/write.ts
-var WRITE_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/(?:phases\/([^/]+)\/(approve|reject)|(meta)(\/commit)?)\/?$/;
+var PLAN_WRITE_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/(?:phases\/([^/]+)\/(approve|reject)|(meta)(\/commit)?)\/?$/;
+var PROJECT_META_ROUTE = /^\/api\/projects\/([^/]+)\/meta\/?$/;
+var TASKS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
+var TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
+var TASK_ITEM_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/([^/]+)(?:\/(review|promote))?\/?$/;
 var CONFIG_ROUTE = /^\/api\/config\/?$/;
-var isWriteRoute = (pathname) => WRITE_ROUTE.test(pathname);
+var isWriteRoute = (pathname) => PLAN_WRITE_ROUTE.test(pathname) || PROJECT_META_ROUTE.test(pathname) || TASKS_BATCH_ROUTE.test(pathname) || TASK_ITEM_ROUTE.test(pathname);
 var HttpError = class extends Error {
   constructor(status, message) {
     super(message);
@@ -9625,48 +10617,311 @@ async function writeRoute(pathname, body, ctx) {
       throw err;
     }
   }
-  const m = WRITE_ROUTE.exec(pathname);
-  if (!m) return null;
   try {
-    const [name, planId, phaseId] = [decodeSegment(m[1]), decodeSegment(m[2]), m[3] === void 0 ? void 0 : decodeSegment(m[3])];
-    if (name === null || planId === null || phaseId === null) throw new HttpError(404, "rota inv\xE1lida");
-    const project = await findProject(ctx.root, name);
-    if (!project) throw new HttpError(404, `projeto "${name}" n\xE3o encontrado na raiz`);
-    if (project.kind !== "builderdev") throw new HttpError(404, `"${name}" n\xE3o usa o BuilderDev`);
-    const entry = lookup(() => findPlan(project.path, planId));
-    if (phaseId !== void 0) {
-      lookup(() => findPhase(entry, phaseId));
-      const ref = `${entry.id}/${phaseId}`;
-      human(m[4] === "approve" ? "aprovar fase" : "rejeitar fase", ctx.env);
-      if (m[4] === "approve") {
-        const result2 = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
-        return { status: 200, body: { refs: result2.refs, hash: result2.hash } };
-      }
-      const motivo = field(body, "motivo");
-      if (typeof motivo !== "string" || !motivo.trim()) throw new HttpError(400, "diga o motivo da rejei\xE7\xE3o");
-      const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
-      return { status: 200, body: { ref: result.ref, note: result.note } };
+    let reply = null;
+    const projectMetaMatch = PROJECT_META_ROUTE.exec(pathname);
+    if (projectMetaMatch) {
+      reply = await writeProjectMetaRoute(projectMetaMatch[1], body, ctx);
+    } else if (TASKS_BATCH_ROUTE.test(pathname)) {
+      const m = TASKS_BATCH_ROUTE.exec(pathname);
+      reply = await writeTasksBatchRoute(m[1], body, ctx);
+    } else if (TASKS_COLLECTION_ROUTE.test(pathname)) {
+      const m = TASKS_COLLECTION_ROUTE.exec(pathname);
+      reply = await writeTaskCreateRoute(m[1], body, ctx);
+    } else if (TASK_ITEM_ROUTE.test(pathname)) {
+      const m = TASK_ITEM_ROUTE.exec(pathname);
+      reply = await writeTaskItemRoute(m[1], m[2], m[3], body, ctx);
+    } else {
+      const m = PLAN_WRITE_ROUTE.exec(pathname);
+      if (!m) return null;
+      reply = await writePlanRoute(m, body, ctx);
     }
-    if (m[6]) {
-      const hash = commitPlanFile(project.path, entry.path, `docs: meta do plano ${entry.id}`);
-      return { status: 200, body: { hash } };
+    if (reply.status >= 200 && reply.status < 300) {
+      ctx.onWrite?.({ pathname });
     }
-    const patch = {};
-    for (const key2 of ["priority", "target"]) {
-      const value = field(body, key2);
-      if (value !== void 0 && value !== null && typeof value !== "string") throw new HttpError(400, `${key2} deve ser texto ou null`);
-      if (value !== void 0) patch[key2] = value;
-    }
-    if (!Object.keys(patch).length) throw new HttpError(400, "nada a gravar: envie priority e/ou target");
-    try {
-      const result = setPlanMeta((0, import_node_path14.join)(project.path, entry.path), patch);
-      return { status: 200, body: result };
-    } catch (err) {
-      if (err instanceof ProjectError) throw new HttpError(422, err.message);
-      throw err;
-    }
+    return reply;
   } catch (err) {
     if (err instanceof HttpError) return { status: err.status, body: { error: err.message } };
+    throw err;
+  }
+}
+async function requireBuilderdevProject(root, rawName) {
+  const name = decodeSegment(rawName);
+  if (name === null) throw new HttpError(404, "rota inv\xE1lida");
+  const project = await findProject(root, name);
+  if (!project) throw new HttpError(404, `projeto "${name}" n\xE3o encontrado na raiz`);
+  if (project.kind !== "builderdev") throw new HttpError(404, `"${name}" n\xE3o usa o BuilderDev`);
+  return project;
+}
+async function writePlanRoute(m, body, ctx) {
+  const project = await requireBuilderdevProject(ctx.root, m[1]);
+  const planId = decodeSegment(m[2]);
+  const phaseId = m[3] === void 0 ? void 0 : decodeSegment(m[3]);
+  if (planId === null || phaseId === null) throw new HttpError(404, "rota inv\xE1lida");
+  const entry = lookup(() => findPlan(project.path, planId));
+  if (phaseId !== void 0) {
+    lookup(() => findPhase(entry, phaseId));
+    const ref = `${entry.id}/${phaseId}`;
+    human(m[4] === "approve" ? "aprovar fase" : "rejeitar fase", ctx.env);
+    if (m[4] === "approve") {
+      const result2 = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
+      return { status: 200, body: { refs: result2.refs, hash: result2.hash } };
+    }
+    const motivo = field(body, "motivo");
+    if (typeof motivo !== "string" || !motivo.trim()) throw new HttpError(400, "diga o motivo da rejei\xE7\xE3o");
+    const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
+    return { status: 200, body: { ref: result.ref, note: result.note } };
+  }
+  if (m[6]) {
+    const hash = commitPlanFile(project.path, entry.path, `docs: meta do plano ${entry.id}`);
+    return { status: 200, body: { hash } };
+  }
+  const patch = {};
+  for (const key2 of ["priority", "target"]) {
+    const value = field(body, key2);
+    if (value !== void 0 && value !== null && typeof value !== "string") {
+      throw new HttpError(400, `${key2} deve ser texto ou null`);
+    }
+    if (value !== void 0) patch[key2] = value;
+  }
+  if (!Object.keys(patch).length) throw new HttpError(400, "nada a gravar: envie priority e/ou target");
+  try {
+    const result = setPlanMeta((0, import_node_path18.join)(project.path, entry.path), patch);
+    return { status: 200, body: result };
+  } catch (err) {
+    if (err instanceof ProjectError) throw new HttpError(422, err.message);
+    throw err;
+  }
+}
+async function writeProjectMetaRoute(rawName, body, ctx) {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const raw = requireObject(body);
+  const patch = {};
+  let touched = false;
+  if (raw.projectPriority !== void 0) {
+    patch.projectPriority = enumField(raw, "projectPriority", PROJECT_PRIORITIES);
+    touched = true;
+  }
+  if (raw.goal !== void 0) {
+    if (raw.goal !== null && typeof raw.goal !== "string") throw new HttpError(400, "goal deve ser texto ou null");
+    patch.goal = raw.goal;
+    touched = true;
+  }
+  if (raw.apetite !== void 0) {
+    if (raw.apetite !== null && (typeof raw.apetite !== "number" || !Number.isFinite(raw.apetite))) {
+      throw new HttpError(400, "apetite deve ser n\xFAmero inteiro ou null");
+    }
+    patch.apetite = raw.apetite;
+    touched = true;
+  }
+  if (raw.startedAt !== void 0) {
+    if (raw.startedAt !== null && typeof raw.startedAt !== "string") {
+      throw new HttpError(400, "startedAt deve ser texto AAAA-MM-DD ou null");
+    }
+    patch.startedAt = raw.startedAt;
+    touched = true;
+  }
+  if (!touched) throw new HttpError(400, "nada a gravar: envie projectPriority, goal, apetite ou startedAt");
+  try {
+    const meta = writeProjectMeta(project.path, patch);
+    return { status: 200, body: meta };
+  } catch (err) {
+    if (err instanceof ProjectMetaError || err instanceof ProjectError) throw new HttpError(422, err.message);
+    throw err;
+  }
+}
+async function writeTaskCreateRoute(rawName, body, ctx) {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const raw = requireObject(body);
+  if (raw.title === void 0) throw new HttpError(400, 'campo "title" obrigat\xF3rio');
+  if (typeof raw.title !== "string") throw new HttpError(400, "title deve ser texto");
+  if (!raw.title.trim()) throw new HttpError(422, "t\xEDtulo da tarefa n\xE3o pode estar vazio");
+  const input = {
+    title: raw.title,
+    ...raw.id !== void 0 ? { id: requireString(raw, "id") } : {},
+    ...raw.status !== void 0 ? { status: enumField(raw, "status", TASK_STATUSES) } : {},
+    ...raw.owner !== void 0 ? { owner: enumField(raw, "owner", TASK_OWNERS) } : {},
+    ...raw.urgency !== void 0 ? { urgency: enumField(raw, "urgency", TASK_LEVELS) } : {},
+    ...raw.importance !== void 0 ? { importance: enumField(raw, "importance", TASK_LEVELS) } : {},
+    ...raw.module !== void 0 ? { module: optionalStringOrNull(raw, "module") } : {},
+    ...raw.tags !== void 0 ? { tags: stringListField(raw, "tags") } : {},
+    ...raw.skills !== void 0 ? { skills: stringListField(raw, "skills") } : {},
+    ...raw.plan !== void 0 ? { plan: optionalStringOrNull(raw, "plan") } : {},
+    ...raw.order !== void 0 ? { order: integerField(raw, "order") } : {},
+    ...raw.body !== void 0 ? { body: requireString(raw, "body") } : {}
+  };
+  const task = runTaskOp(() => createTask(project.path, input, { env: ctx.env, now: ctx.now?.() }));
+  return { status: 201, body: { task: { ...task, project: project.name } } };
+}
+async function writeTaskItemRoute(rawName, rawId, subAction, body, ctx) {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const id = decodeSegment(rawId);
+  if (id === null) throw new HttpError(404, "rota inv\xE1lida");
+  if (subAction === "review") {
+    human("validar tarefa", ctx.env);
+    const raw2 = requireObject(body);
+    const action = raw2.action;
+    if (action !== "approve" && action !== "reject") {
+      throw new HttpError(400, 'action deve ser "approve" ou "reject"');
+    }
+    const motivo2 = raw2.motivo;
+    if (action === "reject" && (typeof motivo2 !== "string" || !motivo2.trim())) {
+      throw new HttpError(400, "diga o motivo da rejei\xE7\xE3o");
+    }
+    if (motivo2 !== void 0 && typeof motivo2 !== "string") throw new HttpError(400, "motivo deve ser texto");
+    const task2 = runTaskOp(
+      () => reviewTask(project.path, id, { action, motivo: motivo2 }, { env: ctx.env, now: ctx.now?.() })
+    );
+    return { status: 200, body: { task: { ...task2, project: project.name } } };
+  }
+  if (subAction === "promote") {
+    const raw2 = requireObject(body);
+    const planId = raw2.plan !== void 0 ? requireString(raw2, "plan") : void 0;
+    const phaseTitle = raw2.phaseTitle !== void 0 ? requireString(raw2, "phaseTitle") : void 0;
+    const files = raw2.files !== void 0 ? stringListField(raw2, "files") : void 0;
+    const verify = raw2.verify !== void 0 ? stringListField(raw2, "verify") : void 0;
+    const commitMsg = raw2.commit_msg !== void 0 ? requireString(raw2, "commit_msg") : void 0;
+    const result = runTaskOp(
+      () => promoteTask(project.path, id, {
+        planId,
+        phaseTitle,
+        files,
+        verify,
+        commitMsg,
+        now: ctx.now?.()
+      })
+    );
+    return {
+      status: 200,
+      body: { task: { ...result.task, project: project.name }, planId: result.planId, planPath: result.planPath }
+    };
+  }
+  const raw = requireObject(body);
+  const patch = {};
+  let touched = false;
+  if (raw.title !== void 0) {
+    if (typeof raw.title !== "string") throw new HttpError(400, "title deve ser texto");
+    if (!raw.title.trim()) throw new HttpError(422, "t\xEDtulo da tarefa n\xE3o pode estar vazio");
+    patch.title = raw.title;
+    touched = true;
+  }
+  if (raw.status !== void 0) {
+    patch.status = enumField(raw, "status", TASK_STATUSES);
+    touched = true;
+  }
+  if (raw.owner !== void 0) {
+    patch.owner = enumField(raw, "owner", TASK_OWNERS);
+    touched = true;
+  }
+  if (raw.urgency !== void 0) {
+    patch.urgency = enumField(raw, "urgency", TASK_LEVELS);
+    touched = true;
+  }
+  if (raw.importance !== void 0) {
+    patch.importance = enumField(raw, "importance", TASK_LEVELS);
+    touched = true;
+  }
+  if (raw.module !== void 0) {
+    patch.module = optionalStringOrNull(raw, "module");
+    touched = true;
+  }
+  if (raw.tags !== void 0) {
+    patch.tags = stringListField(raw, "tags");
+    touched = true;
+  }
+  if (raw.skills !== void 0) {
+    patch.skills = stringListField(raw, "skills");
+    touched = true;
+  }
+  if (raw.order !== void 0) {
+    patch.order = raw.order === null ? null : integerField(raw, "order");
+    touched = true;
+  }
+  if (raw.body !== void 0) {
+    patch.body = requireString(raw, "body");
+    touched = true;
+  }
+  if (!touched) throw new HttpError(400, "nada a gravar");
+  const motivo = raw.motivo;
+  if (motivo !== void 0 && typeof motivo !== "string") throw new HttpError(400, "motivo deve ser texto");
+  const task = runTaskOp(
+    () => updateTask(project.path, id, patch, {
+      fromBoard: true,
+      motivo,
+      env: ctx.env,
+      now: ctx.now?.()
+    })
+  );
+  return { status: 200, body: { task: { ...task, project: project.name } } };
+}
+async function writeTasksBatchRoute(rawName, body, ctx) {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const raw = requireObject(body);
+  if (!Array.isArray(raw.ids) || !raw.ids.length) {
+    throw new HttpError(400, "ids deve ser uma lista n\xE3o vazia");
+  }
+  const ids = [];
+  for (const item of raw.ids) {
+    if (typeof item !== "string" || !item.trim()) throw new HttpError(400, "ids deve conter apenas textos n\xE3o vazios");
+    ids.push(item.trim());
+  }
+  const src = raw.patch !== void 0 ? requireObject(raw.patch) : raw;
+  const patch = {};
+  let touched = false;
+  const action = raw.action ?? src.action;
+  if (action !== void 0) {
+    if (action !== "archive" && action !== "discard") {
+      throw new HttpError(422, "action inv\xE1lida: use archive ou discard");
+    }
+    patch.status = "descartada";
+    touched = true;
+  }
+  if (raw.archive === true || raw.discard === true) {
+    patch.status = "descartada";
+    touched = true;
+  }
+  if (src.status !== void 0) {
+    patch.status = enumField(src, "status", TASK_STATUSES);
+    touched = true;
+  }
+  if (src.owner !== void 0) {
+    patch.owner = enumField(src, "owner", TASK_OWNERS);
+    touched = true;
+  }
+  if (src.urgency !== void 0) {
+    patch.urgency = enumField(src, "urgency", TASK_LEVELS);
+    touched = true;
+  }
+  if (src.importance !== void 0) {
+    patch.importance = enumField(src, "importance", TASK_LEVELS);
+    touched = true;
+  }
+  if (!touched) throw new HttpError(400, "nada a gravar no lote");
+  const motivoRaw = raw.motivo ?? src.motivo;
+  if (motivoRaw !== void 0 && typeof motivoRaw !== "string") throw new HttpError(400, "motivo deve ser texto");
+  if (patch.status === "concluida" || patch.status === "descartada") {
+    human("concluir/descartar tarefa", ctx.env);
+  }
+  const updated = runTaskOp(
+    () => batchUpdateTasks(project.path, ids, patch, {
+      fromBoard: true,
+      motivo: motivoRaw,
+      env: ctx.env,
+      now: ctx.now?.()
+    })
+  );
+  return { status: 200, body: { tasks: updated.map((t) => ({ ...t, project: project.name })) } };
+}
+function runTaskOp(fn) {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof TaskConflictError) throw new HttpError(409, err.message);
+    if (err instanceof TaskValidationError) throw new HttpError(422, err.message);
+    if (err instanceof ProjectError) {
+      if (err.message.includes("\xE9 decis\xE3o do humano")) throw new HttpError(403, err.message);
+      throw new HttpError(404, err.message);
+    }
     throw err;
   }
 }
@@ -9694,12 +10949,42 @@ function conflict(fn) {
     throw err;
   }
 }
+function requireObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "corpo deve ser um objeto JSON");
+  }
+  return value;
+}
+function requireString(raw, key2) {
+  const val = raw[key2];
+  if (typeof val !== "string") throw new HttpError(400, `${key2} deve ser texto`);
+  return val;
+}
+function optionalStringOrNull(raw, key2) {
+  const val = raw[key2];
+  if (val === null) return null;
+  if (typeof val !== "string") throw new HttpError(400, `${key2} deve ser texto ou null`);
+  return val;
+}
+function stringListField(raw, key2) {
+  const val = raw[key2];
+  if (!Array.isArray(val) || !val.every((item) => typeof item === "string")) {
+    throw new HttpError(400, `${key2} deve ser uma lista de textos`);
+  }
+  return val;
+}
+function integerField(raw, key2) {
+  const val = raw[key2];
+  if (typeof val !== "number" || !Number.isFinite(val)) throw new HttpError(400, `${key2} deve ser n\xFAmero`);
+  if (!Number.isInteger(val)) throw new HttpError(422, `${key2} deve ser inteiro`);
+  return val;
+}
 function field(body, key2) {
   return body && typeof body === "object" && !Array.isArray(body) ? body[key2] : void 0;
 }
 function expandHome(raw) {
   if (raw === "~") return (0, import_node_os2.homedir)();
-  if (raw.startsWith("~/") || raw.startsWith("~\\")) return (0, import_node_path14.join)((0, import_node_os2.homedir)(), raw.slice(2));
+  if (raw.startsWith("~/") || raw.startsWith("~\\")) return (0, import_node_path18.join)((0, import_node_os2.homedir)(), raw.slice(2));
   return raw;
 }
 function enumField(raw, key2, allowed) {
@@ -9712,18 +10997,15 @@ function enumField(raw, key2, allowed) {
   return value;
 }
 function writeConfigRoute(body, ctx) {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new HttpError(400, "corpo deve ser um objeto JSON");
-  }
-  const raw = body;
+  const raw = requireObject(body);
   const patch = {};
   let touched = false;
   if (raw.rootDir !== void 0) {
     if (typeof raw.rootDir !== "string") throw new HttpError(400, "rootDir deve ser texto");
     const trimmed = raw.rootDir.trim();
     if (!trimmed) throw new HttpError(422, "rootDir n\xE3o pode estar vazio");
-    const resolved = (0, import_node_path14.resolve)(expandHome(trimmed));
-    if (!(0, import_node_fs14.existsSync)(resolved) || !(0, import_node_fs14.statSync)(resolved).isDirectory()) {
+    const resolved = (0, import_node_path18.resolve)(expandHome(trimmed));
+    if (!(0, import_node_fs18.existsSync)(resolved) || !(0, import_node_fs18.statSync)(resolved).isDirectory()) {
       throw new HttpError(422, `pasta n\xE3o encontrada: ${raw.rootDir}`);
     }
     patch.rootDir = resolved;
@@ -9775,7 +11057,7 @@ function writeConfigRoute(body, ctx) {
   }
   if (!touched) throw new HttpError(400, "nada a gravar");
   const updated = updateUserConfig(patch, ctx.configDir, ctx.env);
-  if (patch.rootDir !== void 0 && (0, import_node_path14.resolve)(updated.rootDir) !== (0, import_node_path14.resolve)(ctx.root)) {
+  if (patch.rootDir !== void 0 && (0, import_node_path18.resolve)(updated.rootDir) !== (0, import_node_path18.resolve)(ctx.root)) {
     ctx.setRoot?.(updated.rootDir);
   }
   ctx.onConfigChange?.(updated);
@@ -9797,14 +11079,14 @@ function commitPlanFile(root, path, message) {
   const head = git(["rev-parse", "HEAD"], root).trim();
   const blob = git(["hash-object", "-w", "--", path], root).trim();
   const mode = /^(\d{6}) /.exec(git(["ls-files", "-s", "--", path], root))?.[1] ?? "100644";
-  const index = (0, import_node_path14.join)(gitDir, "BUILDERDEV_INDEX");
-  const msgFile = (0, import_node_path14.join)(gitDir, "BUILDERDEV_MSG");
+  const index = (0, import_node_path18.join)(gitDir, "BUILDERDEV_INDEX");
+  const msgFile = (0, import_node_path18.join)(gitDir, "BUILDERDEV_MSG");
   try {
     const withIndex = (args) => (0, import_node_child_process2.execFileSync)("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_INDEX_FILE: index } });
     withIndex(["read-tree", head]);
     withIndex(["update-index", "--add", "--cacheinfo", `${mode},${blob},${path}`]);
     const tree = withIndex(["write-tree"]).trim();
-    (0, import_node_fs14.writeFileSync)(msgFile, `${message}
+    (0, import_node_fs18.writeFileSync)(msgFile, `${message}
 `);
     const hash = git(["commit-tree", tree, "-p", head, "-F", msgFile], root).trim();
     git(["update-ref", "-m", `builderdev dashboard: ${message}`, "HEAD", hash, head], root);
@@ -9814,8 +11096,8 @@ function commitPlanFile(root, path, message) {
     if (err instanceof GitError) throw err;
     throw new GitError(`git: ${err.message}`, []);
   } finally {
-    (0, import_node_fs14.rmSync)(index, { force: true });
-    (0, import_node_fs14.rmSync)(msgFile, { force: true });
+    (0, import_node_fs18.rmSync)(index, { force: true });
+    (0, import_node_fs18.rmSync)(msgFile, { force: true });
   }
 }
 
@@ -9831,14 +11113,22 @@ var CONTENT_TYPES = {
   ".ico": "image/x-icon",
   ".woff2": "font/woff2"
 };
-async function startServer({ root, port, uiDir, env = process.env, configDir, onConfigChange }) {
-  const ui = (0, import_node_path15.resolve)(uiDir);
-  const token = (0, import_node_crypto2.randomBytes)(24).toString("base64url");
-  let currentRoot = (0, import_node_path15.resolve)(root);
+async function startServer({
+  root,
+  port,
+  uiDir,
+  env = process.env,
+  configDir,
+  onConfigChange,
+  onWrite
+}) {
+  const ui = (0, import_node_path19.resolve)(uiDir);
+  const token = (0, import_node_crypto3.randomBytes)(24).toString("base64url");
+  let currentRoot = (0, import_node_path19.resolve)(root);
   let pending = null;
   let scanGen = 0;
   const setRoot = (newRoot) => {
-    currentRoot = (0, import_node_path15.resolve)(newRoot);
+    currentRoot = (0, import_node_path19.resolve)(newRoot);
     scanGen++;
     pending = null;
   };
@@ -9864,6 +11154,7 @@ async function startServer({ root, port, uiDir, env = process.env, configDir, on
       setRoot,
       configDir,
       onConfigChange,
+      onWrite,
       port: actualPort,
       ui,
       scan,
@@ -9903,7 +11194,8 @@ async function handle(req, res, ctx) {
   if (!allowed.includes(host)) {
     return send(res, 403, "text/plain; charset=utf-8", "host n\xE3o permitido");
   }
-  const pathname = new URL(req.url ?? "/", `http://${HOST}`).pathname;
+  const reqUrl = new URL(req.url ?? "/", `http://${HOST}`);
+  const pathname = reqUrl.pathname;
   if (req.method === "POST") {
     if (req.headers.origin !== `http://${host}` || !sameToken(req.headers[TOKEN_HEADER], ctx.token)) {
       return send(res, 403, "text/plain; charset=utf-8", "proibido");
@@ -9920,7 +11212,8 @@ async function handle(req, res, ctx) {
         env: ctx.env,
         configDir: ctx.configDir,
         setRoot: ctx.setRoot,
-        onConfigChange: ctx.onConfigChange
+        onConfigChange: ctx.onConfigChange,
+        onWrite: ctx.onWrite
       })
     );
     if (!reply) return sendJson(res, 404, { error: "rota desconhecida" });
@@ -9940,18 +11233,23 @@ async function handle(req, res, ctx) {
   if (pathname === "/api/projects") {
     return send(res, 200, CONTENT_TYPES[".json"], JSON.stringify(await ctx.scan()));
   }
+  if (pathname === "/api/tasks" || pathname === "/api/tasks/") {
+    return tasksListRoute(res, ctx.getRoot(), reqUrl.searchParams.get("project"));
+  }
+  const tasksRoute = PROJECT_TASKS_ROUTE.exec(pathname);
+  if (tasksRoute) return projectTasksRoute(res, ctx.getRoot(), tasksRoute[1]);
   const route = PROJECT_ROUTE.exec(pathname);
   if (route) return projectRoute(res, ctx.getRoot(), route[1], route[2]);
   if (pathname.startsWith("/api/")) return sendJson(res, 404, { error: "rota desconhecida" });
-  const file = await staticFile(ctx.ui, pathname) ?? (0, import_node_path15.join)(ctx.ui, "index.html");
-  const type = CONTENT_TYPES[(0, import_node_path15.extname)(file).toLowerCase()] ?? "application/octet-stream";
+  const file = await staticFile(ctx.ui, pathname) ?? (0, import_node_path19.join)(ctx.ui, "index.html");
+  const type = CONTENT_TYPES[(0, import_node_path19.extname)(file).toLowerCase()] ?? "application/octet-stream";
   let content;
   try {
     content = await (0, import_promises3.readFile)(file);
   } catch {
     return send(res, 404, "text/plain; charset=utf-8", "UI n\xE3o encontrada: rode npm run build");
   }
-  send(res, 200, type, (0, import_node_path15.basename)(file) === "index.html" ? withToken(content.toString("utf8"), ctx.token) : content);
+  send(res, 200, type, (0, import_node_path19.basename)(file) === "index.html" ? withToken(content.toString("utf8"), ctx.token) : content);
 }
 function withToken(html, token) {
   const meta = `<meta name="builderdev-token" content="${token}" />`;
@@ -9965,7 +11263,7 @@ function sameToken(received, token) {
   if (typeof received !== "string") return false;
   const a = Buffer.from(received);
   const b = Buffer.from(token);
-  return a.length === b.length && (0, import_node_crypto2.timingSafeEqual)(a, b);
+  return a.length === b.length && (0, import_node_crypto3.timingSafeEqual)(a, b);
 }
 async function readJson(req) {
   const chunks = [];
@@ -9984,6 +11282,27 @@ async function readJson(req) {
   }
 }
 var PROJECT_ROUTE = /^\/api\/projects\/([^/]+)(?:\/plans\/([^/]+))?\/?$/;
+var PROJECT_TASKS_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
+async function tasksListRoute(res, root, projectFilter) {
+  if (projectFilter !== null && projectFilter !== "") {
+    if (/[/\\\0]/.test(projectFilter)) return sendJson(res, 404, { error: "projeto n\xE3o encontrado" });
+    const proj = await findProject(root, projectFilter);
+    if (!proj) return sendJson(res, 404, { error: `projeto "${projectFilter}" n\xE3o encontrado na raiz` });
+    if (proj.kind !== "builderdev") return sendJson(res, 200, { tasks: [] });
+    return sendJson(res, 200, { tasks: listTasks(proj.path).map((t) => ({ ...t, project: proj.name })) });
+  }
+  const projects = await listBuilderdevProjects(root);
+  const tasks = projects.flatMap((p) => listTasks(p.path).map((t) => ({ ...t, project: p.name })));
+  return sendJson(res, 200, { tasks });
+}
+async function projectTasksRoute(res, root, rawName) {
+  const name = decodeSegment2(rawName);
+  if (name === null) return sendJson(res, 404, { error: "projeto n\xE3o encontrado" });
+  const project = await findProject(root, name);
+  if (!project) return sendJson(res, 404, { error: `projeto "${name}" n\xE3o encontrado na raiz` });
+  if (project.kind !== "builderdev") return sendJson(res, 404, { error: `"${name}" n\xE3o usa o BuilderDev` });
+  return sendJson(res, 200, { tasks: listTasks(project.path).map((t) => ({ ...t, project: project.name })) });
+}
 async function projectRoute(res, root, rawName, rawPlan) {
   const name = decodeSegment2(rawName);
   const planId = rawPlan === void 0 ? void 0 : decodeSegment2(rawPlan);
@@ -10024,9 +11343,9 @@ async function staticFile(ui, pathname) {
     return null;
   }
   if (decoded.includes("\0")) return null;
-  const file = (0, import_node_path15.resolve)(ui, `.${decoded}`);
-  const rel = (0, import_node_path15.relative)(ui, file);
-  if (!rel || rel.startsWith("..") || (0, import_node_path15.isAbsolute)(rel)) return null;
+  const file = (0, import_node_path19.resolve)(ui, `.${decoded}`);
+  const rel = (0, import_node_path19.relative)(ui, file);
+  if (!rel || rel.startsWith("..") || (0, import_node_path19.isAbsolute)(rel)) return null;
   try {
     return (await (0, import_promises3.stat)(file)).isFile() ? file : null;
   } catch {
@@ -10049,41 +11368,41 @@ function send(res, status, type, body) {
 
 // src/desktop/launch.ts
 var import_node_child_process3 = require("node:child_process");
-var import_node_fs15 = require("node:fs");
-var import_node_path16 = require("node:path");
+var import_node_fs19 = require("node:fs");
+var import_node_path20 = require("node:path");
 function validateTargetPath(targetPath) {
   if (typeof targetPath !== "string") throw new Error("caminho inv\xE1lido: esperado texto");
   const trimmed = targetPath.trim();
   if (!trimmed || trimmed.includes("\0")) throw new Error("caminho inv\xE1lido");
-  if (!(0, import_node_path16.isAbsolute)(trimmed)) throw new Error("caminho precisa ser absoluto");
-  const resolved = (0, import_node_path16.resolve)(trimmed);
-  if (!(0, import_node_fs15.existsSync)(resolved)) throw new Error(`caminho n\xE3o encontrado: ${resolved}`);
+  if (!(0, import_node_path20.isAbsolute)(trimmed)) throw new Error("caminho precisa ser absoluto");
+  const resolved = (0, import_node_path20.resolve)(trimmed);
+  if (!(0, import_node_fs19.existsSync)(resolved)) throw new Error(`caminho n\xE3o encontrado: ${resolved}`);
   return resolved;
 }
 function pathEntries(env) {
   const key2 = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-  return (env[key2] ?? "").split(import_node_path16.delimiter).filter(Boolean);
+  return (env[key2] ?? "").split(import_node_path20.delimiter).filter(Boolean);
 }
 function findInPath(names, env) {
   for (const dir of pathEntries(env)) {
     for (const name of names) {
-      const candidate = (0, import_node_path16.join)(dir, name);
-      if ((0, import_node_fs15.existsSync)(candidate)) return candidate;
+      const candidate = (0, import_node_path20.join)(dir, name);
+      if ((0, import_node_fs19.existsSync)(candidate)) return candidate;
     }
   }
   return null;
 }
 function findWindowsAppExe(candidates, pathExeNames, cmdLauncherName, guiExeName, env) {
   for (const p of candidates) {
-    if (p && (0, import_node_fs15.existsSync)(p)) return p;
+    if (p && (0, import_node_fs19.existsSync)(p)) return p;
   }
   const direct = findInPath(pathExeNames, env);
   if (direct) return direct;
   if (cmdLauncherName) {
     const cmd = findInPath([cmdLauncherName], env);
     if (cmd) {
-      const gui = (0, import_node_path16.join)((0, import_node_path16.dirname)((0, import_node_path16.dirname)(cmd)), guiExeName);
-      if ((0, import_node_fs15.existsSync)(gui)) return gui;
+      const gui = (0, import_node_path20.join)((0, import_node_path20.dirname)((0, import_node_path20.dirname)(cmd)), guiExeName);
+      if ((0, import_node_fs19.existsSync)(gui)) return gui;
     }
   }
   return null;
@@ -10096,9 +11415,9 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
   if (editor === "code") {
     return findWindowsAppExe(
       [
-        localAppData ? (0, import_node_path16.join)(localAppData, "Programs", "Microsoft VS Code", "Code.exe") : "",
-        (0, import_node_path16.join)(programFiles, "Microsoft VS Code", "Code.exe"),
-        (0, import_node_path16.join)(programFilesX86, "Microsoft VS Code", "Code.exe")
+        localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "Microsoft VS Code", "Code.exe") : "",
+        (0, import_node_path20.join)(programFiles, "Microsoft VS Code", "Code.exe"),
+        (0, import_node_path20.join)(programFilesX86, "Microsoft VS Code", "Code.exe")
       ],
       ["Code.exe", "code.exe"],
       "code.cmd",
@@ -10109,9 +11428,9 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
   if (editor === "cursor") {
     return findWindowsAppExe(
       [
-        localAppData ? (0, import_node_path16.join)(localAppData, "Programs", "cursor", "Cursor.exe") : "",
-        localAppData ? (0, import_node_path16.join)(localAppData, "Programs", "Cursor", "Cursor.exe") : "",
-        (0, import_node_path16.join)(programFiles, "Cursor", "Cursor.exe")
+        localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "cursor", "Cursor.exe") : "",
+        localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "Cursor", "Cursor.exe") : "",
+        (0, import_node_path20.join)(programFiles, "Cursor", "Cursor.exe")
       ],
       ["Cursor.exe", "cursor.exe"],
       "cursor.cmd",
@@ -10121,9 +11440,9 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
   }
   return findWindowsAppExe(
     [
-      localAppData ? (0, import_node_path16.join)(localAppData, "Programs", "Zed", "Zed.exe") : "",
-      localAppData ? (0, import_node_path16.join)(localAppData, "Zed", "Zed.exe") : "",
-      (0, import_node_path16.join)(programFiles, "Zed", "Zed.exe")
+      localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "Zed", "Zed.exe") : "",
+      localAppData ? (0, import_node_path20.join)(localAppData, "Zed", "Zed.exe") : "",
+      (0, import_node_path20.join)(programFiles, "Zed", "Zed.exe")
     ],
     ["Zed.exe", "zed.exe"],
     null,
@@ -10134,9 +11453,9 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
 function buildExplorerSpec(targetPath, platform = process.platform, env = process.env) {
   const resolved = validateTargetPath(targetPath);
   if (platform !== "win32") return null;
-  const explorer = (0, import_node_path16.join)(env.SystemRoot ?? "C:\\Windows", "explorer.exe");
-  const command = (0, import_node_fs15.existsSync)(explorer) ? explorer : "explorer.exe";
-  const isDir2 = (0, import_node_fs15.statSync)(resolved).isDirectory();
+  const explorer = (0, import_node_path20.join)(env.SystemRoot ?? "C:\\Windows", "explorer.exe");
+  const command = (0, import_node_fs19.existsSync)(explorer) ? explorer : "explorer.exe";
+  const isDir2 = (0, import_node_fs19.statSync)(resolved).isDirectory();
   return { command, args: isDir2 ? [resolved] : [`/select,${resolved}`] };
 }
 function buildEditorSpec(targetPath, editor, env = process.env, platform = process.platform) {
@@ -10147,7 +11466,7 @@ function buildEditorSpec(targetPath, editor, env = process.env, platform = proce
 }
 function buildTerminalSpec(targetPath, terminal, env = process.env, platform = process.platform) {
   const resolved = validateTargetPath(targetPath);
-  const folder = (0, import_node_fs15.statSync)(resolved).isDirectory() ? resolved : (0, import_node_path16.dirname)(resolved);
+  const folder = (0, import_node_fs19.statSync)(resolved).isDirectory() ? resolved : (0, import_node_path20.dirname)(resolved);
   if (platform !== "win32") {
     const bin = findInPath(platform === "darwin" ? ["open"] : ["x-terminal-emulator", "gnome-terminal", "konsole", "xterm"], env);
     if (!bin) throw new Error("nenhum terminal encontrado no sistema");
@@ -10155,12 +11474,12 @@ function buildTerminalSpec(targetPath, terminal, env = process.env, platform = p
   }
   if (terminal === "wt") {
     const localAppData = env.LOCALAPPDATA ?? "";
-    const wtCandidate = localAppData ? (0, import_node_path16.join)(localAppData, "Microsoft", "WindowsApps", "wt.exe") : "";
-    const wt = (wtCandidate && (0, import_node_fs15.existsSync)(wtCandidate) ? wtCandidate : null) ?? findInPath(["wt.exe"], env);
+    const wtCandidate = localAppData ? (0, import_node_path20.join)(localAppData, "Microsoft", "WindowsApps", "wt.exe") : "";
+    const wt = (wtCandidate && (0, import_node_fs19.existsSync)(wtCandidate) ? wtCandidate : null) ?? findInPath(["wt.exe"], env);
     if (wt) return { command: wt, args: ["-d", folder], cwd: folder };
   }
-  const psCandidate = (0, import_node_path16.join)(env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const ps = ((0, import_node_fs15.existsSync)(psCandidate) ? psCandidate : null) ?? findInPath(["powershell.exe", "pwsh.exe"], env);
+  const psCandidate = (0, import_node_path20.join)(env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const ps = ((0, import_node_fs19.existsSync)(psCandidate) ? psCandidate : null) ?? findInPath(["powershell.exe", "pwsh.exe"], env);
   if (!ps) throw new Error("PowerShell n\xE3o encontrado no sistema");
   return { command: ps, args: ["-NoExit"], cwd: folder };
 }
@@ -10266,8 +11585,8 @@ if (process.platform === "win32") {
 }
 if (process.env.BUILDERDEV_CONFIG_DIR?.trim()) {
   const isolatedBase = resolveConfigDir();
-  (0, import_node_fs16.mkdirSync)(isolatedBase, { recursive: true });
-  import_electron2.app.setPath("userData", (0, import_node_path17.join)(isolatedBase, ".userdata"));
+  (0, import_node_fs20.mkdirSync)(isolatedBase, { recursive: true });
+  import_electron2.app.setPath("userData", (0, import_node_path21.join)(isolatedBase, ".userdata"));
 }
 var gotSingleInstanceLock = import_electron2.app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -10275,17 +11594,17 @@ if (!gotSingleInstanceLock) {
 }
 function resolveAssetPath(relativeAsset) {
   if (import_electron2.app.isPackaged) {
-    const unpacked = (0, import_node_path17.join)(process.resourcesPath, "app.asar.unpacked", relativeAsset);
-    if ((0, import_node_fs16.existsSync)(unpacked)) return unpacked;
+    const unpacked = (0, import_node_path21.join)(process.resourcesPath, "app.asar.unpacked", relativeAsset);
+    if ((0, import_node_fs20.existsSync)(unpacked)) return unpacked;
   }
-  return (0, import_node_path17.join)(__dirname, "..", "..", relativeAsset);
+  return (0, import_node_path21.join)(__dirname, "..", "..", relativeAsset);
 }
 function ensureSafeInitialRoot(config, configDir) {
-  if ((0, import_node_fs16.existsSync)(config.rootDir) && (0, import_node_fs16.statSync)(config.rootDir).isDirectory()) {
+  if ((0, import_node_fs20.existsSync)(config.rootDir) && (0, import_node_fs20.statSync)(config.rootDir).isDirectory()) {
     return config.rootDir;
   }
-  const emptyFallback = (0, import_node_path17.join)(configDir, ".empty-root");
-  (0, import_node_fs16.mkdirSync)(emptyFallback, { recursive: true });
+  const emptyFallback = (0, import_node_path21.join)(configDir, ".empty-root");
+  (0, import_node_fs20.mkdirSync)(emptyFallback, { recursive: true });
   return emptyFallback;
 }
 function collectDeliveries(scan) {
@@ -10293,7 +11612,12 @@ function collectDeliveries(scan) {
     key: `phase:${item.project}/${item.plan}/${item.phase}:${item.deliveredAt}`,
     label: `${item.project} \xB7 ${item.plan}/${item.phase}${item.title ? ` (${item.title})` : ""}`
   }));
-  const tasks = statusHooks.getAwaitingTasks?.(scan) ?? [];
+  const tasks = statusHooks.getAwaitingTasks ? statusHooks.getAwaitingTasks(scan) : scan.projects.flatMap(
+    (p) => (p.builderdev?.tasks ?? []).filter((t) => t.status === "aguardando-validacao").map((t) => ({
+      key: `task:${p.name}/${t.id}:${t.updated ?? t.created}`,
+      label: `${p.name} \xB7 tarefa ${t.id} (${t.title})`
+    }))
+  );
   return [...phases, ...tasks];
 }
 function applyAutoLaunchSetting(enabled) {
@@ -10354,7 +11678,7 @@ if (gotSingleInstanceLock) {
   const registerIpcHandlers = (configDir) => {
     import_electron2.ipcMain.handle("desktop:pick-folder", async () => {
       const current = readUserConfig(configDir);
-      const defaultPath = (0, import_node_fs16.existsSync)(current.rootDir) ? current.rootDir : void 0;
+      const defaultPath = (0, import_node_fs20.existsSync)(current.rootDir) ? current.rootDir : void 0;
       const options = {
         title: "Escolher pasta de projetos",
         properties: ["openDirectory"],
@@ -10452,10 +11776,10 @@ if (gotSingleInstanceLock) {
     const configDir = resolveConfigDir(import_electron2.app.getPath("userData"));
     const initialConfig = readUserConfig(configDir);
     if (initialConfig.openAtLogin) applyAutoLaunchSetting(true);
-    const uiDir = (0, import_node_path17.join)(__dirname, "..", "ui");
-    const iconIcoPath = resolveAssetPath((0, import_node_path17.join)("assets", "icons", "icon.ico"));
-    const iconPngPath = resolveAssetPath((0, import_node_path17.join)("assets", "icons", "icon.png"));
-    const trayPngPath = resolveAssetPath((0, import_node_path17.join)("assets", "icons", "tray.png"));
+    const uiDir = (0, import_node_path21.join)(__dirname, "..", "ui");
+    const iconIcoPath = resolveAssetPath((0, import_node_path21.join)("assets", "icons", "icon.ico"));
+    const iconPngPath = resolveAssetPath((0, import_node_path21.join)("assets", "icons", "icon.png"));
+    const trayPngPath = resolveAssetPath((0, import_node_path21.join)("assets", "icons", "tray.png"));
     let seenKeys = /* @__PURE__ */ new Set();
     let seededInitialDeliveries = false;
     let polling = false;
@@ -10476,7 +11800,7 @@ if (gotSingleInstanceLock) {
             const note = new import_electron2.Notification({
               title: "BuilderDev",
               body,
-              icon: (0, import_node_fs16.existsSync)(iconPngPath) ? iconPngPath : void 0
+              icon: (0, import_node_fs20.existsSync)(iconPngPath) ? iconPngPath : void 0
             });
             note.on("click", () => showWindow(mainWindow));
             note.show();
@@ -10497,6 +11821,9 @@ if (gotSingleInstanceLock) {
       onConfigChange(updated) {
         applyAutoLaunchSetting(updated.openAtLogin);
         tray?.update(awaitingCount, updated.openAtLogin);
+        void pollStatus(false);
+      },
+      onWrite() {
         void pollStatus(false);
       }
     });
@@ -10522,7 +11849,7 @@ if (gotSingleInstanceLock) {
       minWidth: 960,
       minHeight: 620,
       title: "BuilderDev",
-      icon: (0, import_node_fs16.existsSync)(iconIcoPath) ? iconIcoPath : iconPngPath,
+      icon: (0, import_node_fs20.existsSync)(iconIcoPath) ? iconIcoPath : iconPngPath,
       show: false,
       autoHideMenuBar: true,
       webPreferences: {
@@ -10530,7 +11857,7 @@ if (gotSingleInstanceLock) {
         sandbox: true,
         nodeIntegration: false,
         webSecurity: true,
-        preload: (0, import_node_path17.join)(__dirname, "preload.cjs")
+        preload: (0, import_node_path21.join)(__dirname, "preload.cjs")
       }
     });
     mainWindow.on("page-title-updated", (event) => {

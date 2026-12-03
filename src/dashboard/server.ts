@@ -4,10 +4,11 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import type { AddressInfo } from 'node:net';
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { ProjectError } from '../plan/find';
+import { listTasks } from '../tasks/store';
 import { type UserConfig, defaultRootDir, readUserConfig } from '../user-config';
 import type { PlanSummary } from './builderdev';
 import { planView } from './plan-view';
-import { type Project, type Scan, findProject, scanProject, scanRoot } from './scan';
+import { type Project, type Scan, findProject, listBuilderdevProjects, scanProject, scanRoot } from './scan';
 import { isWriteRoute, writeRoute } from './write';
 
 export const DEFAULT_PORT = 4317;
@@ -37,6 +38,8 @@ export interface ServerOptions {
   configDir?: string;
   /** Chamado depois que `POST /api/config` grava uma alteração válida. */
   onConfigChange?: (config: UserConfig) => void;
+  /** Chamado depois que uma rota de escrita grava uma alteração válida (ex.: aprovação/tarefa). */
+  onWrite?: (event: { pathname: string }) => void;
 }
 
 export interface DashboardServer {
@@ -53,7 +56,15 @@ export interface DashboardServer {
 }
 
 /** Sobe o painel em 127.0.0.1. Rejeita com o erro do `listen` (ex.: `EADDRINUSE`). */
-export async function startServer({ root, port, uiDir, env = process.env, configDir, onConfigChange }: ServerOptions): Promise<DashboardServer> {
+export async function startServer({
+  root,
+  port,
+  uiDir,
+  env = process.env,
+  configDir,
+  onConfigChange,
+  onWrite,
+}: ServerOptions): Promise<DashboardServer> {
   const ui = resolve(uiDir);
   const token = randomBytes(24).toString('base64url');
   let currentRoot = resolve(root);
@@ -90,6 +101,7 @@ export async function startServer({ root, port, uiDir, env = process.env, config
       setRoot,
       configDir,
       onConfigChange,
+      onWrite,
       port: actualPort,
       ui,
       scan,
@@ -130,6 +142,7 @@ interface Context {
   setRoot: (newRoot: string) => void;
   configDir?: string;
   onConfigChange?: (config: UserConfig) => void;
+  onWrite?: (event: { pathname: string }) => void;
   port: number;
   ui: string;
   scan: () => Promise<Scan>;
@@ -150,7 +163,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
   if (!allowed.includes(host)) {
     return send(res, 403, 'text/plain; charset=utf-8', 'host não permitido');
   }
-  const pathname = new URL(req.url ?? '/', `http://${HOST}`).pathname;
+  const reqUrl = new URL(req.url ?? '/', `http://${HOST}`);
+  const pathname = reqUrl.pathname;
 
   if (req.method === 'POST') {
     // Escrita só da própria página: Origin igual ao endereço do painel e o token desta execução. Nada de detalhe na
@@ -171,6 +185,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
         configDir: ctx.configDir,
         setRoot: ctx.setRoot,
         onConfigChange: ctx.onConfigChange,
+        onWrite: ctx.onWrite,
       }),
     );
     if (!reply) return sendJson(res, 404, { error: 'rota desconhecida' });
@@ -191,6 +206,11 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
   if (pathname === '/api/projects') {
     return send(res, 200, CONTENT_TYPES['.json']!, JSON.stringify(await ctx.scan()));
   }
+  if (pathname === '/api/tasks' || pathname === '/api/tasks/') {
+    return tasksListRoute(res, ctx.getRoot(), reqUrl.searchParams.get('project'));
+  }
+  const tasksRoute = PROJECT_TASKS_ROUTE.exec(pathname);
+  if (tasksRoute) return projectTasksRoute(res, ctx.getRoot(), tasksRoute[1]!);
   const route = PROJECT_ROUTE.exec(pathname);
   if (route) return projectRoute(res, ctx.getRoot(), route[1]!, route[2]);
   if (pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'rota desconhecida' });
@@ -243,6 +263,29 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 
 // /api/projects/<nome> e /api/projects/<nome>/plans/<id>, com cada parte ainda codificada.
 const PROJECT_ROUTE = /^\/api\/projects\/([^/]+)(?:\/plans\/([^/]+))?\/?$/;
+const PROJECT_TASKS_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
+
+async function tasksListRoute(res: ServerResponse, root: string, projectFilter: string | null): Promise<void> {
+  if (projectFilter !== null && projectFilter !== '') {
+    if (/[/\\\0]/.test(projectFilter)) return sendJson(res, 404, { error: 'projeto não encontrado' });
+    const proj = await findProject(root, projectFilter);
+    if (!proj) return sendJson(res, 404, { error: `projeto "${projectFilter}" não encontrado na raiz` });
+    if (proj.kind !== 'builderdev') return sendJson(res, 200, { tasks: [] });
+    return sendJson(res, 200, { tasks: listTasks(proj.path).map((t) => ({ ...t, project: proj.name })) });
+  }
+  const projects = await listBuilderdevProjects(root);
+  const tasks = projects.flatMap((p) => listTasks(p.path).map((t) => ({ ...t, project: p.name })));
+  return sendJson(res, 200, { tasks });
+}
+
+async function projectTasksRoute(res: ServerResponse, root: string, rawName: string): Promise<void> {
+  const name = decodeSegment(rawName);
+  if (name === null) return sendJson(res, 404, { error: 'projeto não encontrado' });
+  const project = await findProject(root, name);
+  if (!project) return sendJson(res, 404, { error: `projeto "${name}" não encontrado na raiz` });
+  if (project.kind !== 'builderdev') return sendJson(res, 404, { error: `"${name}" não usa o BuilderDev` });
+  return sendJson(res, 200, { tasks: listTasks(project.path).map((t) => ({ ...t, project: project.name })) });
+}
 
 export interface ProjectPage {
   project: Project;

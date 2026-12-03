@@ -51,7 +51,7 @@ describe('memória pelo CLI', { timeout: 30_000 }, () => {
     expect(run('lint')).toMatchObject({ status: 0, stdout: '0 erros, 0 avisos\n' });
 
     expect(run('reindex').stdout).toBe(
-      'atualizado  .dev/memory/index.md (2 entradas)\natualizado  .dev/errors/index.md (2 entradas)\natualizado  .dev/refs/index.md (0 entradas)\n',
+      'atualizado  .dev/memory/index.md (2 entradas)\natualizado  .dev/errors/index.md (2 entradas)\natualizado  .dev/refs/index.md (0 entradas)\natualizado  .dev/tasks/index.md (0 tarefas)\n',
     );
     expect(run('reindex').stdout).toContain('sem mudança .dev/memory/index.md (2 entradas)');
     expect(readFileSync(join(root, '.dev/errors/index.md'), 'utf8')).toContain(

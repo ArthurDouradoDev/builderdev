@@ -2,9 +2,11 @@ import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { type NextPhase, compareNext } from '../plan/next';
+import type { ProjectMeta } from '../project-meta';
 import { type Alert, alertsFor } from './alerts';
 import { type AwaitingPhase, type BuilderdevInfo, builderdevInfo } from './builderdev';
 import { type GitInfo, gitInfo, latest, mtimeOf } from './git-info';
+import { deriveProjectHealth, type ProjectAppetite, type ProjectHealth } from './portfolio';
 
 /** Projetos lidos ao mesmo tempo: cada um dispara ~5 processos git. */
 export const SCAN_CONCURRENCY = 4;
@@ -26,6 +28,12 @@ export interface Project {
   alerts: Alert[];
   /** Mensagem da falha ao ler o projeto; o card mostra isto no lugar dos dados. */
   error: string | null;
+  /** Metadados de portfólio em `.dev/builderdev.json` (projetos BuilderDev). */
+  meta?: ProjectMeta;
+  /** Saúde derivada do projeto (projetos BuilderDev). */
+  health?: ProjectHealth;
+  /** Consumo de apetite derivado (projetos BuilderDev). */
+  appetite?: ProjectAppetite | null;
 }
 
 /** Uma fase do próximo passo, com o projeto a que pertence. */
@@ -99,6 +107,15 @@ export async function findProject(root: string, name: string): Promise<{ name: s
   return { name, path, kind: classify(path) };
 }
 
+/** Pastas da raiz classificadas como `builderdev`, sem disparar git. */
+export async function listBuilderdevProjects(root: string): Promise<Array<{ name: string; path: string }>> {
+  const abs = resolve(root);
+  const names = await projectNames(abs);
+  return names
+    .map((name) => ({ name, path: join(abs, name) }))
+    .filter((p) => classify(p.path) === 'builderdev');
+}
+
 /** Pastas de primeiro nível de `root`, sem as ocultas e sem `node_modules`, em ordem alfabética. */
 async function projectNames(root: string): Promise<string[]> {
   return (await readdir(root, { withFileTypes: true }))
@@ -121,7 +138,30 @@ async function readProject(path: string, name: string, now: Date): Promise<Proje
       kind === 'builderdev' ? Promise.resolve().then(() => builderdevInfo(path, now)) : null,
     ]);
     const lastActivity = git ? git.lastActivity : await newestEntry(path);
-    return { ...base, git, builderdev, lastActivity, alerts: alertsFor({ kind, git, builderdev, lastActivity }, now), error: null };
+    const enrichedBd =
+      builderdev && builderdev.meta
+        ? {
+            ...builderdev,
+            health: deriveProjectHealth({
+              projectPriority: builderdev.meta.projectPriority,
+              plans: builderdev.plans,
+              currentPlan: builderdev.currentPlan,
+              lastActivity,
+              now,
+            }),
+          }
+        : builderdev;
+    return {
+      ...base,
+      git,
+      builderdev: enrichedBd,
+      lastActivity,
+      alerts: alertsFor({ kind, git, builderdev: enrichedBd, lastActivity }, now),
+      error: null,
+      ...(enrichedBd?.meta ? { meta: enrichedBd.meta } : {}),
+      ...(enrichedBd?.health ? { health: enrichedBd.health } : {}),
+      ...(enrichedBd && 'appetite' in enrichedBd ? { appetite: enrichedBd.appetite } : {}),
+    };
   } catch (err) {
     return { ...base, git: null, builderdev: null, lastActivity: null, alerts: [], error: (err as Error).message };
   }

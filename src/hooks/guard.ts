@@ -8,10 +8,12 @@ import type { HookInput } from './common';
 const DENIED: Array<{ pattern: RegExp; what: string }> = [
   { pattern: /\b(builderdev(\.cmd|\.exe|\.ps1)?|cli\.m?js)["']?\s+(approve|reject)\b/i, what: 'aprovar ou rejeitar fase' },
   { pattern: /\b(builderdev(\.cmd|\.exe|\.ps1)?|cli\.m?js)["']?\s+record\b[^\n]*--approve\b/i, what: 'registrar aprovação de fase' },
+  { pattern: /\b(builderdev(\.cmd|\.exe|\.ps1)?|cli\.m?js)["']?\s+task\s+(move|add)\b[^\n]*--status(?:\s+|=)["']?(concluida|descartada)\b/i, what: 'concluir ou descartar tarefa' },
   { pattern: /^(?=[\s\S]*\bgit(\.exe)?\s)[\s\S]*Plan-Approve/i, what: 'escrever o trailer Plan-Approve' },
   // As rotas de escrita do painel (curl, Invoke-WebRequest, fetch num script): a página traz o token, então só o
   // servidor não basta para separar o humano da IA.
   { pattern: /\/phases\/[^\s/"'?]+\/(approve|reject)\b/i, what: 'aprovar ou rejeitar fase pelo painel' },
+  { pattern: /\/tasks\/[^\s/"'?]+\/review\b/i, what: 'validar ou rejeitar tarefa pelo painel' },
 ];
 
 export interface GuardResult {

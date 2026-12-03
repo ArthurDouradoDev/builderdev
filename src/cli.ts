@@ -37,11 +37,14 @@ import { clearState, readState, startPhase } from './state';
 import { buildReport, formatReport as formatStats, isIsoDate } from './stats/report';
 import { applySync, checkSync, formatCheck } from './sync';
 import { defaultProjectsDir } from './stats/transcripts';
+import { reindexTasks } from './tasks/index';
+import { TASKS_DIR, TASK_LEVELS, TASK_OWNERS, TASK_STATUSES, isTaskIndexPath, isTaskPath, lintTaskFile } from './tasks/schema';
+import { createTask, listTasks, moveTask, promoteTask } from './tasks/store';
 
 const USAGE = `uso: builderdev <comando> [opções]
 
 comandos:
-  lint [caminhos...]          valida planos, memória, erros, referências, papéis de skills, .dev/CLAUDE.md e notas de retomada
+  lint [caminhos...]          valida planos, tarefas, memória, erros, referências, papéis de skills, .dev/CLAUDE.md e notas de retomada
                               (padrão: o projeto inteiro); sai com 1 se houver erro
   init [pasta]                cria a estrutura .dev/ no projeto (padrão: pasta atual)
   sync [--check] [--json]     compara com o plugin instalado o que ele copiou para o projeto e atualiza
@@ -50,8 +53,16 @@ comandos:
        [--keep-all]           mantém a versão do projeto de todos os itens em conflito
   entry new --track conhecimento|bug --slug <slug>
                               cria a entrada em .dev/memory/ ou .dev/errors/, pronta para preencher
+  task add <titulo> [--status <st>] [--owner <o>] [--urgency <u>] [--importance <i>] [--module <m>] [--tags <a,b>] [--skills <a,b>] [--body <texto>] [--json]
+                              cria uma tarefa em .dev/tasks/ e atualiza o índice
+  task list [--status <st>] [--owner <o>] [--json]
+                              lista as tarefas de .dev/tasks/
+  task move <slug> --status <st> [--owner <o>] [--motivo <m>] [--json]
+                              move a tarefa; concluida e descartada exigem sessão humana
+  task promote <slug> [--plan <id>] [--json]
+                              promove a tarefa para um plano em .dev/plans/
   skills [--json]             lista skills instaladas e atualiza .dev/.local/skills.md
-  reindex                     gera os índices de .dev/{memory,errors,refs}/ a partir do frontmatter
+  reindex                     gera os índices de .dev/{memory,errors,refs,tasks}/ a partir do frontmatter
   recall <termos...> [--full] [--refs]
                               busca entradas pelo frontmatter; --refs busca só referências; --full imprime até 3 inteiras
   status [plano] [--json]     status de cada fase, derivado dos commits com os trailers Plan-Step (entregue)
@@ -98,8 +109,9 @@ const commands: Record<string, Command> = {
     const root = findProjectRoot(cwd);
     const mdFiles = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.md')).sort().map((f) => join(dir, f));
 
-    // Sem argumentos: planos, entradas de memória, orçamento dos índices, .dev/CLAUDE.md e notas de retomada do projeto.
+    // Sem argumentos: planos, tarefas, entradas de memória, orçamento dos índices, .dev/CLAUDE.md e notas de retomada do projeto.
     const plans: string[] = [];
+    const tasks: string[] = [];
     const entries: string[] = [];
     const claudeMds: string[] = [];
     const notes: string[] = [];
@@ -107,6 +119,9 @@ const commands: Record<string, Command> = {
     let lintRoles = !positionals.length && existsSync(rolesPath);
     let missing = 0;
     if (!positionals.length && existsSync(join(root, PLANS_DIR))) plans.push(...mdFiles(join(root, PLANS_DIR)));
+    if (!positionals.length && existsSync(join(root, TASKS_DIR))) {
+      tasks.push(...mdFiles(join(root, TASKS_DIR)).filter((f) => !isTaskIndexPath(f)));
+    }
     for (const target of positionals) {
       const abs = resolve(cwd, target);
       if (!existsSync(abs)) {
@@ -116,6 +131,8 @@ const commands: Record<string, Command> = {
       }
       for (const file of statSync(abs).isDirectory() ? mdFiles(abs) : [abs]) {
         if (relative(rolesPath, file) === '') lintRoles = true;
+        else if (isTaskIndexPath(file)) continue;
+        else if (isTaskPath(file)) tasks.push(file);
         else if (isEntryPath(file)) entries.push(file);
         else if (isNotePath(file)) notes.push(file);
         else if (trackOfPath(file)) continue; // index.md gerado
@@ -126,6 +143,7 @@ const commands: Record<string, Command> = {
 
     const reports: FileReport[] = [
       ...plans.map((file) => ({ file, problems: lintPlanFile(file) })),
+      ...tasks.map((file) => ({ file, problems: lintTaskFile(file) })),
       ...(positionals.length ? (entries.length ? lintMemory(root, entries) : []) : lintMemory(root)),
       ...claudeMds.map((file) => ({ file, problems: lintClaudeMd(file) })),
       ...(positionals.length ? notes.map((file) => ({ file, problems: lintNote(readFileSync(file, 'utf8')) })) : lintNotes(root)),
@@ -294,8 +312,12 @@ const commands: Record<string, Command> = {
 
   reindex(args) {
     parseArgs({ args, allowPositionals: false, options: {} });
-    const results = reindex(findProjectRoot());
-    if (!results.length) throw new ProjectError('nenhuma pasta de memória, erros ou referências encontrada: rode builderdev init');
+    const root = findProjectRoot();
+    const results = reindex(root);
+    const taskResult = reindexTasks(root);
+    if (!results.length && !taskResult) {
+      throw new ProjectError('nenhuma pasta de memória, erros, referências ou tarefas encontrada: rode builderdev init');
+    }
     let failed = false;
     for (const r of results) {
       const count = `${r.entries} ${r.entries === 1 ? 'entrada' : 'entradas'}`;
@@ -306,7 +328,116 @@ const commands: Record<string, Command> = {
         failed = true;
       }
     }
+    if (taskResult) {
+      const count = `${taskResult.entries} ${taskResult.entries === 1 ? 'tarefa' : 'tarefas'}`;
+      console.log(`${(taskResult.changed ? 'atualizado' : 'sem mudança').padEnd(12)}${taskResult.path} (${count})`);
+      for (const s of taskResult.skipped) {
+        console.error(`aviso: ${s.message} em ${relative(process.cwd(), s.path).split(sep).join('/')}:${s.line}; a tarefa ficou fora do índice`);
+      }
+    }
     return failed ? 1 : 0;
+  },
+
+  task(args) {
+    const [sub, ...rest] = args;
+    if (sub === 'add') {
+      const { positionals, values } = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: {
+          status: { type: 'string' },
+          owner: { type: 'string' },
+          urgency: { type: 'string' },
+          importance: { type: 'string' },
+          module: { type: 'string' },
+          tags: { type: 'string' },
+          skills: { type: 'string' },
+          body: { type: 'string' },
+          json: { type: 'boolean' },
+        },
+      });
+      const title = positionals.join(' ').trim();
+      if (!title) throw new UsageError('uso: builderdev task add <titulo> [--status <st>] [--owner <o>] [--urgency <u>] [--importance <i>] [--module <m>] [--tags <a,b>] [--skills <a,b>] [--body <texto>] [--json]');
+      const csv = (raw?: string) => (raw === undefined ? undefined : raw.split(',').map((s) => s.trim()).filter(Boolean));
+      const task = createTask(findProjectRoot(), {
+        title,
+        status: values.status !== undefined ? parseChoice(values.status, TASK_STATUSES, '--status') : undefined,
+        owner: values.owner !== undefined ? parseChoice(values.owner, TASK_OWNERS, '--owner') : undefined,
+        urgency: values.urgency !== undefined ? parseChoice(values.urgency, TASK_LEVELS, '--urgency') : undefined,
+        importance: values.importance !== undefined ? parseChoice(values.importance, TASK_LEVELS, '--importance') : undefined,
+        ...(values.module !== undefined ? { module: values.module.trim() || null } : {}),
+        ...(values.tags !== undefined ? { tags: csv(values.tags) } : {}),
+        ...(values.skills !== undefined ? { skills: csv(values.skills) } : {}),
+        ...(values.body !== undefined ? { body: values.body } : {}),
+      });
+      console.log(values.json ? JSON.stringify(task, null, 2) : `criado      ${task.path}`);
+      return 0;
+    }
+
+    if (sub === 'list') {
+      const { values } = parseArgs({
+        args: rest,
+        allowPositionals: false,
+        options: {
+          status: { type: 'string' },
+          owner: { type: 'string' },
+          json: { type: 'boolean' },
+        },
+      });
+      const status = values.status !== undefined ? parseChoice(values.status, TASK_STATUSES, '--status') : undefined;
+      const owner = values.owner !== undefined ? parseChoice(values.owner, TASK_OWNERS, '--owner') : undefined;
+      const tasks = listTasks(findProjectRoot(), { status, owner });
+      if (values.json) {
+        console.log(JSON.stringify(tasks, null, 2));
+      } else if (!tasks.length) {
+        console.log(`nenhuma tarefa em ${TASKS_DIR}/`);
+      } else {
+        for (const t of tasks) {
+          const extras = [t.module, t.plan ? `plano:${t.plan}` : ''].filter(Boolean).join(' · ');
+          console.log(`${t.id} · ${t.status} · ${t.owner} · u:${t.urgency} i:${t.importance}${extras ? ` · ${extras}` : ''} - ${t.title}`);
+        }
+      }
+      return 0;
+    }
+
+    if (sub === 'move') {
+      const { positionals, values } = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: {
+          status: { type: 'string' },
+          owner: { type: 'string' },
+          motivo: { type: 'string' },
+          json: { type: 'boolean' },
+        },
+      });
+      if (positionals.length !== 1) throw new UsageError('uso: builderdev task move <slug> --status <st> [--owner <o>] [--motivo <m>] [--json]');
+      const status = values.status !== undefined ? parseChoice(values.status, TASK_STATUSES, '--status') : undefined;
+      const owner = values.owner !== undefined ? parseChoice(values.owner, TASK_OWNERS, '--owner') : undefined;
+      if (status === undefined && owner === undefined) {
+        throw new UsageError('uso: builderdev task move <slug> --status <st> [--owner <o>] [--motivo <m>] [--json]');
+      }
+      const task = moveTask(findProjectRoot(), positionals[0]!, { status, owner, motivo: values.motivo });
+      console.log(values.json ? JSON.stringify(task, null, 2) : `movida      ${task.id} → ${task.status}`);
+      return 0;
+    }
+
+    if (sub === 'promote') {
+      const { positionals, values } = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: {
+          plan: { type: 'string' },
+          json: { type: 'boolean' },
+        },
+      });
+      if (positionals.length !== 1) throw new UsageError('uso: builderdev task promote <slug> [--plan <id>] [--json]');
+      const result = promoteTask(findProjectRoot(), positionals[0]!, { planId: values.plan });
+      console.log(values.json ? JSON.stringify(result, null, 2) : `promovida   ${result.task.id} → ${result.planPath}`);
+      return 0;
+    }
+
+    throw new UsageError('uso: builderdev task <add|list|move|promote> ...');
   },
 
   entry(args) {
@@ -527,6 +658,13 @@ function openBrowser(url: string): void {
   const child = spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true, windowsVerbatimArguments: verbatim });
   child.on('error', () => console.error('aviso: não deu para abrir o navegador; abra a URL acima'));
   child.unref();
+}
+
+function parseChoice<T extends string>(value: string, allowed: readonly T[], flag: string): T {
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new UsageError(`${flag} inválido "${value}": use ${allowed.join(' | ')}`);
+  }
+  return value as T;
 }
 
 class UsageError extends Error {}

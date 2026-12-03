@@ -1,6 +1,5 @@
-// Rotas de escrita do painel. O painel escreve só o que é decisão do humano ou intenção do plano: aprovar e rejeitar
-// fases entregues (as mesmas funções do `builderdev approve`/`reject`) e mudar a meta e a prioridade do plano. Status
-// continua derivado do git; nada aqui grava status. A proteção (Host, Origin e token) fica em server.ts.
+// Rotas de escrita do painel. O painel escreve só o que é decisão do humano, tarefas em `.dev/tasks/`, metadados de
+// portfólio em `.dev/builderdev.json` ou intenção do plano. A proteção (Host, Origin e token) fica em server.ts.
 import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -9,6 +8,32 @@ import { git, GitError, hasCommits } from '../git/log';
 import { approvePhases, assertHuman, rejectPhase } from '../plan/approve';
 import { type MetaPatch, setPlanMeta } from '../plan/edit';
 import { ProjectError, findPhase, findPlan } from '../plan/find';
+import {
+  PROJECT_PRIORITIES,
+  ProjectMetaError,
+  type ProjectMetaPatch,
+  type ProjectPriority,
+  writeProjectMeta,
+} from '../project-meta';
+import {
+  TASK_LEVELS,
+  TASK_OWNERS,
+  TASK_STATUSES,
+  TaskConflictError,
+  TaskValidationError,
+  type TaskLevel,
+  type TaskOwner,
+  type TaskStatus,
+} from '../tasks/schema';
+import {
+  type CreateTaskInput,
+  type UpdateTaskPatch,
+  batchUpdateTasks,
+  createTask,
+  promoteTask,
+  reviewTask,
+  updateTask,
+} from '../tasks/store';
 import {
   EDITORS,
   TERMINALS,
@@ -32,20 +57,30 @@ export interface WriteReply {
 export interface WriteContext {
   /** Raiz da varredura: o projeto só é aceito se for uma pasta dela. */
   root: string;
-  /** Ambiente de quem subiu o servidor; dentro de uma sessão de agente, aprovar e rejeitar são recusados. */
+  /** Ambiente de quem subiu o servidor; dentro de uma sessão de agente, aprovar, rejeitar e concluir são recusados. */
   env: NodeJS.ProcessEnv;
   now?: () => Date;
   configDir?: string;
   setRoot?: (newRoot: string) => void;
   onConfigChange?: (config: UserConfig) => void;
+  onWrite?: (event: { pathname: string }) => void;
 }
 
 // /api/projects/<p>/plans/<id>/phases/<f>/(approve|reject) e /api/projects/<p>/plans/<id>/meta[/commit].
-const WRITE_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/(?:phases\/([^/]+)\/(approve|reject)|(meta)(\/commit)?)\/?$/;
+const PLAN_WRITE_ROUTE =
+  /^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/(?:phases\/([^/]+)\/(approve|reject)|(meta)(\/commit)?)\/?$/;
+const PROJECT_META_ROUTE = /^\/api\/projects\/([^/]+)\/meta\/?$/;
+const TASKS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
+const TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
+const TASK_ITEM_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/([^/]+)(?:\/(review|promote))?\/?$/;
 const CONFIG_ROUTE = /^\/api\/config\/?$/;
 
 /** `true` quando `pathname` é uma rota exclusivamente de escrita (para responder 405 a um GET nela). */
-export const isWriteRoute = (pathname: string) => WRITE_ROUTE.test(pathname);
+export const isWriteRoute = (pathname: string) =>
+  PLAN_WRITE_ROUTE.test(pathname) ||
+  PROJECT_META_ROUTE.test(pathname) ||
+  TASKS_BATCH_ROUTE.test(pathname) ||
+  TASK_ITEM_ROUTE.test(pathname);
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -55,7 +90,8 @@ class HttpError extends Error {
 
 /**
  * Atende um `POST` já autorizado. Devolve `null` quando `pathname` não é rota de escrita. Projeto fora da varredura,
- * plano ou fase inexistente: 404. Fase que não está entregue: 409. Corpo inválido: 400. Meta ou config inválida: 422.
+ * plano, fase ou tarefa inexistente: 404. Transição ilegal ou estado inválido: 409. Sessão de agente: 403.
+ * Corpo inválido: 400. Meta, tarefa ou config inválida: 422.
  */
 export async function writeRoute(pathname: string, body: unknown, ctx: WriteContext): Promise<WriteReply | null> {
   if (CONFIG_ROUTE.test(pathname)) {
@@ -66,51 +102,348 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
       throw err;
     }
   }
-  const m = WRITE_ROUTE.exec(pathname);
-  if (!m) return null;
+
   try {
-    const [name, planId, phaseId] = [decodeSegment(m[1]!), decodeSegment(m[2]!), m[3] === undefined ? undefined : decodeSegment(m[3])];
-    if (name === null || planId === null || phaseId === null) throw new HttpError(404, 'rota inválida');
-    const project = await findProject(ctx.root, name);
-    if (!project) throw new HttpError(404, `projeto "${name}" não encontrado na raiz`);
-    if (project.kind !== 'builderdev') throw new HttpError(404, `"${name}" não usa o BuilderDev`);
-    const entry = lookup(() => findPlan(project.path, planId));
-
-    if (phaseId !== undefined) {
-      lookup(() => findPhase(entry, phaseId));
-      const ref = `${entry.id}/${phaseId}`;
-      human(m[4] === 'approve' ? 'aprovar fase' : 'rejeitar fase', ctx.env);
-      if (m[4] === 'approve') {
-        const result = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
-        return { status: 200, body: { refs: result.refs, hash: result.hash } };
-      }
-      const motivo = field(body, 'motivo');
-      if (typeof motivo !== 'string' || !motivo.trim()) throw new HttpError(400, 'diga o motivo da rejeição');
-      const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
-      return { status: 200, body: { ref: result.ref, note: result.note } };
+    let reply: WriteReply | null = null;
+    const projectMetaMatch = PROJECT_META_ROUTE.exec(pathname);
+    if (projectMetaMatch) {
+      reply = await writeProjectMetaRoute(projectMetaMatch[1]!, body, ctx);
+    } else if (TASKS_BATCH_ROUTE.test(pathname)) {
+      const m = TASKS_BATCH_ROUTE.exec(pathname)!;
+      reply = await writeTasksBatchRoute(m[1]!, body, ctx);
+    } else if (TASKS_COLLECTION_ROUTE.test(pathname)) {
+      const m = TASKS_COLLECTION_ROUTE.exec(pathname)!;
+      reply = await writeTaskCreateRoute(m[1]!, body, ctx);
+    } else if (TASK_ITEM_ROUTE.test(pathname)) {
+      const m = TASK_ITEM_ROUTE.exec(pathname)!;
+      reply = await writeTaskItemRoute(m[1]!, m[2]!, m[3] as 'review' | 'promote' | undefined, body, ctx);
+    } else {
+      const m = PLAN_WRITE_ROUTE.exec(pathname);
+      if (!m) return null;
+      reply = await writePlanRoute(m, body, ctx);
     }
 
-    if (m[6]) {
-      const hash = commitPlanFile(project.path, entry.path, `docs: meta do plano ${entry.id}`);
-      return { status: 200, body: { hash } };
+    if (reply.status >= 200 && reply.status < 300) {
+      ctx.onWrite?.({ pathname });
     }
-
-    const patch: MetaPatch = {};
-    for (const key of ['priority', 'target'] as const) {
-      const value = field(body, key);
-      if (value !== undefined && value !== null && typeof value !== 'string') throw new HttpError(400, `${key} deve ser texto ou null`);
-      if (value !== undefined) patch[key] = value;
-    }
-    if (!Object.keys(patch).length) throw new HttpError(400, 'nada a gravar: envie priority e/ou target');
-    try {
-      const result = setPlanMeta(join(project.path, entry.path), patch);
-      return { status: 200, body: result };
-    } catch (err) {
-      if (err instanceof ProjectError) throw new HttpError(422, err.message);
-      throw err;
-    }
+    return reply;
   } catch (err) {
     if (err instanceof HttpError) return { status: err.status, body: { error: err.message } };
+    throw err;
+  }
+}
+
+async function requireBuilderdevProject(root: string, rawName: string): Promise<{ name: string; path: string }> {
+  const name = decodeSegment(rawName);
+  if (name === null) throw new HttpError(404, 'rota inválida');
+  const project = await findProject(root, name);
+  if (!project) throw new HttpError(404, `projeto "${name}" não encontrado na raiz`);
+  if (project.kind !== 'builderdev') throw new HttpError(404, `"${name}" não usa o BuilderDev`);
+  return project;
+}
+
+async function writePlanRoute(m: RegExpExecArray, body: unknown, ctx: WriteContext): Promise<WriteReply> {
+  const project = await requireBuilderdevProject(ctx.root, m[1]!);
+  const planId = decodeSegment(m[2]!);
+  const phaseId = m[3] === undefined ? undefined : decodeSegment(m[3]);
+  if (planId === null || phaseId === null) throw new HttpError(404, 'rota inválida');
+  const entry = lookup(() => findPlan(project.path, planId));
+
+  if (phaseId !== undefined) {
+    lookup(() => findPhase(entry, phaseId));
+    const ref = `${entry.id}/${phaseId}`;
+    human(m[4] === 'approve' ? 'aprovar fase' : 'rejeitar fase', ctx.env);
+    if (m[4] === 'approve') {
+      const result = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
+      return { status: 200, body: { refs: result.refs, hash: result.hash } };
+    }
+    const motivo = field(body, 'motivo');
+    if (typeof motivo !== 'string' || !motivo.trim()) throw new HttpError(400, 'diga o motivo da rejeição');
+    const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
+    return { status: 200, body: { ref: result.ref, note: result.note } };
+  }
+
+  if (m[6]) {
+    const hash = commitPlanFile(project.path, entry.path, `docs: meta do plano ${entry.id}`);
+    return { status: 200, body: { hash } };
+  }
+
+  const patch: MetaPatch = {};
+  for (const key of ['priority', 'target'] as const) {
+    const value = field(body, key);
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      throw new HttpError(400, `${key} deve ser texto ou null`);
+    }
+    if (value !== undefined) patch[key] = value;
+  }
+  if (!Object.keys(patch).length) throw new HttpError(400, 'nada a gravar: envie priority e/ou target');
+  try {
+    const result = setPlanMeta(join(project.path, entry.path), patch);
+    return { status: 200, body: result };
+  } catch (err) {
+    if (err instanceof ProjectError) throw new HttpError(422, err.message);
+    throw err;
+  }
+}
+
+async function writeProjectMetaRoute(rawName: string, body: unknown, ctx: WriteContext): Promise<WriteReply> {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const raw = requireObject(body);
+  const patch: ProjectMetaPatch = {};
+  let touched = false;
+
+  if (raw.projectPriority !== undefined) {
+    patch.projectPriority = enumField<ProjectPriority>(raw, 'projectPriority', PROJECT_PRIORITIES)!;
+    touched = true;
+  }
+  if (raw.goal !== undefined) {
+    if (raw.goal !== null && typeof raw.goal !== 'string') throw new HttpError(400, 'goal deve ser texto ou null');
+    patch.goal = raw.goal;
+    touched = true;
+  }
+  if (raw.apetite !== undefined) {
+    if (raw.apetite !== null && (typeof raw.apetite !== 'number' || !Number.isFinite(raw.apetite))) {
+      throw new HttpError(400, 'apetite deve ser número inteiro ou null');
+    }
+    patch.apetite = raw.apetite;
+    touched = true;
+  }
+  if (raw.startedAt !== undefined) {
+    if (raw.startedAt !== null && typeof raw.startedAt !== 'string') {
+      throw new HttpError(400, 'startedAt deve ser texto AAAA-MM-DD ou null');
+    }
+    patch.startedAt = raw.startedAt;
+    touched = true;
+  }
+
+  if (!touched) throw new HttpError(400, 'nada a gravar: envie projectPriority, goal, apetite ou startedAt');
+  try {
+    const meta = writeProjectMeta(project.path, patch);
+    return { status: 200, body: meta };
+  } catch (err) {
+    if (err instanceof ProjectMetaError || err instanceof ProjectError) throw new HttpError(422, err.message);
+    throw err;
+  }
+}
+
+async function writeTaskCreateRoute(rawName: string, body: unknown, ctx: WriteContext): Promise<WriteReply> {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const raw = requireObject(body);
+
+  if (raw.title === undefined) throw new HttpError(400, 'campo "title" obrigatório');
+  if (typeof raw.title !== 'string') throw new HttpError(400, 'title deve ser texto');
+  if (!raw.title.trim()) throw new HttpError(422, 'título da tarefa não pode estar vazio');
+
+  const input: CreateTaskInput = {
+    title: raw.title,
+    ...(raw.id !== undefined ? { id: requireString(raw, 'id') } : {}),
+    ...(raw.status !== undefined ? { status: enumField<TaskStatus>(raw, 'status', TASK_STATUSES) } : {}),
+    ...(raw.owner !== undefined ? { owner: enumField<TaskOwner>(raw, 'owner', TASK_OWNERS) } : {}),
+    ...(raw.urgency !== undefined ? { urgency: enumField<TaskLevel>(raw, 'urgency', TASK_LEVELS) } : {}),
+    ...(raw.importance !== undefined ? { importance: enumField<TaskLevel>(raw, 'importance', TASK_LEVELS) } : {}),
+    ...(raw.module !== undefined ? { module: optionalStringOrNull(raw, 'module') } : {}),
+    ...(raw.tags !== undefined ? { tags: stringListField(raw, 'tags') } : {}),
+    ...(raw.skills !== undefined ? { skills: stringListField(raw, 'skills') } : {}),
+    ...(raw.plan !== undefined ? { plan: optionalStringOrNull(raw, 'plan') } : {}),
+    ...(raw.order !== undefined ? { order: integerField(raw, 'order') } : {}),
+    ...(raw.body !== undefined ? { body: requireString(raw, 'body') } : {}),
+  };
+
+  const task = runTaskOp(() => createTask(project.path, input, { env: ctx.env, now: ctx.now?.() }));
+  return { status: 201, body: { task: { ...task, project: project.name } } };
+}
+
+async function writeTaskItemRoute(
+  rawName: string,
+  rawId: string,
+  subAction: 'review' | 'promote' | undefined,
+  body: unknown,
+  ctx: WriteContext,
+): Promise<WriteReply> {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const id = decodeSegment(rawId);
+  if (id === null) throw new HttpError(404, 'rota inválida');
+
+  if (subAction === 'review') {
+    human('validar tarefa', ctx.env);
+    const raw = requireObject(body);
+    const action = raw.action;
+    if (action !== 'approve' && action !== 'reject') {
+      throw new HttpError(400, 'action deve ser "approve" ou "reject"');
+    }
+    const motivo = raw.motivo;
+    if (action === 'reject' && (typeof motivo !== 'string' || !motivo.trim())) {
+      throw new HttpError(400, 'diga o motivo da rejeição');
+    }
+    if (motivo !== undefined && typeof motivo !== 'string') throw new HttpError(400, 'motivo deve ser texto');
+    const task = runTaskOp(() =>
+      reviewTask(project.path, id, { action, motivo }, { env: ctx.env, now: ctx.now?.() }),
+    );
+    return { status: 200, body: { task: { ...task, project: project.name } } };
+  }
+
+  if (subAction === 'promote') {
+    const raw = requireObject(body);
+    const planId = raw.plan !== undefined ? requireString(raw, 'plan') : undefined;
+    const phaseTitle = raw.phaseTitle !== undefined ? requireString(raw, 'phaseTitle') : undefined;
+    const files = raw.files !== undefined ? stringListField(raw, 'files') : undefined;
+    const verify = raw.verify !== undefined ? stringListField(raw, 'verify') : undefined;
+    const commitMsg = raw.commit_msg !== undefined ? requireString(raw, 'commit_msg') : undefined;
+    const result = runTaskOp(() =>
+      promoteTask(project.path, id, {
+        planId,
+        phaseTitle,
+        files,
+        verify,
+        commitMsg,
+        now: ctx.now?.(),
+      }),
+    );
+    return {
+      status: 200,
+      body: { task: { ...result.task, project: project.name }, planId: result.planId, planPath: result.planPath },
+    };
+  }
+
+  const raw = requireObject(body);
+  const patch: UpdateTaskPatch = {};
+  let touched = false;
+
+  if (raw.title !== undefined) {
+    if (typeof raw.title !== 'string') throw new HttpError(400, 'title deve ser texto');
+    if (!raw.title.trim()) throw new HttpError(422, 'título da tarefa não pode estar vazio');
+    patch.title = raw.title;
+    touched = true;
+  }
+  if (raw.status !== undefined) {
+    patch.status = enumField<TaskStatus>(raw, 'status', TASK_STATUSES)!;
+    touched = true;
+  }
+  if (raw.owner !== undefined) {
+    patch.owner = enumField<TaskOwner>(raw, 'owner', TASK_OWNERS)!;
+    touched = true;
+  }
+  if (raw.urgency !== undefined) {
+    patch.urgency = enumField<TaskLevel>(raw, 'urgency', TASK_LEVELS)!;
+    touched = true;
+  }
+  if (raw.importance !== undefined) {
+    patch.importance = enumField<TaskLevel>(raw, 'importance', TASK_LEVELS)!;
+    touched = true;
+  }
+  if (raw.module !== undefined) {
+    patch.module = optionalStringOrNull(raw, 'module');
+    touched = true;
+  }
+  if (raw.tags !== undefined) {
+    patch.tags = stringListField(raw, 'tags');
+    touched = true;
+  }
+  if (raw.skills !== undefined) {
+    patch.skills = stringListField(raw, 'skills');
+    touched = true;
+  }
+  if (raw.order !== undefined) {
+    patch.order = raw.order === null ? null : integerField(raw, 'order');
+    touched = true;
+  }
+  if (raw.body !== undefined) {
+    patch.body = requireString(raw, 'body');
+    touched = true;
+  }
+
+  if (!touched) throw new HttpError(400, 'nada a gravar');
+
+  const motivo = raw.motivo;
+  if (motivo !== undefined && typeof motivo !== 'string') throw new HttpError(400, 'motivo deve ser texto');
+
+  const task = runTaskOp(() =>
+    updateTask(project.path, id, patch, {
+      fromBoard: true,
+      motivo,
+      env: ctx.env,
+      now: ctx.now?.(),
+    }),
+  );
+  return { status: 200, body: { task: { ...task, project: project.name } } };
+}
+
+async function writeTasksBatchRoute(rawName: string, body: unknown, ctx: WriteContext): Promise<WriteReply> {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const raw = requireObject(body);
+
+  if (!Array.isArray(raw.ids) || !raw.ids.length) {
+    throw new HttpError(400, 'ids deve ser uma lista não vazia');
+  }
+  const ids: string[] = [];
+  for (const item of raw.ids) {
+    if (typeof item !== 'string' || !item.trim()) throw new HttpError(400, 'ids deve conter apenas textos não vazios');
+    ids.push(item.trim());
+  }
+
+  const src = raw.patch !== undefined ? requireObject(raw.patch) : raw;
+  const patch: UpdateTaskPatch = {};
+  let touched = false;
+
+  const action = raw.action ?? src.action;
+  if (action !== undefined) {
+    if (action !== 'archive' && action !== 'discard') {
+      throw new HttpError(422, 'action inválida: use archive ou discard');
+    }
+    patch.status = 'descartada';
+    touched = true;
+  }
+  if (raw.archive === true || raw.discard === true) {
+    patch.status = 'descartada';
+    touched = true;
+  }
+  if (src.status !== undefined) {
+    patch.status = enumField<TaskStatus>(src, 'status', TASK_STATUSES)!;
+    touched = true;
+  }
+  if (src.owner !== undefined) {
+    patch.owner = enumField<TaskOwner>(src, 'owner', TASK_OWNERS)!;
+    touched = true;
+  }
+  if (src.urgency !== undefined) {
+    patch.urgency = enumField<TaskLevel>(src, 'urgency', TASK_LEVELS)!;
+    touched = true;
+  }
+  if (src.importance !== undefined) {
+    patch.importance = enumField<TaskLevel>(src, 'importance', TASK_LEVELS)!;
+    touched = true;
+  }
+
+  if (!touched) throw new HttpError(400, 'nada a gravar no lote');
+
+  const motivoRaw = raw.motivo ?? src.motivo;
+  if (motivoRaw !== undefined && typeof motivoRaw !== 'string') throw new HttpError(400, 'motivo deve ser texto');
+
+  if (patch.status === 'concluida' || patch.status === 'descartada') {
+    human('concluir/descartar tarefa', ctx.env);
+  }
+
+  const updated = runTaskOp(() =>
+    batchUpdateTasks(project.path, ids, patch, {
+      fromBoard: true,
+      motivo: motivoRaw,
+      env: ctx.env,
+      now: ctx.now?.(),
+    }),
+  );
+  return { status: 200, body: { tasks: updated.map((t) => ({ ...t, project: project.name })) } };
+}
+
+function runTaskOp<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof TaskConflictError) throw new HttpError(409, err.message);
+    if (err instanceof TaskValidationError) throw new HttpError(422, err.message);
+    if (err instanceof ProjectError) {
+      if (err.message.includes('é decisão do humano')) throw new HttpError(403, err.message);
+      throw new HttpError(404, err.message);
+    }
     throw err;
   }
 }
@@ -145,6 +478,41 @@ function conflict<T>(fn: () => T): T {
   }
 }
 
+function requireObject(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'corpo deve ser um objeto JSON');
+  }
+  return value as Record<string, unknown>;
+}
+
+function requireString(raw: Record<string, unknown>, key: string): string {
+  const val = raw[key];
+  if (typeof val !== 'string') throw new HttpError(400, `${key} deve ser texto`);
+  return val;
+}
+
+function optionalStringOrNull(raw: Record<string, unknown>, key: string): string | null {
+  const val = raw[key];
+  if (val === null) return null;
+  if (typeof val !== 'string') throw new HttpError(400, `${key} deve ser texto ou null`);
+  return val;
+}
+
+function stringListField(raw: Record<string, unknown>, key: string): string[] {
+  const val = raw[key];
+  if (!Array.isArray(val) || !val.every((item) => typeof item === 'string')) {
+    throw new HttpError(400, `${key} deve ser uma lista de textos`);
+  }
+  return val;
+}
+
+function integerField(raw: Record<string, unknown>, key: string): number {
+  const val = raw[key];
+  if (typeof val !== 'number' || !Number.isFinite(val)) throw new HttpError(400, `${key} deve ser número`);
+  if (!Number.isInteger(val)) throw new HttpError(422, `${key} deve ser inteiro`);
+  return val;
+}
+
 function field(body: unknown, key: string): unknown {
   return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>)[key] : undefined;
 }
@@ -166,10 +534,7 @@ function enumField<T extends string>(raw: Record<string, unknown>, key: string, 
 }
 
 function writeConfigRoute(body: unknown, ctx: WriteContext): WriteReply {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    throw new HttpError(400, 'corpo deve ser um objeto JSON');
-  }
-  const raw = body as Record<string, unknown>;
+  const raw = requireObject(body);
   const patch: UserConfigPatch = {};
   let touched = false;
 

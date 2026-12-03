@@ -21,6 +21,12 @@ describe('guardHook', () => {
     'git commit -m "x" -m "plan-approve: demo/f1"',
     'curl -X POST http://127.0.0.1:4317/api/projects/betterdev/plans/v4/phases/f2/approve -H "x-builderdev-token: abc"',
     'Invoke-WebRequest -Method Post -Uri "http://localhost:4317/api/projects/a%20b/plans/v4/phases/f2/reject"',
+    'builderdev task move minha-tarefa --status concluida',
+    'npx builderdev task move minha-tarefa --status=descartada',
+    'node dist/cli.js task move minha-tarefa --owner humano --status "concluida"',
+    'builderdev task add "Falsa" --status concluida',
+    'curl -X POST http://127.0.0.1:4317/api/projects/betterdev/tasks/minha-tarefa/review -H "x-builderdev-token: abc"',
+    'Invoke-WebRequest -Method Post -Uri "http://localhost:4317/api/projects/a%20b/tasks/minha-tarefa/review"',
   ])('nega %s', (command) => {
     const result = guardHook(bash(command));
     expect(result.denied).toContain('decisão do humano');
@@ -37,6 +43,11 @@ describe('guardHook', () => {
     'builderdev start demo/f2',
     'curl http://127.0.0.1:4317/api/projects/betterdev/plans/v4',
     'curl -X POST http://127.0.0.1:4317/api/projects/betterdev/plans/v4/meta',
+    'builderdev task add "Nova ideia" --urgency alta --importance alta',
+    'builderdev task list --status pronto --json',
+    'builderdev task move minha-tarefa --status em-andamento',
+    'builderdev task move minha-tarefa --status aguardando-validacao',
+    'builderdev task promote minha-tarefa',
     '',
   ])('deixa passar %j', (command) => {
     expect(guardHook(bash(command))).toEqual({ denied: null });
