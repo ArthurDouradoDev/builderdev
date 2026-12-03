@@ -39,7 +39,7 @@
     agentes: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>',
     capacidades: '<path d="M8 2 13 5v6l-5 3-5-3V5z"/><path d="M8 8v6M13 5 8 8 3 5"/>',
     memoria: '<path d="M3.5 2.5h6l3 3v8h-9z"/><path d="M6 8.5h4M6 11h3"/>',
-    config: '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7 3.6 3.6"/>',
+    config: '<g transform="scale(.6667)" stroke-width="2.3"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></g>',
     sidebar: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/>',
     plus: '<path d="M8 3.5v9M3.5 8h9"/>',
     user: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.8-2.4 2.7-3.5 5-3.5s4.2 1.1 5 3.5"/>',
@@ -133,7 +133,7 @@
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : mode;
     app.dataset.theme = resolved;
-    $$('.side-foot .theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === mode)));
+    $$('button[data-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === mode)));
   }
 
   /* ================= TRACK HELPER ================= */
@@ -226,7 +226,7 @@
       <div class="rsep"></div>
       ${rb('agentes', 'Agentes', live ? `<span class="b ai">${live}</span>` : '')}${rb('capacidades', 'Capacidades')}${rb('memoria', 'Memória e erros')}
       <div class="rsep"></div>
-      ${projs}
+      <div class="rprojs">${projs}</div>
       <div class="rfoot">${rb('config', 'Configurações')}</div>`;
   }
 

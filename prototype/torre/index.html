@@ -54,12 +54,7 @@
     </div>
 
     <div class="side-foot">
-      <button class="foot-btn" data-go="config"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7 3.6 3.6"/></svg>Configurações</button>
-      <div class="theme" role="group" aria-label="Tema">
-        <button data-theme="light" aria-pressed="true">Claro</button>
-        <button data-theme="dark" aria-pressed="false">Escuro</button>
-        <button data-theme="auto" aria-pressed="false">Sistema</button>
-      </div>
+      <button class="foot-btn" data-go="config"><svg viewBox="0 0 16 16"><g transform="scale(.6667)" stroke-width="2.3"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></g></svg>Configurações</button>
     </div>
   </aside>
 
@@ -255,6 +250,7 @@
               <section class="card cfg-sec" data-sec="geral">
                 <h2>Geral</h2><p>Onde o BuilderDev procura repositórios e como o painel se comporta.</p>
                 <div class="setting"><div><b>Pasta de projetos</b><small>Repositórios git dentro desta pasta aparecem na carteira.</small></div><span class="readout">~/Desktop/Projetos</span></div>
+                <div class="setting"><div><b>Tema</b><small>Sistema acompanha o claro ou escuro do Windows.</small></div><div class="theme" role="group" aria-label="Tema"><button data-theme="light" aria-pressed="true">Claro</button><button data-theme="dark" aria-pressed="false">Escuro</button><button data-theme="auto" aria-pressed="false">Sistema</button></div></div>
                 <div class="setting"><div><b>Editor e terminal</b><small>Atalhos rápidos nas linhas da carteira.</small></div><div style="display:flex;gap:6px"><select class="select"><option>VS Code</option><option>Cursor</option><option>Zed</option></select><select class="select"><option>Windows Terminal</option><option>PowerShell</option></select></div></div>
               </section>
               <section class="card cfg-sec" data-sec="runners">
