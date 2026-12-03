@@ -2,7 +2,7 @@
 track: conhecimento
 type: decisao
 module: dashboard
-summary: Telas da Fase 1 decididas e aplicadas em prototype/torre (casca com trilho e rodapé de agentes, Agora A, Quadro A2 com 3 visões, Agentes B, Capacidades G+H)
+summary: Escolhas da Fase 1 em prototype/torre (casca, Agora A, Quadro A2 em 3 visões, Agentes B, Capacidades G+H)
 tags: [design, interface, quadro, agentes, capacidades]
 applies_when: [Ao implementar as telas da Fase 1 no painel real, Ao propor nova variação de Agora/Quadro/Agentes/Capacidades, Ao mexer nas regras de movimento de tarefas]
 created: 2026-12-03

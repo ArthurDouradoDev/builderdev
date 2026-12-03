@@ -1,0 +1,399 @@
+---
+id: v5-torre-desktop
+title: Torre de Controle e aplicativo desktop Windows
+branch: feat/v5-torre-desktop
+created: 2026-12-03
+priority: alta
+phases:
+  - id: f1
+    title: Casca desktop (Electron + NSIS) e trava Antigravity
+    files:
+      - src/plan/approve.ts
+      - .dev/memory/interface-fase1-torre.md
+      - src/user-config.ts
+      - src/dashboard/server.ts
+      - src/dashboard/write.ts
+      - src/desktop/
+      - assets/icons/
+      - scripts/build.mjs
+      - electron-builder.yml
+      - package.json
+      - package-lock.json
+      - .gitignore
+      - dist/
+      - tests/plan/approve.test.ts
+      - tests/plan/record.test.ts
+      - tests/dashboard/
+      - tests/desktop/
+    gates: [seguranca]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "npm run build"
+      - "npm run desktop:dist"
+    commit_msg: "feat: casca desktop Electron com instalador NSIS e trava Antigravity"
+  - id: f2
+    title: Design system Superfície e casca da Torre
+    needs: [f1]
+    files:
+      - src/dashboard/ui/
+      - dist/
+      - tests/dashboard/
+    gates: [design, ux]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "npm run build"
+    commit_msg: "feat: design system Superfície, trilho retrátil, rodapé, paleta e configurações"
+  - id: f3
+    title: Modelo .dev/tasks/, CLI e metadados de projeto
+    needs: [f1]
+    files:
+      - src/tasks/
+      - src/project-meta.ts
+      - src/dashboard/portfolio.ts
+      - src/sync.ts
+      - src/init.ts
+      - src/cli.ts
+      - src/dashboard/builderdev.ts
+      - src/dashboard/scan.ts
+      - src/dashboard/server.ts
+      - src/dashboard/write.ts
+      - src/hooks/guard.ts
+      - .gitignore
+      - dist/
+      - tests/tasks/
+      - tests/sync/sync.test.ts
+      - tests/dashboard/
+      - tests/hooks/guard.test.ts
+    gates: [seguranca]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "npm run build"
+    commit_msg: "feat: fluxo .dev/tasks/, CLI task, metadados de projeto e rotas seguras"
+  - id: f4
+    title: Quadro, lado Tarefas
+    needs: [f2, f3]
+    files:
+      - src/dashboard/ui/
+      - dist/
+      - tests/dashboard/
+    gates: [design, ux]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "npm run build"
+    commit_msg: "feat: Quadro lado Tarefas com Aguardando você, KanBan, Eisenhower e Lista"
+  - id: f5
+    title: Quadro, lado Projetos
+    needs: [f3, f4]
+    files:
+      - src/dashboard/ui/
+      - dist/
+      - tests/dashboard/
+    gates: [design, ux]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "npm run build"
+    commit_msg: "feat: Quadro lado Projetos com Portfólio, Linha do tempo, Revisão e elo"
+  - id: f6
+    title: Agora, Carteira, Planos e Memória com o visual novo
+    needs: [f2, f4, f5]
+    files:
+      - src/dashboard/memory-view.ts
+      - src/dashboard/server.ts
+      - src/dashboard/ui/
+      - dist/
+      - tests/dashboard/
+    gates: [design, ux]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "npm run build"
+    commit_msg: "feat: telas Agora, Carteira, Planos e Memória na identidade Superfície"
+  - id: f7
+    title: Agentes e Capacidades somente leitura da Fase 1
+    needs: [f2, f3]
+    files:
+      - src/stats/transcripts.ts
+      - src/stats/costs.ts
+      - src/skills/mcps.ts
+      - src/skills/catalog.ts
+      - src/dashboard/server.ts
+      - src/dashboard/write.ts
+      - src/dashboard/ui/
+      - dist/
+      - tests/stats/
+      - tests/skills/
+      - tests/dashboard/
+    gates: [design, ux, seguranca]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "npm run build"
+    commit_msg: "feat: telas Agentes com custos estimados e Capacidades com skills e MCPs"
+  - id: f8
+    title: Fechamento de acessibilidade, desempenho, README e versão 0.4.0
+    needs: [f6, f7]
+    files:
+      - src/dashboard/scan.ts
+      - src/stats/transcripts.ts
+      - src/dashboard/ui/
+      - README.md
+      - package.json
+      - .claude-plugin/plugin.json
+      - dist/
+      - tests/dashboard/
+      - tests/e2e/
+      - tests/sync/
+    gates: [design, ux, performance, seguranca]
+    verify:
+      - "npm run typecheck"
+      - "npm test"
+      - "node dist/cli.js lint"
+      - "npm run build"
+      - "npm run desktop:dist"
+    commit_msg: "feat: acessibilidade, desempenho 20+ projetos, README e versão 0.4.0"
+---
+
+# Torre de Controle e aplicativo desktop Windows
+
+## Contexto
+
+O painel atual do BuilderDev (`builderdev dashboard`) exibe projetos e planos em uma UI provisória aberta no navegador via CLI. Esta entrega transforma o painel na **Torre de Controle** especificada em [CONCEPCAO.md](../../CONCEPCAO.md), [DECISOES-FASE1.md](../../prototype/DECISOES-FASE1.md) e no protótipo `prototype/torre/`, empacotada como aplicativo desktop Windows via Electron e instalador NSIS por usuário.
+
+## Fora do escopo
+
+- Servidor MCP local do BuilderDev.
+- Runners ACP reais e delegação ativa pelo painel (botão Delegar e ações exclusivas ficam desabilitados com dica "chega na Fase 2").
+- Vínculo em tempo real com sessões abertas e retomada remota pelo painel.
+- Roteamento autônomo de skills durante execução.
+- Multiusuário.
+- Assinatura de código do `.exe` e atualização automática ativa (`electron-updater` fica previsto e desligado).
+
+## Premissas
+
+- A branch `feat/v5-torre-desktop` parte da `feat/v4-autonomia` atual; modificações pré-existentes no working tree (`CONCEPCAO.md`, `.dev/plans/v4-autonomia.md` e arquivos untracked) permanecem intocadas.
+- A identidade visual oficial é **Superfície** (`prototype/design-system/project/tokens.css`, `prototype/torre/`, `prototype/DECISOES-FASE1.md`, `prototype/DESIGN.md` §8), substituindo o visual provisório de `src/dashboard/ui/`.
+- A variável de ambiente definida pelo Antigravity no shell das ferramentas foi medida em execução real: `ANTIGRAVITY_AGENT=1`. Ela entra em `AGENT_ENV` junto com `CLAUDECODE`.
+- A CSP continua estritamente `'self'` (`default-src 'self'; img-src 'self' data:; frame-ancestors 'none'`). A UI usa pilha tipográfica local (`"Hanken Grotesk", "Segoe UI", system-ui, sans-serif` e `"JetBrains Mono", "Cascadia Mono", ui-monospace, monospace`) sem chamadas externas a Google Fonts.
+- `projectPriority` ausente em `.dev/builderdev.json` equivale a `'ativo'` para retrocompatibilidade. `builderdev sync` preserva `projectPriority`, `goal`, `apetite` e `startedAt` ao gravar `.dev/builderdev.json`.
+- A ordem manual dos cards dentro de uma coluna do KanBan é persistida em campo opcional `order` (inteiro) no frontmatter de `.dev/tasks/<slug>.md`.
+- A configuração global do usuário fica em `app.getPath('userData')/config.json` no Electron (e `~/.builderdev/config.json` no CLI), com override por `BUILDERDEV_CONFIG_DIR` para testes isolados; padrão: `rootDir = ~/Desktop/Projetos`, `wipLimit = { foco: 2, ativo: 3 }`.
+- O servidor HTTP do painel expõe as novas rotas (`/api/tasks`, `/api/projects/<p>/tasks/...`, `/api/projects/<p>/meta`, `/api/config`, `/api/memory`, `/api/agents`, `/api/capabilities`) sob a mesma proteção (`127.0.0.1`, `Host`, `Origin`, `x-builderdev-token`, fila serial e `assertHuman`).
+- Tipo de skill (`fluxo | portao | especialidade | sem`) e flag `autoAllowed` ficam em índice local do BuilderDev (`.dev/.local/skills-meta.json` ou config do usuário), nunca alterando `SKILL.md`.
+- Descoberta de MCPs lê `.mcp.json` dos projetos e `~/.claude.json` apenas em leitura, redigindo valores de variáveis de ambiente (`env`) para não vazar segredos.
+- A versão sobe para `0.4.0` uma única vez, na `f8` (`package.json` e `.claude-plugin/plugin.json`).
+
+## Restrições herdadas
+
+- **Stack:** Node 20+, TypeScript, ESM, esbuild, vitest, `yaml`; UI em TypeScript sem framework montada pelo esbuild.
+- **Windows primeiro:** `git` chamado sem shell (`execFile`/`execFileSync`), caminhos com espaço e `\`, CRLF e LF tratados igualmente.
+- **`dist/` é versionado.**
+- **Arquivos são a fonte da verdade:** `.dev/tasks/*.md`, `.dev/plans/*.md` e `.dev/builderdev.json` são canônicos; saúde e status de fase são derivados, nunca gravados à mão.
+- **Só o humano conclui:** agentes nunca rodam `builderdev approve`, nunca criam `Plan-Approve` e nunca movem tarefa para `concluida`.
+- **CLI e hooks continuam intactos:** hooks do Claude Code chamam `dist/cli.js` e `builderdev dashboard` segue disponível.
+- **Segurança do servidor:** escuta só em `127.0.0.1`, valida `Host`, `Origin` e token por execução em todo `POST`.
+- **Ambiente de teste no Windows:** `tests/git-hooks/` pode sofrer erro transitório de inicialização MSYS2 (`sh.exe add_item errno 1`) sob concorrência alta; reexecutar isolado ou com `--maxWorkers=2` confirma determinismo.
+
+## f1 · Casca desktop (Electron + NSIS) e trava Antigravity
+
+### Objetivo
+
+Envolver o servidor do painel em um aplicativo Electron seguro com instalador NSIS por usuário, bandeja e onboarding de pasta raiz, além de bloquear aprovações em sessões do Antigravity via `ANTIGRAVITY_AGENT`.
+
+### Escopo
+
+#### Código
+
+- **`src/plan/approve.ts`:** adicionar `ANTIGRAVITY_AGENT` em `AGENT_ENV` junto de `CLAUDECODE`.
+- **`.dev/memory/interface-fase1-torre.md`:** encurtar `summary` para até 120 caracteres para zerar o erro no `builderdev lint` global.
+- **`src/user-config.ts`:** leitura/gravação atômica da configuração global do usuário (`rootDir`, `onboardingDone`, `theme`, `railCollapsed`, `wipLimit`, `editor`, `terminal`, `openAtLogin`) respeitando `BUILDERDEV_CONFIG_DIR`.
+- **`src/dashboard/server.ts` e `src/dashboard/write.ts`:** método `setRoot(newRoot)` no servidor e rotas `GET /api/config` e `POST /api/config` protegidas por token/`Host`/`Origin`.
+- **`src/desktop/`:** processo principal (`main.ts`) com instância única, servidor em porta livre (`port: 0`), janela `BrowserWindow` segura (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`), links externos no navegador padrão, `preload.ts` mínimo (escolher pasta, Explorer, editor, terminal), bandeja (`tray.ts`) com contador de pendências, Abrir, Iniciar com o Windows e Sair, minimizar para bandeja quando houver entrega/agente, notificação nativa ao chegar entrega em `aguardando-validacao`, e stub `updater.ts` desligado.
+- **`assets/icons/` e build:** ícones SVG/PNG/ICO derivados do logo do protótipo, atualização de `scripts/build.mjs` para `dist/desktop/main.cjs` e `preload.cjs`, scripts `desktop` e `desktop:dist` em `package.json`, `electron-builder.yml` (NSIS por usuário, sem admin) e `release/` no `.gitignore`.
+
+#### Testes
+
+- `tests/plan/approve.test.ts`, `tests/plan/record.test.ts`, `tests/dashboard/write.test.ts`, `tests/dashboard/server.test.ts`: validar bloqueio com `ANTIGRAVITY_AGENT=1` e isolar todas as chaves de `AGENT_ENV` nos testes que simulam humano.
+- `tests/desktop/`: testes de `user-config`, `GET/POST /api/config` e fumaça Playwright `_electron` verificando janela em `127.0.0.1:<porta>`, ausência de `nodeIntegration` e exposição de `window.builderdevDesktop`.
+
+### Validação visual
+
+- (auto) `npm run typecheck`, `npm test`, `node dist/cli.js lint` (0 erros) e `npm run desktop:dist` gerando `release/BuilderDev-Setup-*.exe`.
+- (humano) Abrir o executável sem terminal, escolher `~/Desktop/Projetos` no onboarding e conferir o ícone na bandeja com o contador de pendências.
+
+## f2 · Design system Superfície e casca da Torre
+
+### Objetivo
+
+Aplicar os tokens e componentes base da identidade Superfície ao painel real, entregando trilho lateral retrátil, rodapé de agentes, paleta de comandos, temas, onboarding e Configurações.
+
+### Escopo
+
+#### Código
+
+- **`src/dashboard/ui/styles.css` e `index.html`:** tokens completos de `prototype/design-system/project/tokens.css` (claro/escuro/sistema, `--human: #cf430c`, `--ai: #2f74bd`, `--risk: #c8321f`, anel de foco neutro) e layout base de `prototype/torre/styles.css` sem fontes externas.
+- **`src/dashboard/ui/shell.ts`, `icons.ts`, `router.ts`, `main.ts`:** barra lateral retrátil (`248px` ↔ trilho `64px`, tecla `[`, estado salvo em `bd.rail` + config, sem item "Para você"), seção de Projetos colapsável para pausados, botão Configurações com engrenagem fixo acima do rodapé, rodapé de agentes de `46px` (estado vazio "Nenhum agente rodando", `+ Delegar` desabilitado com dica "chega na Fase 2", gasto e estado git/MCP) e breadcrumb.
+- **`src/dashboard/ui/palette.ts`, `overlays.ts`, `onboarding.ts`, `config-page.ts`:** paleta `Ctrl K`, atalhos globais seguros fora de inputs, gaveta, modal `ask`, menu `cmenu`, toast, onboarding de primeira abertura para escolher pasta raiz e página Configurações (`Geral` com seletor de pasta nativo, tema Claro/Escuro/Sistema, limites de WIP, editor e terminal; `Runners e Custos`; `Atalhos`; `MCP local e Prioridade`; `Fluxo e verificação`).
+
+#### Testes
+
+- `tests/dashboard/`: testes de renderização/rotas e verificação Playwright `_electron` nos temas claro e escuro comparando com `torre/index.html?study=0`, `?rail=1` e `?view=config`.
+
+### Validação visual
+
+- (auto) Comparação Playwright da casca expandida, recolhida (`64px`), paleta `Ctrl K` e Configurações nos dois temas contra o protótipo.
+- (humano) Alternar tema Claro/Escuro/Sistema e recolher o trilho com `[` confirmando persistência ao reabrir.
+
+## f3 · Modelo .dev/tasks/, CLI e metadados de projeto
+
+### Objetivo
+
+Implementar o fluxo único leve em `.dev/tasks/<slug>.md` com índice gerado, CLI `builderdev task`, metadados de portfólio em `.dev/builderdev.json` e rotas HTTP seguras de leitura e escrita.
+
+### Escopo
+
+#### Código
+
+- **`src/tasks/` (`schema.ts`, `store.ts`, `index.ts`):** parse, validação estrita e escrita preservando CRLF/LF de `.dev/tasks/<slug>.md` conforme §3.1 (mais `order` e `rejectionReason`), regras centrais de transição (`validateTaskMove` com `assertHuman` e bloqueio de salto agente→concluída), geração de `.dev/tasks/index.md` e promoção para `.dev/plans/<id>.md` com `from_task`.
+- **`src/cli.ts`, `src/init.ts`, `.gitignore`, `src/hooks/guard.ts`:** comando `builderdev task` (`add`, `list`, `move`, `promote`), `.dev/tasks/index.md` no `IGNORED` e `reindex`, e guarda `PreToolUse` negando conclusão de tarefa por agente.
+- **`src/project-meta.ts`, `src/sync.ts`, `src/dashboard/portfolio.ts`, `builderdev.ts`, `scan.ts`:** extensão de `.dev/builderdev.json` com `projectPriority` (`foco | ativo | proximo | pausado | arquivado`), `goal`, `apetite` e `startedAt`, preservados pelo `builderdev sync`, além do cálculo derivado de saúde e consumo de apetite.
+- **`src/dashboard/server.ts` e `write.ts`:** rotas `GET /api/tasks`, `GET /api/projects/<p>/tasks`, `POST /api/projects/<p>/tasks`, `POST /api/projects/<p>/tasks/<id>`, `.../review`, `.../promote`, `.../batch` e `POST /api/projects/<p>/meta`.
+
+#### Testes
+
+- `tests/tasks/`: parse/validação, geração de índice, transição de status, bloqueio de agente tentando concluir, promoção gerando plano válido no `lint`.
+- `tests/sync/sync.test.ts`, `tests/hooks/guard.test.ts`, `tests/dashboard/write.test.ts`, `tests/dashboard/server.test.ts`: preservação de metadados no `sync`, guarda de tarefas no `PreToolUse` e rotas protegidas por token.
+
+### Validação visual
+
+- (auto) `npm test` e `node dist/cli.js lint` passando com testes negativos de agente e promoção de tarefa.
+- (humano) Criar uma tarefa via `builderdev task add` e conferir o arquivo gerado em `.dev/tasks/<slug>.md` e o `.dev/tasks/index.md`.
+
+## f4 · Quadro, lado Tarefas
+
+### Objetivo
+
+Entregar o lado Tarefas do Quadro com a faixa fixa "Aguardando você", as três visões (KanBan, Eisenhower e Lista), captura rápida (`N`), gaveta de detalhe e todas as regras de movimento e confirmação.
+
+### Escopo
+
+#### Código
+
+- **`src/dashboard/ui/quadro-tasks.ts`:** seletor `Tarefas | Projetos`, seletor `KanBan | Eisenhower | Lista`, filtros por projeto, quadrante (`Todos`, `Q1`–`Q4`) e busca (`/`), faixa **Aguardando você** (Conferir, Rejeitar com motivo, Conferir em sequência `R`), **KanBan** (`Ideia`, `A fazer`, `Em andamento`, `Concluído`) com drag & drop inter-colunas e ordenação intra-coluna respeitando §4.3, **Eisenhower** com drag entre quadrantes e ações em lote (Q2 Planejar, Q3 Delegar, Q4 Arquivar), e **Lista** agrupada com seleção em lote e edição inline.
+- **`src/dashboard/ui/task-drawer.ts`, `capture-modal.ts`, `api.ts`, `main.ts`, `styles.css`:** captura rápida (`N`), gaveta com edição e promoção para plano, menu `⋯` do card e ligação real às rotas `/api/tasks` e `/api/projects/<p>/tasks/...`.
+
+#### Interface
+
+- Rótulo `A fazer` para status `pronto`; dica "chega na Fase 2" no disparo de execução ACP após confirmação de mover tarefa de agente para `Em andamento`.
+
+#### Testes
+
+- `tests/dashboard/`: suite Playwright `_electron` validando as 3 visões nos temas claro e escuro contra o protótipo, persistência em `.dev/tasks/*.md` e testes negativos de drag & drop proibido.
+
+### Validação visual
+
+- (auto) Comparação Playwright das 3 visões (`raias`, `eis`, `lista`) nos 2 temas contra `torre/index.html?view=quadro&qmode=...`.
+- (humano) Arrastar um card no KanBan, reclassificar no Eisenhower, editar em lote na Lista e conferir um item em sequência com `R`.
+
+## f5 · Quadro, lado Projetos
+
+### Objetivo
+
+Entregar o lado Projetos do Quadro conforme seção 4.7 de DECISOES-FASE1: Portfólio com limite de WIP e "quem sai?", Linha do tempo, Revisão semanal com ações persistidas e elo com Eisenhower/KanBan.
+
+### Escopo
+
+#### Código
+
+- **`src/dashboard/ui/quadro-projects.ts`:** subvisões **Portfólio** (grupos Agora e Depois em faixa rebaixada sem cantos arredondados, limites de `wipLimit` com diálogo "quem sai?" e "Entrar mesmo assim" em `--risk`, cards com marco, saúde derivada, barra de apetite e contadores de tarefas), **Linha do tempo** (barra até previsão, marcador `◆` meta, `┊` fim do apetite e faixa vermelha de estouro) e **Revisão** (projetos que pedem decisão ordenados por gravidade com ações reais em `.dev/builderdev.json` ou plano).
+- **`src/dashboard/ui/quadro-tasks.ts`, `api.ts`, `styles.css`:** integração do seletor `Tarefas | Projetos`, filtragem ao clicar no projeto e ordenação/esmaecimento no Eisenhower e KanBan para projetos `foco` e `pausado`.
+
+#### Testes
+
+- `tests/dashboard/`: testes Playwright `_electron` nas 3 subvisões (`port`, `tempo`, `rev`) nos 2 temas, testando WIP cheio, "quem sai?", gravação em `.dev/builderdev.json` e elo com Eisenhower.
+
+### Validação visual
+
+- (auto) Comparação Playwright contra `torre/index.html?view=quadro&side=projetos&pmode=port|tempo|rev` nos dois temas.
+- (humano) Mover projeto para `Foco` cheio testando "quem sai?" e confirmar ordenação de tarefas no Eisenhower.
+
+## f6 · Agora, Carteira, Planos e Memória com o visual novo
+
+### Objetivo
+
+Migrar as visões Agora (opção A), Carteira, Planos (grafo DAG e aprovação humana) e Memória/Erros para a identidade Superfície ligadas aos dados reais do repositório.
+
+### Escopo
+
+#### Código
+
+- **`src/dashboard/memory-view.ts` e `src/dashboard/server.ts`:** rota `GET /api/memory` agregando `.dev/memory/`, `.dev/errors/` e `.dev/refs/` com leitura de tamanho do `index.md`.
+- **`src/dashboard/ui/agora-page.ts`:** frase-resumo do dia, data/hora e 3 colunas (**Para você** · **Com agentes** · **Projetos**) com ações reais.
+- **`src/dashboard/ui/carteira-page.ts`:** tabela de projetos BuilderDev (prioridade clicável, plano segmentado, uso 7d, previsão, sinais agrupados, atalhos nativos Explorer/Editor/Terminal), busca `/` e `<details>` para repositórios só git e pastas sem git.
+- **`src/dashboard/ui/plan-page.ts`, `graph.ts`, `phase-panel.ts`, `meta-editor.ts`:** cabeçalho com meta/prioridade editáveis e commit de meta, barra segmentada, grafo DAG por profundidade com curvas SVG, "Pode começar", rascunhos, órfãos, lista e detalhe com Aprovar/Rejeitar humano.
+- **`src/dashboard/ui/memoria-page.ts`, `main.ts`, `styles.css`:** abas Tudo/Conhecimento/Erros/Referências, filtro por projeto/texto e leitor Markdown.
+
+#### Testes
+
+- `tests/dashboard/`: testes de `/api/memory` e suíte Playwright `_electron` comparando Agora, Carteira, Planos e Memória nos 2 temas contra o protótipo e validando escrita real de aprovação/rejeição/meta.
+
+### Validação visual
+
+- (auto) Comparação Playwright de `agora`, `carteira`, `plano` e `memoria` nos temas claro e escuro contra `prototype/torre/`.
+- (humano) Inspecionar grafo de fases do próprio `v5-torre-desktop` e testar aprovação/meta num repositório de teste.
+
+## f7 · Agentes e Capacidades somente leitura da Fase 1
+
+### Objetivo
+
+Entregar as telas Agentes (opção B + subpágina Tokens e custos) com dados reais de `transcripts.ts` e Capacidades (G + papéis H) com Skills, MCPs redigidos e aba Por projeto.
+
+### Escopo
+
+#### Código
+
+- **`src/stats/transcripts.ts` e `src/stats/costs.ts`:** leitura de modelo, tokens de entrada/saída/cache e eventos recentes dos `.jsonl` (retrocompatível), mais tabela local de preços e estimativa de custos em US$.
+- **`src/skills/mcps.ts` e `src/skills/catalog.ts`:** descoberta de MCPs em `.mcp.json` e `~/.claude.json` com redação obrigatória de `env`/segredos e peso estimado em contexto; catálogo de skills com tipo salvo em `.dev/.local/skills-meta.json` (sem alterar `SKILL.md`), sugestão automática de tipo, papéis cobertos e ativação/promoção em `.dev/skills.yml`.
+- **`src/dashboard/server.ts` e `write.ts`:** rotas `GET /api/agents`, `GET /api/capabilities`, `POST /api/capabilities/skills/...`, `POST /api/config/pricing`.
+- **`src/dashboard/ui/agentes-page.ts`, `capacidades-page.ts`, `styles.css`:** caixa de sessões + leitor + subpágina "Tokens e custos →" (ações de execução Fase 2 desabilitadas com dica "chega na Fase 2"), e abas Skills (por Tipo/Origem + papéis cobertos), MCPs e Por projeto (promoção para usuário com confirmação).
+
+#### Testes
+
+- `tests/stats/`: cálculo de custos por modelo e extração de tokens/modelo nos transcripts.
+- `tests/skills/`: descoberta e redação de segredos de MCPs, classificação de tipo sem alterar `SKILL.md` e gravação em `.dev/skills.yml`.
+- `tests/dashboard/`: Playwright `_electron` comparando Agentes, Custos e as 3 abas de Capacidades nos 2 temas contra o protótipo.
+
+### Validação visual
+
+- (auto) Comparação Playwright de `agentes`, `agentes&ag=costs`, `capacidades`, `capacidades&cap=mcps` e `capacidades&cap=projeto` nos dois temas.
+- (humano) Verificar ausência de segredos na aba MCPs e dica "chega na Fase 2" nos botões de delegação.
+
+## f8 · Fechamento de acessibilidade, desempenho, README e versão 0.4.0
+
+### Objetivo
+
+Polir acessibilidade e desempenho para 20+ projetos, documentar instalação e SmartScreen no README, elevar a versão para `0.4.0` e validar o pacote NSIS completo.
+
+### Escopo
+
+#### Código
+
+- **`src/dashboard/scan.ts` e `src/stats/transcripts.ts`:** cache leve em memória invalidado por `mtime` para acelerar revarreduras com 20+ projetos.
+- **`src/dashboard/ui/`:** foco visível neutro e focus trap + retorno de foco em modais/gavetas, revisão de atributos ARIA e contraste AA nos temas claro e escuro.
+- **`README.md`:** guia do CLI e do app desktop Torre de Controle, instalação via NSIS sem admin, aviso do Windows SmartScreen, comandos de build/desktop, modelo de segurança e escopo da Fase 2.
+- **`package.json` e `.claude-plugin/plugin.json`:** versão `0.4.0`, rebuild de `dist/` e geração de `release/BuilderDev-Setup-0.4.0.exe`.
+
+#### Testes
+
+- `tests/dashboard/perf.test.ts`: benchmark automatizado com 25 projetos garantindo tempo controlado e cache efetivo.
+- `tests/e2e/`: suíte ponta a ponta Playwright `_electron` percorrendo todas as telas, temas claro/escuro e caminhos negativos no app empacotado/buildado.
+- `tests/sync/`: ajustar asserções se dependerem da versão do plugin.
+
+### Validação visual
+
+- (auto) `npm run typecheck`, `npm test`, `node dist/cli.js lint`, `npm run build`, `npm run desktop:dist` e suíte E2E passando contra `~/Desktop/Projetos` e fixtures.
+- (humano) Instalar `release/BuilderDev-Setup-0.4.0.exe` sem admin, abrir pelo menu Iniciar e aprovar as fases entregues quando validar o app.

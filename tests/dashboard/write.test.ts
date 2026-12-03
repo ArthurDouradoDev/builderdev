@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeRoute } from '../../src/dashboard/write';
+import { AGENT_ENV } from '../../src/plan/approve';
 import { findPlan } from '../../src/plan/find';
 import { notePath } from '../../src/plan/notes';
 import { planStatus, readPlanLog } from '../../src/plan/status';
@@ -85,9 +86,11 @@ describe('rotas de escrita do painel', { timeout: 30_000 }, () => {
 
   it('dentro de uma sessão de agente, aprovar e rejeitar dão 403', async () => {
     commit(project, 'feat: f1', 'demo/f1');
-    const agent = { root, env: { CLAUDECODE: '1' } as NodeJS.ProcessEnv };
-    expect((await writeRoute(url('/phases/f1/approve'), {}, agent))?.status).toBe(403);
-    expect((await writeRoute(url('/phases/f1/reject'), { motivo: 'x' }, agent))?.status).toBe(403);
+    for (const key of AGENT_ENV) {
+      const agent = { root, env: { [key]: '1' } as NodeJS.ProcessEnv };
+      expect((await writeRoute(url('/phases/f1/approve'), {}, agent))?.status, key).toBe(403);
+      expect((await writeRoute(url('/phases/f1/reject'), { motivo: 'x' }, agent))?.status, key).toBe(403);
+    }
     expect(statusOf('f1')).toBe('entregue');
   });
 

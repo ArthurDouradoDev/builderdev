@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { approvePhases, rejectPhase } from '../../src/plan/approve';
+import { AGENT_ENV, approvePhases, rejectPhase } from '../../src/plan/approve';
 import { findPlan } from '../../src/plan/find';
 import { readResumeNote } from '../../src/plan/notes';
 import { planStatus, readPlanLog } from '../../src/plan/status';
@@ -13,9 +13,21 @@ import { commit, git, makeRepo, planSource, removeRepo, useIsolatedGit, writePla
 useIsolatedGit();
 
 let root: string;
-/** Ambiente do humano: sem a variável que o Claude Code define no shell das ferramentas. */
+/** Ambiente do humano: sem nenhuma das variáveis de sessão de agente (CLAUDECODE, ANTIGRAVITY_AGENT, ...). */
 const HUMAN = {} as NodeJS.ProcessEnv;
-const AGENT = { CLAUDECODE: '1' } as NodeJS.ProcessEnv;
+
+function withCleanAgentEnv<T>(fn: () => T): T {
+  const saved = new Map(AGENT_ENV.map((key) => [key, process.env[key]]));
+  for (const key of AGENT_ENV) delete process.env[key];
+  try {
+    return fn();
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
 
 beforeEach(() => {
   root = makeRepo('builderdev-approve-');
@@ -61,12 +73,14 @@ describe('builderdev approve', { timeout: 30_000 }, () => {
     expect(() => approvePhases(root, 'demo/f2', { env: HUMAN })).toThrow('o projeto não exige aprovação');
   });
 
-  it('recusa rodar com a variável de ambiente do agente, sem criar commit', () => {
+  it('recusa rodar com variável de ambiente de agente (CLAUDECODE e ANTIGRAVITY_AGENT), sem criar commit', () => {
     commit(root, 'feat: f1', 'demo/f1');
     const head = git(root, 'rev-parse', 'HEAD').trim();
 
-    expect(() => approvePhases(root, 'demo/f1', { env: AGENT })).toThrow('sessão de agente (CLAUDECODE definido)');
-    expect(git(root, 'rev-parse', 'HEAD').trim()).toBe(head);
+    for (const key of AGENT_ENV) {
+      expect(() => approvePhases(root, 'demo/f1', { env: { [key]: '1' } })).toThrow(`sessão de agente (${key} definido)`);
+      expect(git(root, 'rev-parse', 'HEAD').trim(), key).toBe(head);
+    }
   });
 
   it('--all aprova todas as fases entregues do plano num commit só e encerra a fase ativa aprovada', () => {
@@ -104,7 +118,9 @@ describe('builderdev reject', { timeout: 30_000 }, () => {
     expect(() => rejectPhase(root, 'demo/f1', 'motivo', { env: HUMAN })).toThrow('está pendente');
     commit(root, 'feat: f1', 'demo/f1');
     expect(() => rejectPhase(root, 'demo/f1', '  ', { env: HUMAN })).toThrow('diga o motivo');
-    expect(() => rejectPhase(root, 'demo/f1', 'motivo', { env: AGENT })).toThrow('sessão de agente');
+    for (const key of AGENT_ENV) {
+      expect(() => rejectPhase(root, 'demo/f1', 'motivo', { env: { [key]: '1' } })).toThrow(`sessão de agente (${key} definido)`);
+    }
     expect(readState(root)).toBeNull();
   });
 });
@@ -126,30 +142,25 @@ describe('approve e reject pelo CLI', { timeout: 60_000 }, () => {
     commit(root, 'feat: f1', 'demo/f1');
     expect(runCli(cli, root, 'status').stdout).toContain('Aguardando validação: demo/f1');
 
-    // O processo dos testes pode rodar dentro de uma sessão do Claude Code: o CLI herda o ambiente.
-    const saved = process.env.CLAUDECODE;
-    delete process.env.CLAUDECODE;
-    try {
+    // O processo dos testes pode rodar dentro do Claude Code ou do Antigravity: o CLI herda o ambiente.
+    withCleanAgentEnv(() => {
       const r = runCli(cli, root, 'approve', 'demo/f1');
       expect(r.stdout).toContain('aprovada: demo/f1');
       expect(r.status).toBe(0);
-    } finally {
-      if (saved !== undefined) process.env.CLAUDECODE = saved;
-    }
+    });
     expect(runCli(cli, root, 'status').stdout).toMatch(/f1 {2}concluída .* · aprovada [0-9a-f]{7}/);
   });
 
   it('dentro de uma sessão de agente, sai com 1 e explica', () => {
     commit(root, 'feat: f1', 'demo/f1');
-    const saved = process.env.CLAUDECODE;
-    process.env.CLAUDECODE = '1';
-    try {
-      const r = runCli(cli, root, 'approve', 'demo/f1');
-      expect(r.status).toBe(1);
-      expect(r.stderr).toContain('decisão do humano');
-    } finally {
-      if (saved === undefined) delete process.env.CLAUDECODE;
-      else process.env.CLAUDECODE = saved;
+    for (const key of AGENT_ENV) {
+      withCleanAgentEnv(() => {
+        process.env[key] = '1';
+        const r = runCli(cli, root, 'approve', 'demo/f1');
+        expect(r.status, key).toBe(1);
+        expect(r.stderr, key).toContain('decisão do humano');
+        expect(r.stderr, key).toContain(`${key} definido`);
+      });
     }
   });
 });

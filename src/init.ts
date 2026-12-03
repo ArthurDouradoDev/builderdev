@@ -7,9 +7,14 @@ export const DEV_DIRS = ['.dev', '.dev/plans', '.dev/memory', '.dev/errors', '.d
 /** Estado local e índices gerados pelo `builderdev reindex`: nunca vão para o git. */
 export const IGNORED = ['.dev/.local/', '.dev/memory/index.md', '.dev/errors/index.md', '.dev/refs/index.md'];
 
-/** Pasta `templates/` do plugin. Vale tanto para `src/init.ts` quanto para o `dist/cli.js` gerado. */
+/** Pasta `templates/` do plugin. Vale para `src/init.ts`, `dist/cli.js` e `dist/desktop/main.cjs`. */
 export function pluginTemplatesDir(): string {
-  return resolve(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const rel of ['../templates', '../../templates']) {
+    const candidate = resolve(here, rel);
+    if (existsSync(join(candidate, 'plan.md'))) return candidate;
+  }
+  return resolve(here, '..', 'templates');
 }
 
 /**

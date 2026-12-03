@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lostTrailers } from '../../src/git/log';
+import { AGENT_ENV } from '../../src/plan/approve';
 import { findPlan } from '../../src/plan/find';
 import { formatLostTrailer, recordPhase } from '../../src/plan/record';
 import { planStatus, readPlanLog } from '../../src/plan/status';
@@ -60,7 +61,9 @@ describe('trailers perdidos e builderdev record', { timeout: 120_000 }, () => {
   });
 
   it('record --approve recusa rodar numa sessão de agente', () => {
-    expect(() => recordPhase(root, 'demo/f1', { approve: true, env: { CLAUDECODE: '1' } })).toThrow('sessão de agente');
+    for (const key of AGENT_ENV) {
+      expect(() => recordPhase(root, 'demo/f1', { approve: true, env: { [key]: '1' } }), key).toThrow(`sessão de agente (${key} definido)`);
+    }
   });
 
   it('rebase preserva os trailers e não gera falso alerta', () => {

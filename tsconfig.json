@@ -14,5 +14,5 @@
     "noEmit": true
   },
   "include": ["src", "tests"],
-  "exclude": ["src/dashboard/ui"]
+  "exclude": ["src/dashboard/ui", "src/desktop"]
 }

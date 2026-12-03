@@ -2,12 +2,26 @@
 // fases entregues (as mesmas funções do `builderdev approve`/`reject`) e mudar a meta e a prioridade do plano. Status
 // continua derivado do git; nada aqui grava status. A proteção (Host, Origin e token) fica em server.ts.
 import { execFileSync } from 'node:child_process';
-import { rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { git, GitError, hasCommits } from '../git/log';
 import { approvePhases, assertHuman, rejectPhase } from '../plan/approve';
 import { type MetaPatch, setPlanMeta } from '../plan/edit';
 import { ProjectError, findPhase, findPlan } from '../plan/find';
+import {
+  EDITORS,
+  TERMINALS,
+  THEME_MODES,
+  type EditorKind,
+  type TerminalKind,
+  type ThemeMode,
+  type UserConfig,
+  type UserConfigPatch,
+  type WipLimit,
+  defaultRootDir,
+  updateUserConfig,
+} from '../user-config';
 import { findProject } from './scan';
 
 export interface WriteReply {
@@ -21,12 +35,16 @@ export interface WriteContext {
   /** Ambiente de quem subiu o servidor; dentro de uma sessão de agente, aprovar e rejeitar são recusados. */
   env: NodeJS.ProcessEnv;
   now?: () => Date;
+  configDir?: string;
+  setRoot?: (newRoot: string) => void;
+  onConfigChange?: (config: UserConfig) => void;
 }
 
 // /api/projects/<p>/plans/<id>/phases/<f>/(approve|reject) e /api/projects/<p>/plans/<id>/meta[/commit].
 const WRITE_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/(?:phases\/([^/]+)\/(approve|reject)|(meta)(\/commit)?)\/?$/;
+const CONFIG_ROUTE = /^\/api\/config\/?$/;
 
-/** `true` quando `pathname` é uma rota de escrita (para responder 405 a um GET nela). */
+/** `true` quando `pathname` é uma rota exclusivamente de escrita (para responder 405 a um GET nela). */
 export const isWriteRoute = (pathname: string) => WRITE_ROUTE.test(pathname);
 
 class HttpError extends Error {
@@ -37,9 +55,17 @@ class HttpError extends Error {
 
 /**
  * Atende um `POST` já autorizado. Devolve `null` quando `pathname` não é rota de escrita. Projeto fora da varredura,
- * plano ou fase inexistente: 404. Fase que não está entregue: 409. Corpo inválido: 400. Meta inválida: 422.
+ * plano ou fase inexistente: 404. Fase que não está entregue: 409. Corpo inválido: 400. Meta ou config inválida: 422.
  */
 export async function writeRoute(pathname: string, body: unknown, ctx: WriteContext): Promise<WriteReply | null> {
+  if (CONFIG_ROUTE.test(pathname)) {
+    try {
+      return writeConfigRoute(body, ctx);
+    } catch (err) {
+      if (err instanceof HttpError) return { status: err.status, body: { error: err.message } };
+      throw err;
+    }
+  }
   const m = WRITE_ROUTE.exec(pathname);
   if (!m) return null;
   try {
@@ -121,6 +147,99 @@ function conflict<T>(fn: () => T): T {
 
 function field(body: unknown, key: string): unknown {
   return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>)[key] : undefined;
+}
+
+function expandHome(raw: string): string {
+  if (raw === '~') return homedir();
+  if (raw.startsWith('~/') || raw.startsWith('~\\')) return join(homedir(), raw.slice(2));
+  return raw;
+}
+
+function enumField<T extends string>(raw: Record<string, unknown>, key: string, allowed: readonly T[]): T | undefined {
+  const value = raw[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new HttpError(400, `${key} deve ser texto`);
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new HttpError(422, `${key} inválido: use ${allowed.join(', ')}`);
+  }
+  return value as T;
+}
+
+function writeConfigRoute(body: unknown, ctx: WriteContext): WriteReply {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, 'corpo deve ser um objeto JSON');
+  }
+  const raw = body as Record<string, unknown>;
+  const patch: UserConfigPatch = {};
+  let touched = false;
+
+  if (raw.rootDir !== undefined) {
+    if (typeof raw.rootDir !== 'string') throw new HttpError(400, 'rootDir deve ser texto');
+    const trimmed = raw.rootDir.trim();
+    if (!trimmed) throw new HttpError(422, 'rootDir não pode estar vazio');
+    const resolved = resolve(expandHome(trimmed));
+    if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
+      throw new HttpError(422, `pasta não encontrada: ${raw.rootDir}`);
+    }
+    patch.rootDir = resolved;
+    touched = true;
+  }
+
+  for (const key of ['onboardingDone', 'railCollapsed', 'openAtLogin'] as const) {
+    if (raw[key] !== undefined) {
+      if (typeof raw[key] !== 'boolean') throw new HttpError(400, `${key} deve ser booleano`);
+      patch[key] = raw[key];
+      touched = true;
+    }
+  }
+
+  const theme = enumField<ThemeMode>(raw, 'theme', THEME_MODES);
+  if (theme !== undefined) {
+    patch.theme = theme;
+    touched = true;
+  }
+  const editor = enumField<EditorKind>(raw, 'editor', EDITORS);
+  if (editor !== undefined) {
+    patch.editor = editor;
+    touched = true;
+  }
+  const terminal = enumField<TerminalKind>(raw, 'terminal', TERMINALS);
+  if (terminal !== undefined) {
+    patch.terminal = terminal;
+    touched = true;
+  }
+
+  if (raw.wipLimit !== undefined) {
+    if (!raw.wipLimit || typeof raw.wipLimit !== 'object' || Array.isArray(raw.wipLimit)) {
+      throw new HttpError(400, 'wipLimit deve ser um objeto');
+    }
+    const wip = raw.wipLimit as Record<string, unknown>;
+    const wipPatch: Partial<WipLimit> = {};
+    for (const key of ['foco', 'ativo'] as const) {
+      const value = wip[key];
+      if (value !== undefined) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          throw new HttpError(400, `wipLimit.${key} deve ser número`);
+        }
+        if (!Number.isInteger(value) || value < 1) {
+          throw new HttpError(422, `wipLimit.${key} deve ser inteiro maior ou igual a 1`);
+        }
+        wipPatch[key] = value;
+      }
+    }
+    if (!Object.keys(wipPatch).length) throw new HttpError(400, 'wipLimit vazio: envie foco e/ou ativo');
+    patch.wipLimit = wipPatch;
+    touched = true;
+  }
+
+  if (!touched) throw new HttpError(400, 'nada a gravar');
+
+  const updated = updateUserConfig(patch, ctx.configDir, ctx.env);
+  if (patch.rootDir !== undefined && resolve(updated.rootDir) !== resolve(ctx.root)) {
+    ctx.setRoot?.(updated.rootDir);
+  }
+  ctx.onConfigChange?.(updated);
+  return { status: 200, body: { ...updated, defaultRootDir: defaultRootDir() } };
 }
 
 function decodeSegment(raw: string): string | null {

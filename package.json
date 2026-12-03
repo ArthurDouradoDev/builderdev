@@ -4,6 +4,7 @@
   "description": "Planos por fases com status derivado do git, memória com índice gerado e hooks para o Claude Code.",
   "private": true,
   "type": "module",
+  "main": "dist/desktop/main.cjs",
   "engines": {
     "node": ">=20"
   },
@@ -11,16 +12,22 @@
     "builderdev": "dist/cli.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p src/dashboard/ui",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/dashboard/ui && tsc --noEmit -p src/desktop",
     "test": "vitest run",
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "desktop": "node scripts/build.mjs && electron .",
+    "desktop:dist": "node scripts/build.mjs && electron-builder --win nsis"
   },
   "dependencies": {
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
+    "@types/node": "^24.19.4",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "playwright": "^1.65.2",
+    "png-to-ico": "^3.0.2",
     "typescript": "^7.0.2",
     "vitest": "^5.0.2"
   }

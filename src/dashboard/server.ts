@@ -4,6 +4,7 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import type { AddressInfo } from 'node:net';
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { ProjectError } from '../plan/find';
+import { type UserConfig, defaultRootDir, readUserConfig } from '../user-config';
 import type { PlanSummary } from './builderdev';
 import { planView } from './plan-view';
 import { type Project, type Scan, findProject, scanProject, scanRoot } from './scan';
@@ -32,6 +33,10 @@ export interface ServerOptions {
   uiDir: string;
   /** Ambiente de quem sobe o servidor; padrão `process.env`. Dentro de uma sessão de agente, aprovar é recusado. */
   env?: NodeJS.ProcessEnv;
+  /** Pasta do `config.json` do usuário (no Electron, `app.getPath('userData')`); `BUILDERDEV_CONFIG_DIR` tem precedência. */
+  configDir?: string;
+  /** Chamado depois que `POST /api/config` grava uma alteração válida. */
+  onConfigChange?: (config: UserConfig) => void;
 }
 
 export interface DashboardServer {
@@ -42,18 +47,32 @@ export interface DashboardServer {
   server: Server;
   /** Varredura da raiz; pedidos simultâneos dividem a mesma. */
   scan(): Promise<Scan>;
+  /** Atualiza a raiz varrida pelo servidor e descarta qualquer varredura pendente. */
+  setRoot(newRoot: string): void;
   close(): Promise<void>;
 }
 
 /** Sobe o painel em 127.0.0.1. Rejeita com o erro do `listen` (ex.: `EADDRINUSE`). */
-export async function startServer({ root, port, uiDir, env = process.env }: ServerOptions): Promise<DashboardServer> {
+export async function startServer({ root, port, uiDir, env = process.env, configDir, onConfigChange }: ServerOptions): Promise<DashboardServer> {
   const ui = resolve(uiDir);
   const token = randomBytes(24).toString('base64url');
+  let currentRoot = resolve(root);
   let pending: Promise<Scan> | null = null;
+  let scanGen = 0;
+
+  const setRoot = (newRoot: string) => {
+    currentRoot = resolve(newRoot);
+    scanGen++;
+    pending = null;
+  };
+
   const scan = () => {
-    pending ??= scanRoot(root).finally(() => {
-      pending = null;
-    });
+    if (!pending) {
+      const gen = scanGen;
+      pending = scanRoot(currentRoot).finally(() => {
+        if (gen === scanGen) pending = null;
+      });
+    }
     return pending;
   };
   // Uma escrita por vez: duas aprovações simultâneas disputariam o mesmo HEAD.
@@ -66,7 +85,18 @@ export async function startServer({ root, port, uiDir, env = process.env }: Serv
 
   let actualPort = port;
   const server = createServer((req, res) => {
-    handle(req, res, { root, port: actualPort, ui, scan, token, env, serial }).catch((err: unknown) => {
+    handle(req, res, {
+      getRoot: () => currentRoot,
+      setRoot,
+      configDir,
+      onConfigChange,
+      port: actualPort,
+      ui,
+      scan,
+      token,
+      env,
+      serial,
+    }).catch((err: unknown) => {
       send(res, 500, 'text/plain; charset=utf-8', `erro interno: ${(err as Error).message}`);
     });
   });
@@ -86,6 +116,7 @@ export async function startServer({ root, port, uiDir, env = process.env }: Serv
     token,
     server,
     scan,
+    setRoot,
     close: () =>
       new Promise((done) => {
         server.close(() => done());
@@ -95,7 +126,10 @@ export async function startServer({ root, port, uiDir, env = process.env }: Serv
 }
 
 interface Context {
-  root: string;
+  getRoot: () => string;
+  setRoot: (newRoot: string) => void;
+  configDir?: string;
+  onConfigChange?: (config: UserConfig) => void;
   port: number;
   ui: string;
   scan: () => Promise<Scan>;
@@ -130,7 +164,15 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
     } catch (err) {
       return sendJson(res, (err as { status?: number }).status ?? 400, { error: (err as Error).message });
     }
-    const reply = await ctx.serial(() => writeRoute(pathname, body, { root: ctx.root, env: ctx.env }));
+    const reply = await ctx.serial(() =>
+      writeRoute(pathname, body, {
+        root: ctx.getRoot(),
+        env: ctx.env,
+        configDir: ctx.configDir,
+        setRoot: ctx.setRoot,
+        onConfigChange: ctx.onConfigChange,
+      }),
+    );
     if (!reply) return sendJson(res, 404, { error: 'rota desconhecida' });
     return sendJson(res, reply.status, reply.body);
   }
@@ -143,11 +185,14 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
     return sendJson(res, 405, { error: 'esta rota só aceita POST' });
   }
 
+  if (pathname === '/api/config' || pathname === '/api/config/') {
+    return sendJson(res, 200, { ...readUserConfig(ctx.configDir, ctx.env), defaultRootDir: defaultRootDir() });
+  }
   if (pathname === '/api/projects') {
     return send(res, 200, CONTENT_TYPES['.json']!, JSON.stringify(await ctx.scan()));
   }
   const route = PROJECT_ROUTE.exec(pathname);
-  if (route) return projectRoute(res, ctx.root, route[1]!, route[2]);
+  if (route) return projectRoute(res, ctx.getRoot(), route[1]!, route[2]);
   if (pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'rota desconhecida' });
 
   const file = (await staticFile(ctx.ui, pathname)) ?? join(ctx.ui, 'index.html');

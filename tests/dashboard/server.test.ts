@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PlanView } from '../../src/dashboard/plan-view';
 import type { Scan } from '../../src/dashboard/scan';
 import { type DashboardServer, type ProjectPage, startServer } from '../../src/dashboard/server';
+import { AGENT_ENV } from '../../src/plan/approve';
 import { commit, git, planSource, useIsolatedGit, writePlan } from '../helpers/repo';
 
 useIsolatedGit();
@@ -43,8 +44,8 @@ beforeAll(async () => {
   git(bd, 'commit', '-q', '-m', 'docs: planos');
   commit(bd, 'feat: entrega da f1', 'novo/f1');
 
-  // Ambiente do humano: os testes rodam às vezes dentro de uma sessão do Claude Code, que define CLAUDECODE.
-  dashboard = await startServer({ root, port: 0, uiDir: ui, env: {} });
+  // Ambiente do humano: os testes rodam às vezes dentro de uma sessão de agente (CLAUDECODE/ANTIGRAVITY_AGENT).
+  dashboard = await startServer({ root, port: 0, uiDir: ui, env: {}, configDir: join(base, 'config') });
   // Os git init e commits acima levam vários segundos com a máquina carregada: o limite padrão de 10 s do hook estourava.
 }, 60_000);
 
@@ -260,6 +261,37 @@ describe('servidor do painel', { timeout: 30_000 }, () => {
       const res = await get(path);
       expect(res.status, path).toBe(404);
       expect(res.body, path).not.toContain('segredo');
+    }
+  });
+
+  it('POST .../approve e .../reject dão 403 dentro de sessão de agente (CLAUDECODE e ANTIGRAVITY_AGENT)', async () => {
+    const bd = join(base, 'projetos', 'com bd');
+    commit(bd, 'feat: entrega f2 para trava', 'novo/f2');
+    for (const key of AGENT_ENV) {
+      const srv = await startServer({ root: join(base, 'projetos'), port: 0, uiDir: join(base, 'ui'), env: { [key]: '1' }, configDir: join(base, 'config') });
+      try {
+        const headers = {
+          host: `127.0.0.1:${srv.port}`,
+          origin: `http://127.0.0.1:${srv.port}`,
+          'x-builderdev-token': srv.token,
+          'content-type': 'application/json',
+        };
+        const reqPost = (p: string, b: unknown) =>
+          new Promise<Reply>((resolve, reject) => {
+            const req = request({ host: '127.0.0.1', port: srv.port, path: p, method: 'POST', headers }, (res) => {
+              let out = '';
+              res.setEncoding('utf8');
+              res.on('data', (c: string) => (out += c));
+              res.on('end', () => resolve({ status: res.statusCode!, type: String(res.headers['content-type']), body: out, headers: res.headers }));
+            });
+            req.on('error', reject);
+            req.end(JSON.stringify(b));
+          });
+        expect((await reqPost('/api/projects/com%20bd/plans/novo/phases/f2/approve', {})).status, key).toBe(403);
+        expect((await reqPost('/api/projects/com%20bd/plans/novo/phases/f2/reject', { motivo: 'x' })).status, key).toBe(403);
+      } finally {
+        await srv.close();
+      }
     }
   });
 
