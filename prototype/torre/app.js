@@ -57,6 +57,8 @@
   const LOGO = '<svg class="logo" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="var(--ink)"/><rect x="7" y="14.5" width="3.4" height="6.5" rx="1.7" fill="var(--bg)"/><rect x="12.3" y="10.5" width="3.4" height="10.5" rx="1.7" fill="var(--bg)"/><rect x="17.6" y="6.5" width="3.4" height="14.5" rx="1.7" fill="var(--human)"/></svg>';
   const pname = (id) => (D.projects.find((p) => p.id === id) || { name: id }).name;
   const task = (id) => D.tasks.find((t) => t.id === id);
+  const projPrio = (id) => (D.projects.find((p) => p.id === id) || {}).priority || 'ativo';
+  const PRIO_W = { foco: 0, ativo: 1, proximo: 2, pausado: 3, arquivado: 4 };
   const quadOf = (t) => (t.urgency === 'alta' ? (t.importance === 'alta' ? 1 : 3) : t.importance === 'alta' ? 2 : 4);
   const QUAD_UI = { 1: ['alta', 'alta'], 2: ['baixa', 'alta'], 3: ['alta', 'baixa'], 4: ['baixa', 'baixa'] };
   const setQuad = (t, q) => { [t.urgency, t.importance] = QUAD_UI[q]; t.updated = 'agora'; };
@@ -85,7 +87,9 @@
     view: 'agora',
     projectId: 'betterdev',
     phaseIdx: 4,
+    quadroSide: 'tarefas',
     quadroMode: 'raias',
+    projMode: 'port',
     quadroProj: 'todos',
     quadroQuad: 'todos',
     quadroSearch: '',
@@ -185,8 +189,8 @@
     $('#nav-agents').textContent = String(liveCount);
     $('#nav-agents').style.display = liveCount ? '' : 'none';
 
-    const paused = D.projects.filter((p) => p.priority === 'pausado');
-    const groups = [['foco', 'Foco'], ['ativo', 'Ativos'], ...(state.showPaused ? [['pausado', 'Pausados']] : [])];
+    const paused = D.projects.filter((p) => p.priority === 'pausado' || p.priority === 'proximo');
+    const groups = [['foco', 'Foco'], ['ativo', 'Ativos'], ...(state.showPaused ? [['proximo', 'Próximos'], ['pausado', 'Pausados']] : [])];
     let html = '';
     for (const [key, label] of groups) {
       const items = D.projects.filter((p) => p.priority === key);
@@ -203,7 +207,8 @@
     const p = D.projects.find((x) => x.id === state.projectId) || D.projects[0];
     let crumb = `<b>${VIEW_NAME[state.view]}</b>`;
     if (state.view === 'plano') crumb = `<button data-go="carteira">Carteira</button><span>/</span><b>${esc(p.name)}</b><span>/</span><span class="mono">${esc(p.plan)}</span>`;
-    if (state.view === 'quadro' && state.quadroProj !== 'todos') crumb = `<button data-reset-qproj>Quadro</button><span>/</span><b>${esc(pname(state.quadroProj))}</b>`;
+    if (state.view === 'quadro' && state.quadroSide === 'projetos') crumb = `<span>Quadro</span><span>/</span><b>Projetos</b>`;
+    else if (state.view === 'quadro' && state.quadroProj !== 'todos') crumb = `<button data-reset-qproj>Quadro</button><span>/</span><b>${esc(pname(state.quadroProj))}</b>`;
     if (state.view === 'agentes' && state.agTab === 'costs') crumb = `<button data-agtab="live">Agentes</button><span>/</span><b>Tokens e custos</b>`;
     if (state.view === 'capacidades') crumb = `<span>Capacidades</span><span>/</span><b>${{ skills: 'Skills', mcps: 'MCPs', projeto: 'Por projeto' }[state.capTab]}</b>`;
     $('#crumb').innerHTML = crumb;
@@ -251,8 +256,9 @@
 
   /* ---------- confirmação curta e menu do card ---------- */
   let askCb = null;
-  function ask({ title, body, ok = 'Confirmar', input = false, onOk }) {
+  function ask({ title, body, ok = 'Confirmar', input = false, placeholder = 'Motivo (vai junto para o agente)', onOk }) {
     closeOverlays();
+    $('#ask-in').placeholder = placeholder;
     $('#ask-t').textContent = title;
     $('#ask-p').textContent = body;
     $('#ask-ok').textContent = ok;
@@ -488,7 +494,7 @@
     const quick = [];
     if (t.status === 'pronto') quick.push(`<button class="btn sec sm" data-q-start="${t.id}">Iniciar</button>`);
     if (t.owner === 'humano' && t.status !== 'em-andamento') quick.push(`<button class="btn ghost sm" data-q-delegate="${t.id}">Delegar</button>`);
-    return `<article class="tc" draggable="true" data-card="${t.id}">
+    return `<article class="tc ${projPrio(t.project) === 'pausado' ? 'dim' : ''}" draggable="true" data-card="${t.id}">
       <button class="more" data-cmenu="${t.id}" aria-label="Mais ações">${icon('more')}</button>
       <div class="top"><i class="pdot"></i>${esc(pname(t.project))}<span class="qb ${q === 1 ? 'q1' : ''}">Q${q}</span></div>
       <h4>${esc(t.title)}</h4>
@@ -535,9 +541,9 @@
 
   function renderEis(items) {
     const open = items.filter((t) => !['concluida', 'aguardando-validacao', 'descartada'].includes(t.status));
-    const erow = (t) => `<div class="er" draggable="true" data-card="${t.id}"><i class="pdot ${t.status === 'em-andamento' && t.owner === 'agente' ? 'a' : ''}"></i>
-        <span class="t">${esc(t.title)}<small>${esc(pname(t.project))}</small></span>
-        <span class="st">${ST_SHORT[t.status] || ''}</span>${ownerPill(t.owner)}</div>`;
+    const erow = (t) => { const pr = projPrio(t.project); return `<div class="er ${pr === 'pausado' ? 'dim' : ''}" draggable="true" data-card="${t.id}"><i class="pdot ${t.status === 'em-andamento' && t.owner === 'agente' ? 'a' : ''}"></i>
+        <span class="t">${esc(t.title)}<small>${esc(pname(t.project))}${pr === 'foco' ? ' · <b class="pf">foco</b>' : pr === 'pausado' ? ' · pausado' : ''}</small></span>
+        <span class="st">${ST_SHORT[t.status] || ''}</span>${ownerPill(t.owner)}</div>`; };
     const Q = [
       { q: 1, n: 'Fazer agora', s: 'urgente e importante', cls: 'q1 b-r b-b' },
       { q: 2, n: 'Agendar', s: 'importante, sem pressa', cls: 'b-b' },
@@ -545,7 +551,7 @@
       { q: 4, n: 'Descartar ou adiar', s: 'nem urgente nem importante', cls: '' },
     ];
     const eq = (d) => {
-      const list = open.filter((t) => quadOf(t) === d.q);
+      const list = open.filter((t) => quadOf(t) === d.q).sort((a, b) => PRIO_W[projPrio(a.project)] - PRIO_W[projPrio(b.project)]);
       let act = '';
       if (d.q === 2) { const n = list.filter((t) => t.status === 'ideia').length; if (n) act = `<button class="btn ghost sm" data-eis-plan>Planejar ${n}</button>`; }
       if (d.q === 3) { const n = list.filter((t) => t.owner === 'humano').length; if (n) act = `<button class="btn sec sm" data-eis-delegate>Delegar ${n} ao agente</button>`; }
@@ -558,7 +564,7 @@
         <div class="ax v">Importante</div>${eq(Q[0])}${eq(Q[1])}
         <div class="ax v">Pouco importante</div>${eq(Q[2])}${eq(Q[3])}
       </div>
-      <div class="legend-row"><span>Etapa e dono continuam visíveis em cada linha · Q2 Planejar manda as ideias para A fazer</span><span class="r">Arraste entre quadrantes para mudar urgência e importância</span></div>`;
+      <div class="legend-row"><span>Dentro do quadrante, tarefas de projeto em foco sobem e as de projeto pausado descem esmaecidas · Q2 Planejar manda as ideias para A fazer</span><span class="r">Arraste entre quadrantes para mudar urgência e importância</span></div>`;
   }
 
   const ageMin = (u = '') => {
@@ -611,7 +617,16 @@
       sel.innerHTML = '<option value="todos">Todos os projetos</option>' + D.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     }
     sel.value = state.quadroProj;
-    $$('#quadro-mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.qmode === state.quadroMode)));
+    const proj = state.quadroSide === 'projetos';
+    $('#v-quadro').classList.toggle('side-proj', proj);
+    $$('#quadro-side button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.qside === state.quadroSide)));
+    $('#q-search').placeholder = proj ? 'Filtrar projetos ou planos' : 'Filtrar tarefas ou skills';
+    const nRev = proj ? reviewItems().length : 0;
+    const modes = proj ? [['port', 'Portfólio'], ['tempo', 'Linha do tempo'], ['rev', 'Revisão']] : [['raias', 'KanBan'], ['eis', 'Eisenhower'], ['lista', 'Lista']];
+    const cur = proj ? state.projMode : state.quadroMode;
+    $('#quadro-mode').innerHTML = modes.map(([id, l]) => `<button data-${proj ? 'pmode' : 'qmode'}="${id}" aria-pressed="${id === cur}">${l}${id === 'rev' && nRev ? ` <span class="n hum">${nRev}</span>` : ''}</button>`).join('');
+    if (proj) { renderProjetos(); return; }
+    $('#p-sum').innerHTML = '';
 
     const base = visibleTasks({ ignoreQuad: true });
     const openBase = base.filter((t) => t.status !== 'concluida');
@@ -628,6 +643,231 @@
     if (state.quadroMode === 'eis') stage.innerHTML = renderEis(items);
     else if (state.quadroMode === 'lista') stage.innerHTML = renderLista(items);
     else stage.innerHTML = renderRaias(items);
+  }
+
+  /* ================= 2b. QUADRO · PROJETOS (PORTFÓLIO / LINHA DO TEMPO / REVISÃO) ================= */
+  // Projeto é planejado em outro nível que a tarefa: o recurso escasso é a atenção (limite de WIP),
+  // a urgência é derivada (meta × previsão do Git, dias parado) e a decisão é focar, enfileirar, pausar ou encerrar.
+  const PRIO = ['foco', 'ativo', 'proximo', 'pausado'];
+  const PCOL = {
+    foco: { l: 'Foco', s: 'onde vai sua atenção agora' },
+    ativo: { l: 'Ativo', s: 'andando, sem ser o centro' },
+    proximo: { l: 'Próximo', s: 'entra quando abrir vaga' },
+    pausado: { l: 'Pausado', s: 'fora da cabeça, sem culpa' },
+    arquivado: { l: 'Arquivado', s: '' },
+  };
+  const LIM = D.portfolioRules || { foco: 2, ativo: 3 };
+  const pDate = (s) => { const m = /^(\d{2})\/(\d{2})$/.exec(s || ''); return m ? new Date(2026, Number(m[2]) - 1, Number(m[1])) : null; };
+  const TODAY = pDate(D.today) || new Date();
+  const dDays = (a, b) => Math.round((b - a) / 864e5);
+  const fmtDay = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const fmt1 = (n) => n.toFixed(1).replace('.', ',').replace(',0', '');
+  const idleDays = (p) => (/dia/.test(p.act) ? parseInt(p.act.replace(/\D/g, ''), 10) || 0 : 0);
+  const liveProjects = () => D.projects.filter((p) => p.priority !== 'arquivado');
+
+  function healthOf(p) {
+    if (p.ph && [...p.ph].every((c) => c === 'c')) return { k: 'entregue', l: 'Marco entregue', c: 'ok' };
+    if (p.priority === 'pausado') return { k: 'pausado', l: `Pausado há ${idleDays(p)} d`, c: '' };
+    if (p.priority === 'proximo') return { k: 'fila', l: 'Na fila', c: '' };
+    if (p.delta > 0) return { k: 'atrasado', l: `Atrasado +${p.delta} d`, c: 'r' };
+    if (idleDays(p) >= 5) return { k: 'parado', l: `Parado há ${idleDays(p)} d`, c: 'w' };
+    if (p.delta === 0) return { k: 'limite', l: 'No limite', c: 'w' };
+    if (p.delta < 0) return { k: 'prazo', l: 'No prazo', c: 'ok' };
+    return { k: 'semmeta', l: 'Sem meta', c: '' };
+  }
+  // apetite (Shape Up): quanto tempo o projeto MERECE, não quanto vai levar
+  function appetiteOf(p) {
+    const s = pDate(p.start);
+    if (!s || !p.apetite || p.priority === 'pausado') return null;
+    const used = Math.max(0, dDays(s, TODAY) / 7);
+    return { used, total: p.apetite, over: used > p.apetite };
+  }
+
+  function reviewItems() {
+    const vagaAtivo = liveProjects().filter((x) => x.priority === 'ativo').length < LIM.ativo;
+    return liveProjects().filter((p) => !p.reviewed).map((p) => {
+      const h = healthOf(p); const ap = appetiteOf(p);
+      let sev = 0; let why = ''; let acts = [];
+      if (h.k === 'atrasado' || (ap && ap.over)) {
+        sev = 1;
+        const parts = [];
+        if (h.k === 'atrasado') parts.push(`a previsão do ritmo (${p.prev}) passou da meta (${p.meta}) em ${p.delta} dias`);
+        if (ap && ap.over) parts.push(`já consumiu ${fmt1(ap.used)} das ${ap.total} semanas de apetite`);
+        why = `${parts.join(' e ')[0].toUpperCase()}${parts.join(' e ').slice(1)}. Aposta de novo, corta escopo ou pausa?`;
+        acts = [['bet', 'Apostar +1 semana', 'sec'], ['cut', 'Cortar escopo', 'ghost'], ['pause', 'Pausar', 'ghost']];
+      } else if (h.k === 'parado') {
+        sev = 2; why = `Sem commit há ${idleDays(p)} dias, mas ocupa uma vaga em ${PCOL[p.priority].l}. Volta a andar ou libera a vaga.`;
+        acts = [['pause', 'Pausar', 'sec'], ['keep', 'Manter', 'ghost']];
+      } else if (h.k === 'entregue') {
+        sev = 3; why = 'Todas as fases do plano foram concluídas. Defina o próximo marco ou arquive.';
+        acts = [['milestone', 'Novo marco', 'sec'], ['archive', 'Arquivar', 'ghost']];
+      } else if (p.priority === 'pausado' && idleDays(p) >= 10) {
+        sev = 4; why = `Pausado há ${idleDays(p)} dias. Pausa longa costuma ser uma decisão adiada.`;
+        acts = [['queue', 'Pôr em Próximo', 'sec'], ['archive', 'Arquivar', 'ghost']];
+      } else if (p.priority === 'proximo' && vagaAtivo) {
+        sev = 5; why = 'Há vaga em Ativo. É o próximo da fila.';
+        acts = [['activate', 'Ativar', 'sec'], ['keep', 'Deixar na fila', 'ghost']];
+      } else if (h.k === 'limite') {
+        sev = 6; why = `A previsão é exatamente a meta (${p.meta}): qualquer atraso estoura.`;
+        acts = [['keep', 'Ciente', 'ghost']];
+      }
+      return { p, h, ap, sev, why, acts };
+    }).filter((x) => x.sev).sort((a, b) => a.sev - b.sev);
+  }
+
+  function projSearch(p) {
+    const q = state.quadroSearch.trim().toLowerCase();
+    return !q || p.name.toLowerCase().includes(q) || (p.plan || '').toLowerCase().includes(q) || (p.goal || '').toLowerCase().includes(q);
+  }
+
+  function pcard(p) {
+    const h = healthOf(p); const ap = appetiteOf(p);
+    const open = D.tasks.filter((t) => t.project === p.id && !t.archived && !['concluida', 'descartada'].includes(t.status));
+    const wait = open.filter((t) => t.status === 'aguardando-validacao').length + (p.ph.includes('e') ? 1 : 0);
+    const q1 = open.filter((t) => quadOf(t) === 1).length;
+    const cur = p.phases.find((f) => f.st === 'e' || f.st === 'a') || p.phases.find((f) => f.st === 'p' || f.st === 'b');
+    return `<article class="pc ${p.priority}" draggable="true" data-pcard="${p.id}" tabindex="0">
+      <div class="top"><i class="led ${projectLed(p)}"></i><b>${esc(p.name)}</b><span class="tag ${h.c}">${esc(h.l)}</span></div>
+      <p class="goal" title="Marco atual (goal em .dev/builderdev.json)">${esc(p.goal || p.desc)}</p>
+      <div class="pl">${renderTrack(p.ph)}<span class="mono">${esc(p.plan)}${cur ? ` · ${cur.id}` : ''}</span></div>
+      ${ap ? `<div class="ap ${ap.over ? 'over' : ''}" title="Apetite: quanto tempo este marco merece"><div class="bar"><i style="width:${Math.min(100, (ap.used / ap.total) * 100)}%"></i></div><span class="mono">${fmt1(ap.used)} de ${ap.total} sem</span></div>` : ''}
+      <div class="ft"><span class="mono">${open.length} tarefa${open.length === 1 ? '' : 's'}</span>${q1 ? `<span class="mono q">${q1} Q1</span>` : ''}${wait ? `<span class="mono w">${wait} aguardando você</span>` : ''}<button class="link r" data-ptasks="${p.id}">Tarefas →</button></div>
+    </article>`;
+  }
+
+  function renderPortfolio() {
+    const all = liveProjects();
+    const cols = PRIO.map((k) => {
+      const list = all.filter((p) => p.priority === k);
+      const shown = list.filter(projSearch);
+      const lim = LIM[k];
+      const full = lim && list.length >= lim;
+      const over = lim && list.length > lim;
+      return `<div class="pcol ${k}" data-pdrop="${k}">
+        <div class="pch"><b>${PCOL[k].l}</b>${lim ? `<span class="lim ${over ? 'over' : full ? 'full' : ''}">${list.length} de ${lim}</span>` : `<span class="n">${list.length}</span>`}<span class="sub">${PCOL[k].s}</span>
+          ${lim ? `<div class="slots">${Array.from({ length: Math.max(lim, list.length) }, (_, i) => `<i class="${i < list.length ? (i >= lim ? 'x' : 'on') : ''}"></i>`).join('')}</div>` : '<div class="slots ghost" aria-hidden="true"><i></i></div>'}</div>
+        <div class="pcards">${shown.map(pcard).join('') || `<div class="pempty">${k === 'proximo' ? 'Fila vazia · arraste um pausado para cá' : 'Nada aqui'}</div>`}</div>
+      </div>`;
+    }).join('');
+    const arch = D.projects.filter((p) => p.priority === 'arquivado').length;
+    const nowN = all.filter((p) => p.priority === 'foco' || p.priority === 'ativo').length;
+    return `<div class="pboard"><div class="pgrp agora"><b>Agora</b><span>${nowN} projeto${nowN === 1 ? '' : 's'} disputando sua atenção</span></div><div class="pgrp depois"><b>Depois</b><span>fora da cabeça até abrir vaga</span></div>${cols}</div>
+      <div class="legend-row"><span class="row"><span class="lim">2 de 2</span> limite de WIP: projeto a mais em foco divide sua atenção</span><span class="row"><span class="ap mini"><span class="bar"><i style="width:70%"></i></span></span> apetite consumido</span>${arch ? `<span class="row">${arch} arquivado${arch > 1 ? 's' : ''}</span>` : ''}<span class="r">Arraste para mudar a prioridade · coluna cheia pede quem sai</span></div>`;
+  }
+
+  function renderTimeline() {
+    const t0 = pDate('27/10'); const t1 = pDate('28/12');
+    const span = dDays(t0, t1);
+    const x = (d) => `${Math.max(0, Math.min(100, (dDays(t0, d) / span) * 100)).toFixed(2)}%`;
+    const weeks = []; for (let d = new Date(t0); d <= t1; d = new Date(d.getTime() + 7 * 864e5)) weeks.push(new Date(d));
+    const today = `<i class="today" style="left:${x(TODAY)}"></i>`;
+    const rows = liveProjects().filter(projSearch).sort((a, b) => PRIO.indexOf(a.priority) - PRIO.indexOf(b.priority)).map((p) => {
+      const h = healthOf(p);
+      const s = pDate(p.start); const meta = pDate(p.meta); const prev = pDate(p.prev);
+      let track = '';
+      if (!s) {
+        track = `<span class="none">${p.priority === 'proximo' ? 'Na fila · começa quando abrir vaga em Ativo' : 'Não começou · pausado'}${p.apetite ? ` · apetite ${p.apetite} sem` : ''}</span>`;
+      } else {
+        const end = prev || meta || TODAY;
+        const segs = [...p.ph].map((c) => `<i class="${c}"></i>`).join('');
+        track += `<div class="bar ${p.priority}" style="left:${x(s)};width:calc(${x(end)} - ${x(s)})">${segs}</div>`;
+        if (meta && prev && prev > meta) track += `<div class="overrun" style="left:${x(meta)};width:calc(${x(prev)} - ${x(meta)})" title="Previsão passou da meta em ${p.delta} dias"></div>`;
+        if (meta) track += `<i class="mk meta" style="left:${x(meta)}" title="Meta ${p.meta}"></i>`;
+        if (p.apetite) { const ae = new Date(s.getTime() + p.apetite * 7 * 864e5); track += `<i class="mk ape ${ae < (prev || end) ? 'over' : ''}" style="left:${x(ae)}" title="Fim do apetite: ${fmtDay(ae)}"></i>`; }
+        track += `<span class="lbl" style="left:calc(${x(meta && meta > end ? meta : end)} + 10px)">${prev ? `prev. ${p.prev}` : p.meta !== '—' ? `meta ${p.meta}` : ''}</span>`;
+      }
+      return `<div class="tl-r ${p.priority}"><div class="tl-n" data-ptasks="${p.id}"><i class="led ${projectLed(p)}"></i><div><b>${esc(p.name)}</b><small><span class="prio-pill ${p.priority}">${PCOL[p.priority].l.toLowerCase()}</span> <span class="tag ${h.c}">${esc(h.l)}</span></small></div></div><div class="tl-t">${today}${track}</div></div>`;
+    }).join('');
+    return `<div class="tl">
+        <div class="tl-r head"><div class="tl-n"></div><div class="tl-t">${weeks.map((w) => `<span class="wk" style="left:${x(w)}">${fmtDay(w)}</span>`).join('')}<span class="now" style="left:${x(TODAY)}">hoje ${D.today}</span>${today}</div></div>
+        ${rows}
+      </div>
+      <div class="legend-row"><span class="row"><span class="lg-bar"></span> plano até a previsão do ritmo do Git</span><span class="row"><i class="lg-meta"></i> meta</span><span class="row"><i class="lg-ape"></i> fim do apetite</span><span class="row"><span class="lg-over"></span> previsão além da meta</span><span class="r">Previsão passou do apetite? A decisão fica na Revisão</span></div>`;
+  }
+
+  function renderRevisao() {
+    const items = reviewItems().filter((it) => projSearch(it.p));
+    const okList = liveProjects().filter((p) => !items.some((it) => it.p === p));
+    const row = ({ p, h, ap, why, acts }) => `<div class="rv">
+        <div class="rv-n"><i class="led ${projectLed(p)}"></i><div><b>${esc(p.name)}</b><small><span class="prio-pill ${p.priority}">${PCOL[p.priority].l.toLowerCase()}</span> ${esc(p.goal || '')}</small></div></div>
+        <div class="rv-w"><span class="tag ${h.c}">${esc(h.l)}</span><p>${esc(why)}</p>
+          <div class="facts mono">${p.meta !== '—' ? `meta ${p.meta}` : 'sem meta'}${p.prev !== '—' ? ` · previsão ${p.prev}` : ''}${ap ? ` · apetite ${fmt1(ap.used)}/${ap.total} sem` : ''} · última atividade ${esc(p.act)}</div></div>
+        <div class="rv-a">${acts.map(([a, l, k]) => `<button class="btn ${k} sm" data-pact="${a}|${p.id}">${l}</button>`).join('')}</div>
+      </div>`;
+    return `${items.length ? items.map(row).join('') : '<div class="rv-empty">Nenhum projeto pede decisão agora.</div>'}
+      ${okList.length ? `<div class="rv-ok"><b>Sem decisão pendente</b>${okList.map((p) => `<span><i class="led ${projectLed(p)}"></i>${esc(p.name)}</span>`).join('')}</div>` : ''}
+      <div class="legend-row"><span>Revisão semanal: atrasado ou apetite estourado primeiro, depois parado, entregue, pausado há muito e a fila</span><span class="r">Cada decisão grava em .dev/builderdev.json ou no plano</span></div>`;
+  }
+
+  function renderProjetos() {
+    const all = liveProjects();
+    const foco = all.filter((p) => p.priority === 'foco').length;
+    const ativo = all.filter((p) => p.priority === 'ativo').length;
+    const nRev = reviewItems().length;
+    $('#q-sub').innerHTML = `${all.length} projetos · ${foco} de ${LIM.foco} em foco · ${ativo} de ${LIM.ativo} ativos · ${nRev ? `<button class="link" data-pmode="rev">${nRev} pedem decisão</button>` : 'nada pede decisão'}`;
+    const late = all.filter((p) => healthOf(p).k === 'atrasado');
+    const andando = foco + ativo;
+    $('#p-sum').innerHTML = `
+      <div><small>Atenção</small><b>${andando} projeto${andando === 1 ? '' : 's'} andando</b><span>${foco > LIM.foco ? `<em class="r">foco acima do limite</em>` : `${LIM.foco - foco ? `${LIM.foco - foco} vaga em foco` : 'foco cheio'} · ${LIM.ativo - ativo > 0 ? `${LIM.ativo - ativo} vaga${LIM.ativo - ativo > 1 ? 's' : ''} em ativo` : 'ativo cheio'}`}</span></div>
+      <div><small>Metas</small><b>${late.length ? `${late.length} atrasado${late.length > 1 ? 's' : ''}` : 'Todas no prazo'}</b><span>${late.map((p) => `${esc(p.name)} +${p.delta} d`).join(' · ') || 'previsão pelo ritmo do Git'}</span></div>
+      <div><small>Esperando você</small><b>${all.reduce((n, p) => n + D.tasks.filter((t) => t.project === p.id && t.status === 'aguardando-validacao').length + (p.ph.includes('e') ? 1 : 0), 0)} entregas</b><span>em ${all.filter((p) => p.ph.includes('e') || D.tasks.some((t) => t.project === p.id && t.status === 'aguardando-validacao')).map((p) => esc(p.name)).join(', ')}</span></div>
+      <div><small>Fila</small><b>${all.filter((p) => p.priority === 'proximo').length} em Próximo</b><span>${all.filter((p) => p.priority === 'pausado').length} pausados</span></div>`;
+    const stage = $('#quadro-stage');
+    if (state.projMode === 'tempo') stage.innerHTML = renderTimeline();
+    else if (state.projMode === 'rev') stage.innerHTML = renderRevisao();
+    else stage.innerHTML = renderPortfolio();
+  }
+
+  function setPrio(p, to, quiet = false) {
+    const from = p.priority;
+    p.priority = to;
+    if (to === 'ativo' || to === 'foco') { if (!p.start) p.start = D.today; p.act = 'agora'; }
+    if (!quiet) toast(`${p.name}: ${PCOL[from].l} → ${PCOL[to].l} · .dev/builderdev.json`);
+  }
+
+  function moveProject(p, to, anchor) {
+    if (!p || p.priority === to) return;
+    const inCol = liveProjects().filter((x) => x.priority === to);
+    if (LIM[to] && inCol.length >= LIM[to]) {
+      const next = to === 'foco' ? 'ativo' : 'proximo';
+      openMenu(anchor, `<div class="lb">${PCOL[to].l} está cheio (${inCol.length} de ${LIM[to]}). Quem sai para ${p.name} entrar?</div>
+        ${inCol.map((x) => `<button data-pswap="${p.id}|${x.id}|${to}|${next}">${esc(x.name)}<small>→ ${PCOL[next].l}</small></button>`).join('')}
+        <div class="sep"></div><button data-pswap-force="${p.id}|${to}">Entrar mesmo assim<small>${inCol.length + 1} de ${LIM[to]}</small></button>`);
+      return;
+    }
+    setPrio(p, to);
+    renderAll();
+  }
+
+  function projAction(act, p) {
+    const meta = pDate(p.meta);
+    if (act === 'bet') {
+      const nm = meta ? fmtDay(new Date(meta.getTime() + 7 * 864e5)) : null;
+      ask({
+        title: `Apostar mais 1 semana em ${p.name}?`,
+        body: `${nm ? `A meta passa de ${p.meta} para ${nm} em .dev/plans/${p.plan}.md` : 'O plano ganha 1 semana'} e o apetite vai de ${p.apetite} para ${p.apetite + 1} semanas. Se estourar de novo, a pergunta volta na Revisão.`,
+        ok: 'Apostar',
+        onOk: () => {
+          if (nm) { p.meta = nm; const pv = pDate(p.prev); if (pv) p.delta = dDays(pDate(nm), pv); }
+          p.apetite += 1; p.reviewed = true;
+          if (p.delta <= 0) p.sig = p.sig.filter(([c]) => c !== 'r');
+          renderAll(); toast(`${p.name}: meta ${p.meta} · apetite ${p.apetite} sem`);
+        },
+      });
+      return;
+    }
+    if (act === 'cut') { go('plano', { projectId: p.id }); toast('Escolha as fases que saem; elas vão para "Fora do escopo" do plano'); return; }
+    if (act === 'pause') { setPrio(p, 'pausado'); renderAll(); return; }
+    if (act === 'queue') { setPrio(p, 'proximo'); renderAll(); return; }
+    if (act === 'activate') { moveProject(p, 'ativo', $('#quadro-mode')); return; }
+    if (act === 'keep') { p.reviewed = true; renderAll(); toast(`${p.name} sai da Revisão desta semana`); return; }
+    if (act === 'archive') {
+      ask({ title: `Arquivar ${p.name}?`, body: 'Sai do portfólio, do menu lateral e da abertura das sessões. Os arquivos e o histórico no Git continuam; dá para reativar pela Carteira.', ok: 'Arquivar', onOk: () => { p.priority = 'arquivado'; renderAll(); toast(`${p.name} arquivado · .dev/builderdev.json`); } });
+      return;
+    }
+    if (act === 'milestone') {
+      ask({ title: `Próximo marco de ${p.name}`, body: 'Uma linha dizendo o que é "pronto". Vira o goal do projeto; depois, /plan cria o plano em fases.', ok: 'Definir marco', input: true, placeholder: 'Ex.: lembretes por e-mail funcionando para 10 usuários', onOk: (v) => { if (!v) return; p.goal = v; p.reviewed = true; renderAll(); toast(`Marco definido em .dev/builderdev.json · rode /plan para as fases`); } });
+    }
   }
 
   /* ================= 3. CARTEIRA ================= */
@@ -1407,7 +1647,7 @@
     if (t.matches('[data-cycle-prio]')) {
       ev.stopPropagation();
       const p = D.projects.find((x) => x.id === t.dataset.cyclePrio);
-      const order = ['foco', 'ativo', 'pausado'];
+      const order = ['foco', 'ativo', 'proximo', 'pausado'];
       p.priority = order[(order.indexOf(p.priority) + 1) % order.length];
       renderAll();
       toast(`${p.name} definido como "${p.priority}" em .dev/builderdev.json`);
@@ -1720,6 +1960,50 @@
     if (rev && !tg.closest('button')) openReviewDrawer(rev.dataset.openReview);
   });
 
+  // Quadro · Projetos: seletor, visões, cartões, troca na coluna cheia e ações da Revisão
+  document.addEventListener('click', (ev) => {
+    const el = ev.target.closest('[data-qside],[data-pmode],[data-ptasks],[data-pswap],[data-pswap-force],[data-pact],[data-pcard]');
+    if (!el) return;
+    const d = el.dataset;
+    if (d.qside) { state.quadroSide = d.qside; renderAll(); return; }
+    if (d.pmode) { state.projMode = d.pmode; renderQuadro(); return; }
+    if (d.pswap) {
+      const [inId, outId, to, next] = d.pswap.split('|');
+      const pin = D.projects.find((x) => x.id === inId); const pout = D.projects.find((x) => x.id === outId);
+      setPrio(pout, next, true); setPrio(pin, to, true); closeMenu();
+      const overNext = LIM[next] && liveProjects().filter((x) => x.priority === next).length > LIM[next];
+      renderAll(); toast(`${pin.name} entra em ${PCOL[to].l}; ${pout.name} vai para ${PCOL[next].l}${overNext ? ` (${PCOL[next].l} acima do limite)` : ''}`);
+      return;
+    }
+    if (d.pswapForce) { const [id, to] = d.pswapForce.split('|'); const p = D.projects.find((x) => x.id === id); setPrio(p, to); closeMenu(); renderAll(); return; }
+    if (d.pact) { const [a, id] = d.pact.split('|'); projAction(a, D.projects.find((x) => x.id === id)); return; }
+    const id = d.ptasks || d.pcard;
+    if (id) { state.quadroSide = 'tarefas'; state.quadroProj = id; state.quadroQuad = 'todos'; renderAll(); toast(`Tarefas de ${pname(id)} · volte em Projetos no topo`); }
+  });
+  let pDragId = null;
+  document.addEventListener('dragstart', (e) => {
+    const c = e.target.closest?.('[data-pcard]');
+    if (!c) return;
+    pDragId = c.dataset.pcard; c.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', pDragId);
+  });
+  document.addEventListener('dragend', () => { pDragId = null; $$('.pcol.over').forEach((x) => x.classList.remove('over')); });
+  document.addEventListener('dragover', (e) => {
+    if (!pDragId) return;
+    const col = e.target.closest('[data-pdrop]');
+    $$('.pcol.over').forEach((x) => { if (x !== col) x.classList.remove('over'); });
+    if (!col) return;
+    e.preventDefault(); col.classList.add('over');
+  });
+  document.addEventListener('drop', (e) => {
+    if (!pDragId) return;
+    const col = e.target.closest('[data-pdrop]');
+    if (!col) return;
+    e.preventDefault(); col.classList.remove('over');
+    const p = D.projects.find((x) => x.id === pDragId); pDragId = null;
+    moveProject(p, col.dataset.pdrop, col.querySelector('.pch'));
+  });
+
   // arrastar e soltar: raias (etapa, dono, prioridade) e quadrantes (urgência, importância)
   let dragId = null;
   const clearDrop = (keep) => $$('.over,.deny').forEach((x) => { if (x !== keep) x.classList.remove('over', 'deny'); });
@@ -1931,6 +2215,8 @@
   try { railSaved = localStorage.getItem('bd.rail') === '1'; } catch { /* sem storage */ }
   setRail(qs.has('rail') ? qs.get('rail') === '1' : railSaved, false);
   if (qs.get('qmode')) state.quadroMode = qs.get('qmode');
+  if (qs.get('side')) state.quadroSide = qs.get('side');
+  if (qs.get('pmode')) state.projMode = qs.get('pmode');
   if (qs.get('cap')) state.capTab = qs.get('cap');
   if (qs.get('ag')) state.agTab = qs.get('ag');
   if (qs.get('sel')) state.agSel = qs.get('sel');

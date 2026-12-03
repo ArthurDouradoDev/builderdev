@@ -97,14 +97,19 @@
         <!-- 2. QUADRO (FAIXA AGUARDANDO VOCÊ + KANBAN / EISENHOWER / LISTA) -->
         <section class="view inner wide" id="v-quadro">
           <div class="pagehead">
-            <div><h1>Quadro</h1><p id="q-sub"></p></div>
-            <div class="actions">
-              <div class="segmented" id="quadro-mode" role="group" aria-label="Visão">
-                <button data-qmode="raias" aria-pressed="true">KanBan</button>
-                <button data-qmode="eis" aria-pressed="false">Eisenhower</button>
-                <button data-qmode="lista" aria-pressed="false">Lista</button>
+            <div>
+              <div class="qtitle"><h1>Quadro</h1>
+                <div class="segmented side" id="quadro-side" role="group" aria-label="Planejar">
+                  <button data-qside="tarefas" aria-pressed="true">Tarefas</button>
+                  <button data-qside="projetos" aria-pressed="false">Projetos</button>
+                </div>
               </div>
-              <button class="btn pri" data-capture>Nova tarefa <span class="kbd">N</span></button>
+              <p id="q-sub"></p>
+            </div>
+            <div class="actions">
+              <div class="segmented" id="quadro-mode" role="group" aria-label="Visão"></div>
+              <button class="btn pri only-t" data-capture>Nova tarefa <span class="kbd">N</span></button>
+              <button class="btn pri only-p" data-toast="Novo projeto: rode builderdev init na pasta do repositório; ele entra em Próximo">Novo projeto</button>
             </div>
           </div>
           <section class="card" style="overflow:hidden">
@@ -114,12 +119,13 @@
               <div class="right">
                 <label class="filter">
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-                  <input id="q-search" placeholder="Filtrar tarefas ou skills" aria-label="Filtrar tarefas">
+                  <input id="q-search" placeholder="Filtrar tarefas ou skills" aria-label="Filtrar">
                   <span class="kbd">/</span>
                 </label>
               </div>
             </div>
             <div class="band" id="q-band"></div>
+            <div class="psum" id="p-sum"></div>
             <div id="quadro-stage"></div>
           </section>
         </section>
@@ -127,7 +133,7 @@
         <!-- 3. CARTEIRA -->
         <section class="view inner" id="v-carteira">
           <div class="pagehead">
-            <div><h1>Carteira</h1><p>7 projetos BuilderDev e 11 repositórios só git em <span class="mono">~/Desktop/Projetos</span>. Clique na prioridade para alternar.</p></div>
+            <div><h1>Carteira</h1><p>8 projetos BuilderDev e 10 repositórios só git em <span class="mono">~/Desktop/Projetos</span>. Clique na prioridade para alternar.</p></div>
           </div>
           <section class="card">
             <div class="toolbar">

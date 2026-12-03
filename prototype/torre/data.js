@@ -1,9 +1,16 @@
 'use strict';
 
 window.TORRE_DATA = {
+  // "hoje" do protótipo: as datas de meta e previsão são lidas contra ele
+  today: '22/11',
+  // limites de WIP do portfólio (quantos projetos cabem em cada coluna); gravados em ~/.builderdev/config.json
+  portfolioRules: { foco: 2, ativo: 3 },
   projects: [
     {
       id: 'betterdev',
+      goal: 'Torre de Controle da Fase 1 rodando no painel real',
+      apetite: 6,
+      start: '13/10',
       name: 'betterdev',
       priority: 'foco',
       branch: 'feat/v5-torre',
@@ -12,8 +19,8 @@ window.TORRE_DATA = {
       fromTask: 'autonomia-e-portoes',
       ph: 'ccccepb',
       meta: '18/11',
-      prev: '21/11',
-      delta: 3,
+      prev: '25/11',
+      delta: 7,
       act: 'há 6 min',
       sig: [['r', 'Atrasado'], ['dirty', '12 sem commit']],
       ritmo: '1,9 d/fase',
@@ -39,6 +46,9 @@ window.TORRE_DATA = {
     },
     {
       id: 'nucleo-rf',
+      goal: 'Relatório D-1 e W-1 com RQUAL em produção',
+      apetite: 2,
+      start: '11/11',
       name: 'nucleo-rf',
       priority: 'foco',
       branch: 'feat/rqual-d1-w1',
@@ -69,6 +79,9 @@ window.TORRE_DATA = {
     },
     {
       id: 'plink',
+      goal: 'MVP sincronizando tarefas entre dois dispositivos',
+      apetite: 3,
+      start: '13/11',
       name: 'plink',
       priority: 'ativo',
       branch: 'main',
@@ -101,6 +114,9 @@ window.TORRE_DATA = {
     },
     {
       id: 'cluster',
+      goal: 'Relatório gerado sem a planilha intermediária',
+      apetite: 1,
+      start: '17/11',
       name: 'AutomatizarCluster',
       priority: 'ativo',
       branch: 'feat/fonte-banco',
@@ -130,6 +146,9 @@ window.TORRE_DATA = {
     },
     {
       id: 'atlas',
+      goal: 'Abertura de sessão abaixo de 8k tokens',
+      apetite: 4,
+      start: '03/11',
       name: 'atlas',
       priority: 'ativo',
       branch: 'main',
@@ -163,6 +182,9 @@ window.TORRE_DATA = {
     },
     {
       id: 'dt',
+      goal: 'Voz no PHU com p95 abaixo de 800 ms',
+      apetite: 3,
+      start: null,
       name: 'DT',
       priority: 'pausado',
       branch: 'feat/pendencias',
@@ -192,6 +214,9 @@ window.TORRE_DATA = {
     },
     {
       id: 'events',
+      goal: 'Agenda v1 entregue e em uso',
+      apetite: 3,
+      start: '20/10',
       name: 'smart-events',
       priority: 'pausado',
       branch: 'main',
@@ -221,10 +246,41 @@ window.TORRE_DATA = {
         { id: 'f4', title: 'Notificações', st: 'c', goal: 'Lembretes locais.', files: ['src/notify.ts'], gates: [], skills: [], verify: 'ok', commit: '64d92e' },
       ],
     },
+    {
+      id: 'site-pessoal',
+      goal: 'Portfólio publicado com três projetos',
+      apetite: 2,
+      start: null,
+      name: 'site-pessoal',
+      priority: 'proximo',
+      branch: 'main',
+      plan: 'v1-portfolio',
+      planTitle: 'Portfólio com estudos de caso',
+      fromTask: null,
+      ph: 'ppp',
+      meta: '—',
+      prev: '—',
+      delta: null,
+      act: 'há 21 dias',
+      sig: [],
+      ritmo: '—',
+      desc: 'Site pessoal com estudos de caso dos projetos; espera vaga em Ativo.',
+      tokens7d: 0,
+      cost7d: 0,
+      openingAvg: 11400,
+      compactions7d: 0,
+      sessionsCount: 0,
+      models: [],
+      phases: [
+        { id: 'f1', title: 'Estrutura e tema', st: 'p', goal: 'Base estática com o tema.', files: ['src/layout.astro'], gates: ['design'], skills: [], verify: '—', commit: '—' },
+        { id: 'f2', title: 'Estudos de caso', st: 'p', goal: 'Três páginas de projeto.', files: ['src/pages/casos/'], gates: [], skills: [], verify: '—', commit: '—' },
+        { id: 'f3', title: 'Publicação', st: 'p', goal: 'Deploy e domínio.', files: ['deploy.yml'], gates: [], skills: [], verify: '—', commit: '—' },
+      ],
+    },
   ],
 
   gitOnlyRepos: [
-    'dotfiles', 'leitor-pdf', 'tcc-latex', 'scripts-rf', 'site-pessoal',
+    'dotfiles', 'leitor-pdf', 'tcc-latex', 'scripts-rf',
     'anki-tools', 'etl-legado', 'notebooks', 'infra-casa', 'bot-telegram', 'playground'
   ],
 

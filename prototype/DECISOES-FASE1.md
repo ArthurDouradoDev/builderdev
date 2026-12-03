@@ -96,6 +96,18 @@ Referência: `torre/index.html?view=quadro&qmode=raias|eis|lista`.
 - Um clique no card abre o detalhe da tarefa.
 - O menu ⋯ do card tem: trocar dono, mudar quadrante, abrir no plano e arquivar.
 
+### 4.7 Lado Projetos · protótipo em avaliação (03/12)
+
+Referência: `torre/index.html?view=quadro&side=projetos&pmode=port|tempo|rev`.
+
+- **Seletor `Tarefas | Projetos` ao lado do título do Quadro.** Os dois lados têm visões próprias, porque projeto se planeja em outro nível: o recurso escasso é a atenção, a urgência é derivada (meta × previsão do Git, dias parado) e a decisão é focar, enfileirar, pausar ou encerrar. Eisenhower não vale para projetos: urgência marcada à mão mente, e todo projeto ativo parece "importante".
+- **Portfólio** (padrão): colunas Foco · Ativo · Próximo · Pausado, agrupadas em **Agora** (Foco e Ativo) e **Depois** (Próximo e Pausado). O grupo Depois tem um tom rebaixado de ponta a ponta e as colunas não têm cantos arredondados, para lerem como faixas da tabela e não como blocos soltos. Foco e Ativo têm **limite de WIP** (Foco 2, Ativo 3, em `portfolioRules`). Soltar numa coluna cheia abre "quem sai?", e há "Entrar mesmo assim", que deixa o excesso em vermelho. O card mostra o marco atual (`goal`), a saúde derivada, o plano com a fase atual, o **apetite** consumido e as tarefas abertas, Q1 e aguardando você. Clicar abre o lado Tarefas filtrado pelo projeto.
+- **Linha do tempo:** uma linha por projeto, com a barra do plano até a previsão do ritmo, ◆ meta, ┊ fim do apetite e a faixa vermelha quando a previsão passa da meta.
+- **Revisão** (semanal): só os projetos que pedem decisão, em ordem de gravidade. Primeiro atrasado ou com apetite estourado (Apostar +1 semana · Cortar escopo · Pausar), depois parado ocupando vaga, marco entregue (Novo marco · Arquivar), pausado há 10 dias ou mais (Pôr em Próximo · Arquivar), fila com vaga (Ativar) e no limite (Ciente).
+- **Elo com as tarefas:** no Eisenhower, tarefas de projeto em foco sobem dentro do quadrante e as de projeto pausado descem esmaecidas, no Eisenhower e no KanBan. Ninguém precisa remarcar nada.
+- **Modelo proposto:** `projectPriority` ganha `proximo` e `arquivado`; `goal` (marco atual) e `apetite` (semanas) entram em `.dev/builderdev.json`; `wipLimit` vai para a configuração global. A saúde nunca é escrita à mão.
+- **Carteira continua como inventário** (tabela e repositórios só git); a decisão de portfólio fica no lado Projetos do Quadro.
+
 ## 5. Capacidades · G com os papéis da H
 
 Referências: `torre/index.html?view=capacidades` (aba Skills), `&cap=projeto` (aba Por projeto) e `&cap=mcps`. A linha de papéis cobertos veio da exploração H.
