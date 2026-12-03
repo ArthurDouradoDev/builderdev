@@ -74,6 +74,7 @@ function resolveInitialRoute(): Route {
 }
 
 let route: Route = resolveInitialRoute();
+let scanGen = 0;
 
 const state = {
   scan: null as Scan | null,
@@ -490,7 +491,7 @@ function renderConfigView(): void {
         renderShell();
         if (rootChanged) {
           page.key = '';
-          await refreshHome();
+          await refreshHome(true);
         }
       },
       onNavigate: (next) => navigateRoute(next),
@@ -588,9 +589,10 @@ function renderShell(): void {
 }
 
 function renderCurrentView(): void {
-  const activeView: TorreView = activeShellView(route);
+  const panelView: TorreView =
+    route.view === 'project' || route.view === 'plan' ? 'plano' : activeShellView(route);
   for (const sec of document.querySelectorAll<HTMLElement>('#content > section.view')) {
-    sec.classList.toggle('on', sec.id === `v-${activeView}`);
+    sec.classList.toggle('on', sec.id === `v-${panelView}`);
   }
 
   if (route.view === 'project' || route.view === 'plan') {
@@ -621,23 +623,29 @@ function renderCurrentView(): void {
   }
 }
 
-async function refreshHome(): Promise<void> {
-  if (state.loading) return;
+async function refreshHome(force = false): Promise<void> {
+  if (state.loading && !force) return;
+  const gen = ++scanGen;
   state.loading = true;
   try {
-    state.scan = await fetchProjects();
+    const nextScan = await fetchProjects();
+    if (gen !== scanGen) return;
+    state.scan = nextScan;
     state.receivedAt = Date.now();
     const off = el('offline');
     if (off) off.hidden = true;
   } catch {
+    if (gen !== scanGen) return;
     const off = el('offline');
     if (off) off.hidden = false;
   } finally {
-    state.loading = false;
-  }
-  renderShell();
-  if (route.view !== 'project' && route.view !== 'plan' && route.view !== 'config') {
-    renderCurrentView();
+    if (gen === scanGen) {
+      state.loading = false;
+      renderShell();
+      if (route.view !== 'project' && route.view !== 'plan' && route.view !== 'config') {
+        renderCurrentView();
+      }
+    }
   }
 }
 
@@ -765,7 +773,7 @@ async function loadInitialConfig(): Promise<void> {
           state.config = updated.config;
           state.defaultRootDir = updated.defaultRootDir;
           renderShell();
-          await refreshHome();
+          await refreshHome(true);
           if (route.view === 'config') renderConfigView();
         },
       });
@@ -779,7 +787,7 @@ async function loadInitialConfig(): Promise<void> {
           state.config = updated.config;
           state.defaultRootDir = updated.defaultRootDir;
           renderShell();
-          await refreshHome();
+          await refreshHome(true);
         },
       });
     }
@@ -862,21 +870,20 @@ function wireEvents(): void {
     });
   }
 
-  // Atalhos globais seguros fora de campos de texto
+  // Atalhos globais seguros fora de campos de texto e bloqueados sob modais/gaveta abertos
   document.addEventListener('keydown', (ev) => {
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
-      ev.preventDefault();
-      const app = el('app');
-      if (app?.classList.contains('pal-open')) {
-        closeOverlays();
-      } else {
-        openPalette(getPaletteContext());
-      }
-      return;
-    }
+    const app = el('app');
+    const blockingModal = Boolean(
+      app &&
+        (app.classList.contains('onb-open') ||
+          app.classList.contains('pal-open') ||
+          app.classList.contains('cap-open') ||
+          app.classList.contains('ask-open') ||
+          app.classList.contains('drawer-open')),
+    );
 
     if (ev.key === 'Escape') {
-      const app = el('app');
+      if (app?.classList.contains('onb-open')) return;
       if (
         app &&
         (app.classList.contains('pal-open') ||
@@ -888,6 +895,17 @@ function wireEvents(): void {
       ) {
         closeOverlays();
       }
+      return;
+    }
+
+    if (blockingModal) {
+      state.gPending = false;
+      return;
+    }
+
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+      ev.preventDefault();
+      openPalette(getPaletteContext());
       return;
     }
 

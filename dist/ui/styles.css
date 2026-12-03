@@ -589,7 +589,7 @@ code {
   gap: 4px;
   padding: 12px 0 10px;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .app.rail .side {
@@ -761,14 +761,10 @@ code {
   flex: none;
 }
 
-.rail-nav [data-tip]:hover::after,
-.rail-nav [data-tip]:focus-visible::after {
-  content: attr(data-tip);
+.rail-tip {
   position: absolute;
-  left: 48px;
-  top: 50%;
   transform: translateY(-50%);
-  z-index: 30;
+  z-index: 35;
   background: var(--ink);
   color: var(--panel);
   padding: 5px 9px;
@@ -1497,11 +1493,15 @@ label.filter input::placeholder {
 
 .setting {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 20px;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, auto);
+  gap: 16px 20px;
   align-items: center;
   padding: 14px 20px;
   border-top: 1px solid var(--line);
+}
+
+.setting > div:first-child {
+  min-width: 0;
 }
 
 .setting b {
@@ -1527,17 +1527,23 @@ label.filter input::placeholder {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cfg-path-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
+  max-width: 100%;
 }
 
 .cfg-input {
   height: 32px;
-  width: clamp(240px, 28vw, 360px);
+  width: clamp(220px, 26vw, 340px);
+  max-width: 100%;
   min-width: 0;
   padding: 0 10px;
   border: 0;
@@ -1553,11 +1559,14 @@ label.filter input::placeholder {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cfg-wip-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -1586,12 +1595,16 @@ label.filter input::placeholder {
   display: flex;
   gap: 6px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .cfg-error {
   font-size: 12.5px;
   color: var(--risk);
   font-weight: 500;
+  max-width: 44ch;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 /* ================= OVERLAYS: GAVETA, ASK, CMENU, CAPTURA, PALETA, ATIVIDADE, ONBOARDING, TOAST ================= */
@@ -3557,6 +3570,10 @@ label.filter input::placeholder {
 @media (max-width: 1120px) {
   .cfg { grid-template-columns: 1fr; }
   .cfg-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .setting { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .cfg-path-form, .cfg-wip-wrap { align-items: flex-start; }
+  .cfg-path-row { justify-content: flex-start; }
+  .cfg-error { max-width: 100%; text-align: left; }
   .flow { grid-template-columns: minmax(0, 1fr); }
   .flow__panel { position: static; max-height: none; overflow: visible; }
   .phase__head { position: static; }

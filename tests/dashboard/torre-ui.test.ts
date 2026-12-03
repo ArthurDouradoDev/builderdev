@@ -201,13 +201,15 @@ describe('Torre de Controle Superfície (UI f2)', { timeout: 60_000 }, () => {
           dockWidth: Math.round(w.document.getElementById('dock')!.getBoundingClientRect().width),
           appWidth: Math.round(w.document.getElementById('app')!.getBoundingClientRect().width),
           storedRail: w.localStorage.getItem('bd.rail'),
-          hasTitles: w.document.querySelectorAll('#rail button[title]').length,
+          hasTips: w.document.querySelectorAll('#rail button[data-tip]').length,
+          hasDuplicateTitle: w.document.querySelectorAll('#rail button[title]').length,
         };
       });
       expect(railMetrics.railWidth).toBe(64);
       expect(railMetrics.dockWidth).toBe(railMetrics.appWidth);
       expect(railMetrics.storedRail).toBe('1');
-      expect(railMetrics.hasTitles).toBeGreaterThanOrEqual(8);
+      expect(railMetrics.hasTips).toBeGreaterThanOrEqual(8);
+      expect(railMetrics.hasDuplicateTitle).toBe(0);
 
       // Expande de volta clicando no logo do trilho
       await page.click('#rail .logo-btn');

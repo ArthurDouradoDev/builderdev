@@ -93,6 +93,7 @@ export function openOnboarding(ctx: OnboardingContext): void {
 
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if (submitBtn.disabled) return;
     const target = input.value.trim();
     if (!target) {
       errorEl.textContent = 'Informe o caminho da pasta onde ficam os projetos.';
@@ -106,9 +107,9 @@ export function openOnboarding(ctx: OnboardingContext): void {
     submitBtn.textContent = 'Abrindo…';
     try {
       const updated = await saveConfig({ rootDir: target, onboardingDone: true });
+      await ctx.onComplete(updated);
       stripOnboardingQuery();
       closeOnboarding();
-      await ctx.onComplete(updated);
       showToast(`Pasta configurada: ${updated.config.rootDir}`);
     } catch (err) {
       submitBtn.disabled = false;

@@ -115,6 +115,7 @@ export function setRailCollapsed(collapsed: boolean, persistLocal = true): void 
   if (typeof document !== 'undefined') {
     const app = document.getElementById('app');
     app?.classList.toggle('rail', collapsed);
+    if (!collapsed) hideRailTooltip();
   }
   if (persistLocal) {
     try {
@@ -249,7 +250,6 @@ function renderRail(ctx: ShellRenderContext): void {
     {
       type: 'button',
       class: 'logo-btn',
-      title: 'Expandir menu  [',
       'data-tip': 'Expandir menu  [',
       'data-rail-toggle': 'true',
       'aria-label': 'Expandir menu',
@@ -265,7 +265,6 @@ function renderRail(ctx: ShellRenderContext): void {
         type: 'button',
         class: 'rb',
         'data-go': item.view,
-        title: item.label,
         'data-tip': item.label,
         'aria-label': item.label,
         'aria-current': currentView === item.view ? 'page' : 'false',
@@ -288,7 +287,6 @@ function renderRail(ctx: ShellRenderContext): void {
       {
         type: 'button',
         class: `rpj${isIdle ? ' dim' : ''}`,
-        title: p.name,
         'data-tip': p.name,
         'aria-label': p.name,
         'aria-current': selectedName === p.name ? 'true' : 'false',
@@ -309,7 +307,49 @@ function renderRail(ctx: ShellRenderContext): void {
   nodes.push(h('div', { class: 'rprojs' }, ...projButtons));
   nodes.push(h('div', { class: 'rfoot' }, railNavBtn({ view: 'config', label: 'Configurações', icon: 'config' })));
 
+  hideRailTooltip();
   rail.replaceChildren(...nodes);
+  bindRailTooltips(rail);
+}
+
+let railTooltipsBound = false;
+
+function hideRailTooltip(): void {
+  const tip = typeof document !== 'undefined' ? document.getElementById('rail-tip') : null;
+  if (tip) tip.hidden = true;
+}
+
+function showRailTooltip(target: HTMLElement): void {
+  const app = document.getElementById('app');
+  const tip = document.getElementById('rail-tip');
+  const text = target.dataset.tip;
+  if (!app || !tip || !text || !app.classList.contains('rail')) return;
+  const tr = target.getBoundingClientRect();
+  const ar = app.getBoundingClientRect();
+  tip.textContent = text;
+  tip.style.left = `${Math.round(tr.right - ar.left + 8)}px`;
+  tip.style.top = `${Math.round(tr.top - ar.top + tr.height / 2)}px`;
+  tip.hidden = false;
+}
+
+function bindRailTooltips(rail: HTMLElement): void {
+  if (railTooltipsBound) return;
+  railTooltipsBound = true;
+  rail.addEventListener('pointerover', (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-tip]');
+    if (btn) showRailTooltip(btn);
+  });
+  rail.addEventListener('pointerout', (ev) => {
+    const next = ev.relatedTarget as HTMLElement | null;
+    if (!next?.closest?.('#rail [data-tip]')) hideRailTooltip();
+  });
+  rail.addEventListener('focusin', (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-tip]');
+    if (btn) showRailTooltip(btn);
+  });
+  rail.addEventListener('focusout', () => hideRailTooltip());
+  rail.addEventListener('click', () => hideRailTooltip());
+  rail.addEventListener('scroll', () => hideRailTooltip(), true);
 }
 
 function renderDock(scan: Scan | null): void {
