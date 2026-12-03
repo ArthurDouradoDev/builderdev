@@ -225,6 +225,13 @@ Envolver o servidor do painel em um aplicativo Electron seguro com instalador NS
 - (auto) `npm run typecheck`, `npm test`, `node dist/cli.js lint` (0 erros) e `npm run desktop:dist` gerando `release/BuilderDev-Setup-*.exe`.
 - (humano) Abrir o executável sem terminal, escolher `~/Desktop/Projetos` no onboarding e conferir o ícone na bandeja com o contador de pendências.
 
+### Resumo de passagem
+
+- **Estado do código (commit `d4552c0` + regressões QA):** Trava `ANTIGRAVITY_AGENT` ativa em `src/plan/approve.ts`; `src/user-config.ts` gerencia config global atômica (`BUILDERDEV_CONFIG_DIR` / `userData` / `~/.builderdev`); `src/dashboard/server.ts` expõe `setRoot`, `GET/POST /api/config`; `src/desktop/` (`main.ts`, `preload.ts`, `launch.ts`, `tray.ts`, `updater.ts`) sobe Electron seguro (`contextIsolation`, `sandbox`, `nodeIntegration: false`), instância única, bandeja, notificações nativas e gera NSIS por usuário em `release/BuilderDev-Setup-0.2.0.exe`.
+- **Decisões e armadilhas:** `src/desktop/launch.ts` resolve `.exe` reais (`Code.exe`, `Cursor.exe`, `Zed.exe`) para `spawn(..., { shell: false })` no Node 24; `src/init.ts` resolve `../../templates` em `dist/desktop/main.cjs`; testes humanos precisam limpar toda a lista `AGENT_ENV` (não só `CLAUDECODE`).
+- **Pendências/detalhes QA:** Atualizar contador da bandeja imediatamente após aprovar/rejeitar ou mover tarefas (atualmente depende do polling de 30 s); validar letra de drive em `validateTargetPath` e `event.senderFrame?.url` nos handlers IPC (registrados como detalhes).
+- **Arquivos-chave:** `src/user-config.ts`, `src/desktop/main.ts`, `src/desktop/preload.ts`, `src/desktop/tray.ts`, `src/dashboard/server.ts`, `src/dashboard/write.ts`, `electron-builder.yml`.
+
 ## f2 · Design system Superfície e casca da Torre
 
 ### Objetivo
