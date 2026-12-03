@@ -1,3 +1,4 @@
+import type { EditorKind, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit } from '../../user-config';
 import type { PlanView } from '../plan-view';
 import type { Scan } from '../scan';
 import type { ProjectPage } from '../server';
@@ -12,6 +13,48 @@ export type { PhaseStatus } from '../../plan/status';
 export type { AwaitingItem, NextItem, Project, Scan } from '../scan';
 export type { NextPhase } from '../../plan/next';
 export type { ProjectPage } from '../server';
+export type { EditorKind, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit };
+
+/** Resposta normalizada de `GET/POST /api/config`. */
+export interface ConfigResponse {
+  config: UserConfig;
+  defaultRootDir: string;
+}
+
+export interface DesktopAppInfo {
+  name: string;
+  version: string;
+  electron: string;
+  platform: string;
+  isPackaged: boolean;
+  configDir: string;
+}
+
+export interface DesktopActionResult {
+  ok: boolean;
+  error?: string;
+}
+
+/** Ponte exposta pelo preload no app desktop Electron. */
+export interface DesktopBridge {
+  readonly isDesktop: true;
+  readonly platform: string;
+  pickFolder: () => Promise<string | null>;
+  showInExplorer: (targetPath: string) => Promise<DesktopActionResult>;
+  openInEditor: (targetPath: string, editor?: EditorKind) => Promise<DesktopActionResult>;
+  openInTerminal: (targetPath: string, terminal?: TerminalKind) => Promise<DesktopActionResult>;
+  getAppInfo: () => Promise<DesktopAppInfo>;
+  setAutoLaunch: (enabled: boolean) => Promise<{ openAtLogin: boolean }>;
+}
+
+/** Retorna a ponte Electron se rodando no app desktop, ou `null` no navegador. */
+export function desktopBridge(): DesktopBridge | null {
+  const win = typeof window !== 'undefined' ? (window as unknown as { builderdevDesktop?: unknown }) : null;
+  const candidate = win?.builderdevDesktop;
+  if (!candidate || typeof candidate !== 'object') return null;
+  const bridge = candidate as Partial<DesktopBridge>;
+  return bridge.isDesktop === true ? (bridge as DesktopBridge) : null;
+}
 
 /** O servidor não respondeu ou respondeu com erro. `status` é 0 quando não houve resposta. */
 export class ApiError extends Error {
@@ -40,6 +83,25 @@ async function getJson<T>(path: string): Promise<T> {
     throw new ApiError(message || `o servidor respondeu ${res.status}`, res.status);
   }
   return (await res.json()) as T;
+}
+
+type RawConfigPayload = UserConfig & { defaultRootDir: string };
+
+function toConfigResponse(raw: RawConfigPayload): ConfigResponse {
+  const { defaultRootDir, ...config } = raw;
+  return { config, defaultRootDir };
+}
+
+/** Configuração global atual do usuário e caminho padrão de projetos. */
+export async function fetchConfig(): Promise<ConfigResponse> {
+  const raw = await getJson<RawConfigPayload>('/api/config');
+  return toConfigResponse(raw);
+}
+
+/** Grava alterações parciais em `/api/config` protegidas pelo token da página. */
+export async function saveConfig(patch: UserConfigPatch): Promise<ConfigResponse> {
+  const raw = await postJson<RawConfigPayload>('/api/config', patch);
+  return toConfigResponse(raw);
 }
 
 /** Varredura atual da raiz, feita pelo servidor no momento do pedido. */

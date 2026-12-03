@@ -1,65 +1,273 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <!-- O servidor troca o content pelo token desta execução; sem ele, o painel não escreve. -->
     <meta name="builderdev-token" content="" />
-    <title>Projetos · builderdev</title>
+    <title>BuilderDev · Torre de Controle</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/app.js" defer></script>
   </head>
   <body>
-    <div class="banner" id="offline" role="alert" hidden>
-      <strong>O painel parou:</strong> rode <code>builderdev dashboard</code> de novo.
+    <div class="app" id="app" data-theme="light">
+      <!-- ========== BARRA LATERAL (248 px) ========== -->
+      <aside class="side" id="side">
+        <div class="side-top">
+          <button type="button" class="ws" id="ws-btn" data-pal aria-label="Workspace local">
+            <svg class="logo" viewBox="0 0 28 28" aria-hidden="true">
+              <rect width="28" height="28" rx="8" fill="var(--ink)" />
+              <rect x="7" y="14.5" width="3.4" height="6.5" rx="1.7" fill="var(--bg)" />
+              <rect x="12.3" y="10.5" width="3.4" height="10.5" rx="1.7" fill="var(--bg)" />
+              <rect x="17.6" y="6.5" width="3.4" height="14.5" rx="1.7" fill="var(--human)" />
+            </svg>
+            <div>
+              <b>BuilderDev</b>
+              <small id="ws-root">Projetos · local</small>
+            </div>
+          </button>
+          <button type="button" class="tgl" data-rail-toggle title="Recolher menu  [" aria-label="Recolher menu">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="3" width="12" height="10" rx="2" />
+              <path d="M6 3v10" />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="nav" aria-label="Principal">
+          <button type="button" data-go="agora" aria-current="page">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.5 6 12l7.5-8" /></svg>
+            <span>Agora</span>
+            <span class="count" id="nav-count" hidden>0</span>
+          </button>
+          <button type="button" data-go="quadro">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="2.5" width="3.3" height="11" rx="1" />
+              <rect x="6.35" y="2.5" width="3.3" height="7.5" rx="1" />
+              <rect x="10.7" y="2.5" width="3.3" height="9.5" rx="1" />
+            </svg>
+            <span>Quadro</span>
+            <span class="key">G Q</span>
+          </button>
+          <button type="button" data-go="carteira">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="2.5" />
+              <path d="M2 6.5h12M6 6.5v7" />
+            </svg>
+            <span>Carteira</span>
+            <span class="key">G C</span>
+          </button>
+          <button type="button" data-go="plano">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="4" cy="4" r="1.7" />
+              <circle cx="12" cy="4" r="1.7" />
+              <circle cx="8" cy="12" r="1.7" />
+              <path d="M5.2 5.3 7 10.5M10.8 5.3 9 10.5" />
+            </svg>
+            <span>Planos</span>
+            <span class="key">G P</span>
+          </button>
+          <div class="nav-sep" role="separator"></div>
+          <button type="button" data-go="agentes">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.5" />
+              <path d="M8 5v3l2 1.5" />
+            </svg>
+            <span>Agentes</span>
+            <span class="count ai" id="nav-agents" hidden>0</span>
+            <span class="key" id="nav-agents-key">G E</span>
+          </button>
+          <button type="button" data-go="capacidades">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2 13 5v6l-5 3-5-3V5z" />
+              <path d="M8 8v6M13 5 8 8 3 5" />
+            </svg>
+            <span>Capacidades</span>
+            <span class="key">G S</span>
+          </button>
+          <button type="button" data-go="memoria">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 2.5h6l3 3v8h-9z" />
+              <path d="M6 8.5h4M6 11h3" />
+            </svg>
+            <span>Memória e erros</span>
+          </button>
+        </nav>
+
+        <div class="grp">
+          <div class="grp-h">
+            <span>Projetos</span>
+            <button type="button" class="link grp-toggle" id="paused-toggle" hidden></button>
+          </div>
+          <div class="repos" id="repos"></div>
+        </div>
+
+        <div class="side-foot">
+          <button type="button" class="foot-btn" data-go="config">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <g transform="scale(.6667)" stroke-width="2.3">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                <circle cx="12" cy="12" r="3" />
+              </g>
+            </svg>
+            <span>Configurações</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- ========== TRILHO (64 px) ========== -->
+      <nav class="rail-nav" id="rail" aria-label="Principal (recolhido)"></nav>
+
+      <!-- ========== ÁREA PRINCIPAL ========== -->
+      <div class="main">
+        <div class="surface">
+          <header class="bar">
+            <nav class="crumb" id="crumb" aria-label="Você está em">
+              <b>Agora</b>
+            </nav>
+            <div class="bar-right">
+              <button type="button" class="btn sec sm" id="cap-btn" data-capture>+ Capturar <span class="kbd">N</span></button>
+              <button type="button" class="search" id="pal-btn" data-pal aria-label="Buscar ou comando">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <circle cx="7" cy="7" r="4.5" />
+                  <path d="m10.5 10.5 3 3" />
+                </svg>
+                <span class="t">Buscar ou comando</span>
+                <span class="kbd">Ctrl K</span>
+              </button>
+              <button type="button" class="icon-btn" aria-label="Atividade" id="act-btn" aria-expanded="false" aria-controls="activity">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3z" />
+                  <path d="M6.5 14h3" />
+                </svg>
+                <i class="dot" id="act-dot" hidden></i>
+              </button>
+            </div>
+          </header>
+
+          <div class="banner" id="offline" role="alert" hidden>
+            <strong>O painel parou:</strong> rode <code>builderdev dashboard</code> de novo.
+          </div>
+
+          <div class="content" id="content">
+            <section class="view inner wide on" id="v-agora"></section>
+            <section class="view inner wide" id="v-quadro"></section>
+            <section class="view inner" id="v-carteira"></section>
+            <section class="view inner" id="v-plano"></section>
+            <section class="view inner wide" id="v-agentes"></section>
+            <section class="view inner wide" id="v-capacidades"></section>
+            <section class="view inner" id="v-memoria"></section>
+            <section class="view inner" id="v-config"></section>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== RODAPÉ DE AGENTES (46 px) ========== -->
+      <footer class="dock" id="dock" aria-label="Agentes"></footer>
+
+      <!-- ========== OVERLAYS ========== -->
+      <div class="scrim" data-close></div>
+
+      <div class="ask" id="ask" role="dialog" aria-modal="true" aria-labelledby="ask-t">
+        <h3 id="ask-t"></h3>
+        <p id="ask-p"></p>
+        <textarea id="ask-in" placeholder="Motivo (vai junto para o agente)"></textarea>
+        <div class="ask-f">
+          <button type="button" class="btn ghost sm" data-ask="no" id="ask-cancel">Cancelar</button>
+          <button type="button" class="btn pri sm" data-ask="yes" id="ask-ok">Confirmar</button>
+        </div>
+      </div>
+
+      <div class="cmenu" id="cmenu" role="menu"></div>
+
+      <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+        <div class="dh">
+          <div class="dh-top" id="d-top"></div>
+          <h3 id="d-title"></h3>
+          <div class="meta" id="d-meta"></div>
+        </div>
+        <div class="db" id="d-body"></div>
+        <div class="df" id="d-foot"></div>
+      </aside>
+
+      <div class="capture-modal" id="capture-modal" role="dialog" aria-modal="true" aria-label="Nova tarefa ou ideia">
+        <div class="pal-in">
+          <input id="cap-title" placeholder="Título da ideia ou tarefa…" aria-label="Título" />
+          <span class="kbd">Esc</span>
+        </div>
+        <div class="cap-body">
+          <div class="field">
+            <label for="cap-desc">Contexto curto (opcional)</label>
+            <textarea id="cap-desc" placeholder="2 linhas de contexto. Sem burocracia."></textarea>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="cap-proj">Projeto</label>
+              <select id="cap-proj"></select>
+            </div>
+            <div class="field">
+              <label for="cap-status">Entrar como</label>
+              <select id="cap-status">
+                <option value="ideia">Ideia (inbox)</option>
+                <option value="pronto">A fazer (refinada, pode começar)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cap-owner">Responsável</label>
+              <select id="cap-owner">
+                <option value="humano">Você</option>
+                <option value="agente">Agente</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cap-quad">Quadrante Eisenhower</label>
+              <select id="cap-quad">
+                <option value="alta-alta">Q1 · Urgente e Importante</option>
+                <option value="baixa-alta">Q2 · Agendar (Importante)</option>
+                <option value="alta-baixa">Q3 · Delegar (Urgente)</option>
+                <option value="baixa-baixa" selected>Q4 · Reavaliar depois</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="cap-foot">
+          <span class="mono muted">.dev/tasks/&lt;slug&gt;.md</span>
+          <button type="button" class="btn ghost sm" data-close>Cancelar</button>
+          <button type="button" class="btn pri sm" id="cap-save">Salvar item <span class="kbd">Ctrl ↵</span></button>
+        </div>
+      </div>
+
+      <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+        <div class="pal-in">
+          <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="var(--ink3)" stroke-width="1.7" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="m10.5 10.5 3 3" />
+          </svg>
+          <input id="pal-q" placeholder="Ir para tela, projeto, plano ou comando…" aria-label="Buscar" autocomplete="off" spellcheck="false" />
+          <span class="kbd">Esc</span>
+        </div>
+        <div class="pal-list" id="pal-list" role="listbox" aria-label="Resultados"></div>
+      </div>
+
+      <div class="activity" id="activity" role="dialog" aria-label="Atividade">
+        <div class="act-h">
+          <h3>Atividade</h3>
+          <div class="segmented" id="act-filter" role="group" aria-label="Filtrar atividade">
+            <button type="button" data-af="voce" aria-pressed="true">Para você</button>
+            <button type="button" data-af="tudo" aria-pressed="false">Tudo</button>
+          </div>
+        </div>
+        <ul class="act-list" id="act-list"></ul>
+      </div>
+
+      <div class="onb" id="onb" role="dialog" aria-modal="true" aria-label="Primeira abertura"></div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-t"></span></div>
     </div>
 
-    <!-- Página do projeto e fluxo do plano: montadas em main.ts conforme a rota (#/p/...). -->
-    <main id="view-page" hidden></main>
-
-    <div id="view-home">
-    <header class="top">
-      <div class="top__title">
-        <h1>Projetos</h1>
-        <p class="top__root" id="root">&nbsp;</p>
-      </div>
-      <div class="top__actions">
-        <span class="top__updated" id="updated" aria-live="polite"></span>
-        <button class="button" id="refresh" type="button">Atualizar</button>
-      </div>
-    </header>
-
-    <div class="lanes">
-      <section class="now" id="now" aria-labelledby="now-title" hidden></section>
-      <section class="now now--awaiting" id="awaiting" aria-labelledby="awaiting-title" hidden></section>
-    </div>
-
-    <section class="summary" aria-label="Resumo">
-      <div class="stat"><span class="stat__value" id="stat-total">–</span><span class="stat__label">projetos</span></div>
-      <div class="stat stat--atencao"><span class="stat__value" id="stat-atencao">–</span><span class="stat__label">com atenção</span></div>
-      <div class="stat"><span class="stat__value" id="stat-mudancas">–</span><span class="stat__label">com mudanças sem commit</span></div>
-      <div class="stat"><span class="stat__value" id="stat-parados">–</span><span class="stat__label">parados</span></div>
-    </section>
-
-    <nav class="toolbar" aria-label="Filtros">
-      <div class="filters" role="group" aria-label="Mostrar">
-        <button class="filter" type="button" data-filter="todos">Todos <span class="filter__count"></span></button>
-        <button class="filter" type="button" data-filter="atencao">Com atenção <span class="filter__count"></span></button>
-        <button class="filter" type="button" data-filter="builderdev">BuilderDev <span class="filter__count"></span></button>
-        <button class="filter" type="button" data-filter="parados">Parados <span class="filter__count"></span></button>
-      </div>
-      <label class="search">
-        <span class="sr-only">Buscar projeto pelo nome</span>
-        <input id="search" type="search" placeholder="Buscar pelo nome" autocomplete="off" spellcheck="false" />
-      </label>
-    </nav>
-
-    <main class="grid" id="grid" aria-busy="true"></main>
-    <p class="empty" id="empty" hidden></p>
-    </div>
-
+    <!-- Templates para cards de projeto (preservados para views em transição) -->
     <template id="card-template">
       <article class="card">
         <header class="card__head">

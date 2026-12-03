@@ -61,7 +61,7 @@ export function renderPlanPage(
     'div',
     { class: 'page page--plan' },
     crumbs([
-      ['Projetos', routeHash({ view: 'home' })],
+      ['Carteira', routeHash({ view: 'carteira' })],
       [project, routeHash({ view: 'project', name: project })],
     ]),
     h(

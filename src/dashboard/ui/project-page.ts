@@ -31,7 +31,7 @@ export function renderProjectPage({ project: p, plans }: ProjectPage, now: numbe
   renderAlerts(alerts, p.alerts);
   head.append(alerts);
 
-  const page = h('div', { class: 'page' }, crumbs([['Projetos', routeHash({ view: 'home' })]]), head);
+  const page = h('div', { class: 'page' }, crumbs([['Carteira', routeHash({ view: 'carteira' })]]), head);
 
   if (p.kind !== 'builderdev') {
     page.append(h('p', { class: 'empty' }, 'Este projeto não usa o BuilderDev. Para adotar: ', h('code', {}, '/builderdev:setup')));
