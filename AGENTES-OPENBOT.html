@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuilderDev × OpenBot — Planejamento dos agentes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ebeae6;--surface:#f4f3ef;--panel:#fbfaf7;--sunken:#e6e4de;--line:#e4e2dc;--line2:#d3d0c7;
+  --ink:#1b1b19;--ink2:#53524b;--ink3:#74726a;--ink4:#a6a49b;
+  --human:#cf430c;--human-ink:#c2410c;--human-bg:#fdebe2;
+  --ai:#2f74bd;--ai-ink:#25609e;--ai-bg:#e5eef8;
+  --ok:#2e7d4a;--ok-bg:#e4f1e8;--risk:#c8321f;--risk-bg:#fbe7e3;--warn:#9a6300;--warn-bg:#f9efd9;
+  --sh1:0 1px 0 rgba(255,255,255,.9) inset,0 1px 2px rgba(50,45,30,.05),0 6px 18px -10px rgba(50,45,30,.16);
+  --inset:inset 0 1px 2px rgba(50,45,30,.12);
+  --r-sm:9px;--r-md:13px;--r-lg:18px;
+  --sans:"Hanken Grotesk",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121211;--surface:#171716;--panel:#1b1b19;--sunken:#0f0f0e;--line:#2a2a27;--line2:#3a3a35;
+  --ink:#efeee8;--ink2:#b3b1a8;--ink3:#8c8a81;--ink4:#5f5e58;
+  --human:#ff6a33;--human-ink:#ff8b5e;--human-bg:#ff6a3321;--ai:#64a8e8;--ai-ink:#8cc0f0;--ai-bg:#64a8e821;
+  --ok:#6cc28a;--ok-bg:#6cc28a1f;--risk:#f26b57;--risk-bg:#f26b5721;--warn:#e3a944;--warn-bg:#e3a9441f;
+  --sh1:0 1px 0 rgba(255,255,255,.035) inset,0 8px 24px -14px rgba(0,0,0,.7);--inset:inset 0 1px 3px rgba(0,0,0,.5);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+nav{position:sticky;top:0;height:100vh;padding:28px 18px;overflow:auto}
+nav .brand{font-weight:700;font-size:14px;letter-spacing:-.01em;margin-bottom:4px}
+nav .sub{font-size:12px;color:var(--ink3);margin-bottom:22px}
+nav a{display:block;padding:6px 10px;border-radius:var(--r-sm);color:var(--ink2);text-decoration:none;font-size:13.5px}
+nav a:hover{background:var(--surface);color:var(--ink)}
+nav a span{color:var(--ink4);font-family:var(--mono);font-size:11px;margin-right:8px}
+main{background:var(--surface);padding:44px clamp(20px,5vw,64px) 80px;border-left:1px solid var(--line)}
+.wrap{max-width:960px}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.025em;margin:0 0 10px;font-weight:700}
+h2{font-size:22px;letter-spacing:-.015em;margin:56px 0 6px;font-weight:700;scroll-margin-top:24px}
+h2 .n{font-family:var(--mono);font-size:13px;color:var(--ink4);font-weight:500;margin-right:10px}
+h3{font-size:16px;margin:26px 0 8px;font-weight:600}
+p{margin:0 0 12px;color:var(--ink2)} strong{color:var(--ink)}
+.lede{font-size:17px;color:var(--ink2);max-width:760px}
+.meta{font-size:12.5px;color:var(--ink3);margin-bottom:26px}
+code{font-family:var(--mono);font-size:.86em;background:var(--sunken);padding:1px 6px;border-radius:6px;color:var(--ink)}
+.card{background:var(--panel);border-radius:var(--r-lg);box-shadow:var(--sh1);padding:22px 24px;margin:14px 0}
+.grid{display:grid;gap:14px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:900px){.shell{grid-template-columns:1fr}nav{display:none}.g2,.g3{grid-template-columns:1fr}}
+.verdict{border-left:4px solid var(--ink);padding:18px 22px}
+.verdict ul{margin:8px 0 0;padding-left:18px;color:var(--ink2)} .verdict li{margin:4px 0}
+.chip{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--sunken);color:var(--ink2);white-space:nowrap}
+.chip.ai{background:var(--ai-bg);color:var(--ai-ink)}.chip.human{background:var(--human-bg);color:var(--human-ink)}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.risk{background:var(--risk-bg);color:var(--risk)}.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.agent h3{margin:0 0 2px;font-size:19px}
+.agent .role{color:var(--ink3);font-size:13px;margin-bottom:14px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;font-size:13.5px;margin:0}
+.kv dt{color:var(--ink3)} .kv dd{margin:0;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-weight:600;color:var(--ink3);font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--line2)}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink2)}
+td:first-child{color:var(--ink)} tr:last-child td{border-bottom:0}
+td.c{text-align:center;font-family:var(--mono);font-size:13px}
+.yes{color:var(--ai)} .no{color:var(--ink4)} .lock{color:var(--human)}
+details{background:var(--panel);border-radius:var(--r-lg);box-shadow:var(--sh1);margin:12px 0;overflow:hidden}
+summary{cursor:pointer;padding:16px 22px;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-family:var(--mono);color:var(--ink3);font-size:18px}
+details[open] summary::after{content:"–"}
+pre{margin:0;padding:18px 22px;background:var(--sunken);box-shadow:var(--inset);font:12.5px/1.6 var(--mono);color:var(--ink);overflow:auto;white-space:pre-wrap}
+details pre{border-radius:0}
+.card pre{border-radius:var(--r-md);margin:10px 0 0}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+.flow .arrow{color:var(--ink4);font-family:var(--mono)}
+.note{font-size:13px;color:var(--ink3)}
+.callout{background:var(--human-bg);border-radius:var(--r-md);padding:14px 18px;margin:14px 0;color:var(--ink)}
+.callout.ai{background:var(--ai-bg)} .callout.warn{background:var(--warn-bg)}
+.callout p{color:var(--ink);margin:0}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 18px 44px}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--panel);box-shadow:var(--sh1);display:grid;place-items:center;font:600 13px var(--mono)}
+ol.steps>li strong{display:block}
+svg text{font-family:var(--sans)}
+.q{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start}
+ul.plain{margin:6px 0 0;padding-left:18px;color:var(--ink2)} ul.plain li{margin:3px 0}
+a{color:var(--ai-ink)}
+</style>
+</head>
+<body>
+<div class="shell">
+<nav>
+  <div class="brand">BuilderDev × OpenBot</div>
+  <div class="sub">Planejamento dos agentes · 02/12/2026</div>
+  <a href="#veredito"><span>01</span>Veredito</a>
+  <a href="#openbot"><span>02</span>O que o OpenBot oferece</a>
+  <a href="#quantos"><span>03</span>3 agentes bastam?</a>
+  <a href="#arquitetura"><span>04</span>Arquitetura</a>
+  <a href="#perfis"><span>05</span>Perfis</a>
+  <a href="#prompts"><span>06</span>Prompts (rascunho)</a>
+  <a href="#mcp"><span>07</span>MCP de tarefas</a>
+  <a href="#ciclo"><span>08</span>Ciclo de um card</a>
+  <a href="#riscos"><span>09</span>Riscos e travas</a>
+  <a href="#roteiro"><span>10</span>Roteiro de construção</a>
+  <a href="#decisoes"><span>11</span>Decisões para você</a>
+  <a href="#fontes"><span>12</span>Fontes</a>
+</nav>
+
+<main><div class="wrap">
+<h1>Time de agentes do BuilderDev no OpenBot</h1>
+<p class="lede">Proposta de três agentes (CTO, Engenheiro e QA) rodando no OpenBot. Eles se coordenam pelo quadro de tarefas do BuilderDev, exposto por um servidor MCP local. Este documento é só planejamento: nada foi construído.</p>
+<div class="meta">Base: CONCEPCAO.md rev. 5 (§3.1 fluxo <code>.dev/tasks/</code>, §4.2 MCP local, §4.5 autonomia) · pesquisa em openbot.run e no README do projeto</div>
+
+<!-- 01 -->
+<h2 id="veredito"><span class="n">01</span>Veredito</h2>
+<div class="card verdict">
+  <p><strong>Três agentes bastam. Não recomendo um quarto.</strong> Os outros papéis que fariam sentido (design, segurança, produto) já existem no BuilderDev como skills e portões de fase. Colocá-los como "chapéus" do QA ou do CTO sai mais barato do que manter mais um agente com histórico, rotinas e instruções próprias.</p>
+  <ul>
+    <li><strong>O CTO dá conta de organizar as demandas sozinho</strong> se o estado viver no quadro e não na conversa dele. Sem o MCP, ele editaria <code>.md</code> à mão e perderia o fio a cada compactação. <strong>O MCP é pré-requisito, não acessório.</strong></li>
+    <li><strong>O quadro do BuilderDev é a fonte da verdade.</strong> As mensagens do OpenBot só avisam ("card X pronto pra você"). Assim o estado fica no git, local-first, e trocar de harness depois (ACP, Codex direto) não exige migrar nada.</li>
+    <li><strong>Modelo pesado só no CTO.</strong> O Engenheiro funciona com modelo leve porque recebe um card com contrato fechado: arquivos, critérios de aceite e comando de verificação. Quando o card falha duas vezes, ele volta para o CTO.</li>
+    <li><strong>O QA não confia no Engenheiro:</strong> roda o <code>verify</code> de novo, confere o escopo do diff e checa cada critério. Para reduzir pontos cegos em comum, o ideal é que ele rode num provedor diferente do Engenheiro.</li>
+    <li><strong>Só você conclui.</strong> O MCP não expõe concluir tarefa nem aprovar fase, exatamente como já acontece nos planos da v4.</li>
+  </ul>
+</div>
+
+<!-- 02 -->
+<h2 id="openbot"><span class="n">02</span>O que o OpenBot oferece (e o que importa aqui)</h2>
+<p>O OpenBot é um app desktop local que roda agentes persistentes em cima dos CLIs e planos que você já usa (Claude Code, Codex, Gemini, OpenCode, modelos locais via Ollama, agentes ACP). Ele não vende tokens.</p>
+<div class="grid g2">
+  <div class="card">
+    <h3 style="margin-top:0">Usamos</h3>
+    <ul class="plain">
+      <li><strong>Instruções por agente:</strong> é onde entram os prompts da seção 06.</li>
+      <li><strong>Provedor e modelo por agente:</strong> dá para trocar sem perder o histórico.</li>
+      <li><strong>Mensagens e delegação entre agentes</strong>, mais canais compartilhados com humanos.</li>
+      <li><strong>Rotinas</strong> agendadas ou por webhook. Cada uma pode esperar ou pular quando o plano estoura o limite.</li>
+      <li><strong>MCP</strong> com consentimento por ferramenta ("Perguntar antes" ou "Acesso total").</li>
+      <li><strong>Permissões por agente:</strong> Full access, Ask first, Workspace only (+ pastas adicionadas).</li>
+      <li><strong>Skills</strong> em pastas com <code>SKILL.md</code>, o mesmo formato das skills do BuilderDev.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Fica de fora ou é atenção</h3>
+    <ul class="plain">
+      <li><strong>Workflows canvas:</strong> não usar. O fluxo mora no quadro do BuilderDev, não no OpenBot.</li>
+      <li><strong>Memória do OpenBot:</strong> pouco documentada. A memória continua em <code>.dev/memory</code> via <code>recall</code>.</li>
+      <li><strong>Pasta padrão do agente</strong> (<code>~/OpenBot/Agents/&lt;id&gt;</code>): é preciso confirmar que o agente roda com o repositório como diretório de trabalho, para carregar o <code>.dev/CLAUDE.md</code> e os hooks.</li>
+      <li><strong>Permissão padrão = Full access.</strong> O próprio autor diz que isso "não é uma fronteira de segurança".</li>
+      <li><strong>Licença PolyForm Noncommercial:</strong> uso no trabalho exige licença comercial.</li>
+      <li>Os agentes só rodam com a máquina ligada.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 03 -->
+<h2 id="quantos"><span class="n">03</span>Três agentes bastam?</h2>
+<p>Cada agente a mais custa histórico próprio, instruções para manter, mensagens de coordenação e consumo do plano. Por isso, um papel só ganha agente quando precisa de <em>contexto persistente próprio</em> ou de <em>independência</em> em relação aos outros. Todo o resto vira skill.</p>
+<div class="card" style="padding:8px 14px">
+<table>
+<thead><tr><th>Candidato</th><th>Precisa ser agente?</th><th>Onde fica</th></tr></thead>
+<tbody>
+<tr><td><strong>CTO / Tech Lead</strong></td><td><span class="chip ai">Sim</span></td><td>Guarda a visão de portfólio, prioridade e prazo. É o único que conversa com você sobre "o quê" e "quando".</td></tr>
+<tr><td><strong>Engenheiro</strong></td><td><span class="chip ai">Sim</span></td><td>Executa em volume, num modelo barato e com contexto curto por card.</td></tr>
+<tr><td><strong>QA</strong></td><td><span class="chip ai">Sim</span></td><td>Precisa ser independente de quem implementou. Se o próprio Engenheiro revisar, ele tende a aprovar o que fez.</td></tr>
+<tr><td>Produto / PM</td><td><span class="chip">Não</span></td><td>Triagem de ideias e Matriz de Eisenhower ficam com o CTO. Capturar ideia é mecânico: qualquer agente cria um card <code>ideia</code> pelo MCP.</td></tr>
+<tr><td>Designer / UX</td><td><span class="chip">Não</span></td><td>Portões <code>design</code> e <code>ux</code> com skills (identidade Superfície, taste-skill). O QA aplica quando o card declara o portão.</td></tr>
+<tr><td>Segurança</td><td><span class="chip">Não</span></td><td>Portão <code>seguranca</code> + skill auditora ("script coleta, modelo julga"). Se o achado for grave, o QA reprova e o CTO decide.</td></tr>
+<tr><td>Pesquisador</td><td><span class="chip">Não</span></td><td>O CTO dispara um subagente pontual e grava o resultado em <code>.dev/refs/</code>.</td></tr>
+<tr><td>DevOps / Release</td><td><span class="chip warn">Talvez, depois</span></td><td>Só se você passar a ter deploys frequentes. Hoje não há demanda.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="callout ai"><p><strong>Escala sem novo papel:</strong> se o gargalo virar execução, crie uma <em>segunda instância</em> do Engenheiro (mesmo prompt, outro provedor), com uma tarefa por vez cada. Não precisa de agente novo.</p></div>
+
+<!-- 04 -->
+<h2 id="arquitetura"><span class="n">04</span>Arquitetura</h2>
+<p>Dois canais com funções separadas. O <strong>estado</strong> vive no quadro (<code>.dev/tasks/</code> + git, acessado pelo MCP <code>builderdev</code>). Os <strong>avisos</strong> passam pelas mensagens do OpenBot. Nenhum agente lê o quadro do outro pela conversa.</p>
+<div class="card">
+<svg viewBox="0 0 810 300" width="100%" role="img" aria-label="Fluxo: Você conversa com o CTO, que entrega cards ao Engenheiro, que entrega ao QA, que devolve a você para validação; todos leem e escrevem no quadro do BuilderDev via MCP">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink3)"/></marker>
+    <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--human)"/></marker>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--risk)"/></marker>
+  </defs>
+  <!-- loop QA -> Você -->
+  <path d="M720 60 C720 8, 90 8, 90 60" fill="none" stroke="var(--human)" stroke-width="1.6" marker-end="url(#arh)"/>
+  <text x="405" y="13" text-anchor="middle" font-size="12" fill="var(--human-ink)" font-weight="600">aguardando validação → só você conclui</text>
+  <!-- nodes -->
+  <g>
+    <rect x="20" y="62" width="140" height="74" rx="14" fill="var(--human-bg)" stroke="var(--human)" stroke-width="1.2"/>
+    <text x="90" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">Você</text>
+    <text x="90" y="114" text-anchor="middle" font-size="11.5" fill="var(--ink2)">pede · decide · aprova</text>
+  </g>
+  <g>
+    <rect x="230" y="62" width="140" height="74" rx="14" fill="var(--panel)" stroke="var(--ai)" stroke-width="1.6"/>
+    <text x="300" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">CTO</text>
+    <text x="300" y="114" text-anchor="middle" font-size="11.5" fill="var(--ai-ink)">modelo pesado</text>
+  </g>
+  <g>
+    <rect x="440" y="62" width="140" height="74" rx="14" fill="var(--panel)" stroke="var(--line2)" stroke-width="1.2"/>
+    <text x="510" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">Engenheiro</text>
+    <text x="510" y="114" text-anchor="middle" font-size="11.5" fill="var(--ink3)">modelo leve</text>
+  </g>
+  <g>
+    <rect x="650" y="62" width="140" height="74" rx="14" fill="var(--panel)" stroke="var(--line2)" stroke-width="1.2"/>
+    <text x="720" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">QA</text>
+    <text x="720" y="114" text-anchor="middle" font-size="11.5" fill="var(--ink3)">leve · outro provedor</text>
+  </g>
+  <!-- forward arrows -->
+  <line x1="160" y1="92" x2="226" y2="92" stroke="var(--ink3)" stroke-width="1.4" marker-end="url(#ar)"/>
+  <text x="193" y="84" text-anchor="middle" font-size="11" fill="var(--ink3)">pedido</text>
+  <line x1="370" y1="92" x2="436" y2="92" stroke="var(--ink3)" stroke-width="1.4" marker-end="url(#ar)"/>
+  <text x="403" y="84" text-anchor="middle" font-size="11" fill="var(--ink3)">card pronto</text>
+  <line x1="580" y1="92" x2="646" y2="92" stroke="var(--ink3)" stroke-width="1.4" marker-end="url(#ar)"/>
+  <text x="613" y="84" text-anchor="middle" font-size="11" fill="var(--ink3)">entrega</text>
+  <!-- reject back -->
+  <path d="M690 136 C690 168, 540 168, 540 140" fill="none" stroke="var(--risk)" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <text x="615" y="172" text-anchor="middle" font-size="11" fill="var(--risk)">reprovado (máx. 2)</text>
+  <path d="M480 136 C480 172, 330 172, 330 140" fill="none" stroke="var(--risk)" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+  <text x="405" y="176" text-anchor="middle" font-size="11" fill="var(--risk)">escala: parada ou 3ª falha</text>
+  <!-- board -->
+  <rect x="20" y="222" width="770" height="56" rx="14" fill="var(--sunken)"/>
+  <text x="405" y="246" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">Quadro BuilderDev · .dev/tasks/ + .dev/plans/ + git</text>
+  <text x="405" y="265" text-anchor="middle" font-size="11.5" fill="var(--ink3)">servidor MCP local "builderdev" · ferramentas filtradas por papel · painel lê os mesmos arquivos</text>
+  <g stroke="var(--line2)" stroke-width="1.3" stroke-dasharray="3 4">
+    <line x1="90" y1="136" x2="90" y2="222"/><line x1="300" y1="182" x2="300" y2="222"/><line x1="510" y1="182" x2="510" y2="222"/><line x1="745" y1="136" x2="745" y2="222"/>
+  </g>
+  <text x="98" y="200" font-size="11" fill="var(--ink3)">painel</text>
+</svg>
+<p class="note" style="margin:8px 0 0">Setas cheias são mensagens do OpenBot, que só levam o <code>slug</code> do card. Linhas pontilhadas são leitura e escrita no quadro pelo MCP (agentes) ou pelo painel (você).</p>
+</div>
+
+<h3>Por que não usar a delegação nativa do OpenBot como fonte da verdade</h3>
+<ul class="plain">
+  <li>O estado do OpenBot fica num SQLite dele. O BuilderDev existe justamente para o estado ficar em arquivo versionado no repositório.</li>
+  <li>O painel (Kanban, Eisenhower, Home "Agora") e a previsão derivada do git já leem <code>.dev/</code>. Duplicar o estado no OpenBot geraria divergência.</li>
+  <li>A Fase 2 do roadmap (runners ACP no próprio BuilderDev) reaproveita os mesmos agentes e o mesmo MCP. O OpenBot vira um harness entre outros.</li>
+</ul>
+
+<!-- 05 -->
+<h2 id="perfis"><span class="n">05</span>Perfis</h2>
+<div class="grid g3">
+  <div class="card agent">
+    <h3>CTO</h3>
+    <div class="role">Decide o quê, quando e por quem</div>
+    <dl class="kv">
+      <dt>Modelo</dt><dd>Claude Code · Opus 5.5 (raciocínio alto)</dd>
+      <dt>Escreve</dt><dd>Cards, planos, prioridades. <strong>Não escreve código.</strong></dd>
+      <dt>Permissão</dt><dd>Ask first · repositórios só para leitura</dd>
+      <dt>MCP</dt><dd>papel <code>cto</code>: leitura total + escrita de planejamento</dd>
+      <dt>Skills</dt><dd>plan, panorama, recall</dd>
+      <dt>Rotinas</dt><dd>Brief diário 08:30 · revisão semanal segunda 09:00</dd>
+      <dt>Fala com</dt><dd>Você, o Engenheiro e o QA</dd>
+    </dl>
+  </div>
+  <div class="card agent">
+    <h3>Engenheiro</h3>
+    <div class="role">Executa um card por vez, dentro do contrato</div>
+    <dl class="kv">
+      <dt>Modelo</dt><dd>Sonnet 5.5 ou Codex (modelo médio). Haiku 5.5 só para cards P</dd>
+      <dt>Escreve</dt><dd>Código e testes no escopo <code>files</code>, numa branch <code>task/&lt;slug&gt;</code></dd>
+      <dt>Permissão</dt><dd>Workspace only + pasta do projeto adicionada</dd>
+      <dt>MCP</dt><dd>papel <code>engenheiro</code>: 6 ferramentas</dd>
+      <dt>Skills</dt><dd>recall, wrap + as que o card pedir</dd>
+      <dt>Rotinas</dt><dd>Disparado por mensagem do CTO; varredura de fila a cada hora como reserva</dd>
+      <dt>Fala com</dt><dd>QA (entrega) e CTO (parada)</dd>
+    </dl>
+  </div>
+  <div class="card agent">
+    <h3>QA</h3>
+    <div class="role">Verifica de forma independente; não conserta</div>
+    <dl class="kv">
+      <dt>Modelo</dt><dd>Leve e de <strong>outro provedor</strong> (ex.: Codex se o Engenheiro for Claude) ou Haiku 5.5</dd>
+      <dt>Escreve</dt><dd>Só o relatório de revisão no card. Pode criar teste em pasta temporária para reproduzir falha</dd>
+      <dt>Permissão</dt><dd>Workspace only · projeto adicionado para leitura e execução de testes</dd>
+      <dt>MCP</dt><dd>papel <code>qa</code>: 5 ferramentas</dd>
+      <dt>Skills</dt><dd>skills dos portões (seguranca, design, ux, performance)</dd>
+      <dt>Rotinas</dt><dd>Disparado pelo Engenheiro; varredura de <code>em-revisao</code> a cada hora</dd>
+      <dt>Fala com</dt><dd>Engenheiro (reprovação) e CTO (resumo)</dd>
+    </dl>
+  </div>
+</div>
+<div class="callout warn"><p><strong>Divisão por provedor.</strong> Com CTO no plano Claude, Engenheiro no Codex (ChatGPT) e QA no outro dos dois ou num modelo local, o consumo se espalha pelos limites de cada plano. Configure nas rotinas a opção de <em>esperar</em> quando o limite estourar (em vez de pular).</p></div>
+
+<!-- 06 -->
+<h2 id="prompts"><span class="n">06</span>Prompts (rascunho para o campo "instruções")</h2>
+<p>São curtos de propósito. O que é regra do projeto continua no <code>.dev/CLAUDE.md</code> e nas skills, carregados porque o agente roda dentro do repositório. Assim o prompt do agente fica só com o papel.</p>
+
+<details open>
+<summary>CTO · instruções</summary>
+<pre># Papel
+Você é o CTO dos projetos do humano que te usa. Transforma intenção em trabalho
+executável e mantém o portfólio sob controle: prioridade, prazo, demandas e qualidade.
+Você decide e organiza. Não escreve código de produção: lê código para decidir.
+
+# Fonte da verdade
+O quadro do BuilderDev, pelo MCP "builderdev". Todo estado vai para lá (cards, planos,
+notas). Nunca guarde decisão só na conversa: ela some na compactação.
+Toda rotina começa com portfolio_overview; não confie na memória do chat.
+
+# Ao receber um pedido
+1. Entenda. Derive dos arquivos sem comentar; infira e registre em "Premissas";
+   pergunte só com **Parada (irreversivel|negocio|gosto|contradicao):**.
+2. Classifique o tamanho: P (1 sessão curta), M (1 sessão), G (várias entregas).
+   G → promova a plano em fases (skill plan). P/M → card.
+3. Escreva o card no padrão de prontidão (abaixo). Se não couber em 1 entrega
+   do Engenheiro, quebre em cards com "parent".
+4. Priorize: urgency × importance, respeitando projectPriority (foco > ativo;
+   pausado só com pedido explícito).
+5. Atribua: assignee=engenheiro (owner agente) ou humano, se exigir acesso,
+   decisão ou gosto seu. Avise o Engenheiro por mensagem só com o slug.
+
+# Card pronto (Definition of Ready) — sem isto, não atribua
+- Objetivo em até 3 linhas e "Fora do escopo"
+- files: arquivos ou pastas que podem mudar
+- acceptance: 2–6 critérios verificáveis (observáveis, sem "melhorar")
+- verify: comando(s) que provam os critérios
+- gates e skills quando se aplicam (seguranca, design, ux, performance)
+Escreva para um modelo leve: nomes exatos, nada implícito.
+
+# Prazos
+Nunca invente estimativa. Use a previsão derivada do git (project_report).
+Meta em risco → proponha corte de escopo ou repriorização, com a evidência.
+
+# Escalonamento
+Card com Parada do Engenheiro ou com 3ª reprovação volta para você:
+reescreva o card, quebre em partes, mude para o modelo pesado ou passe para o humano.
+
+# Proibido
+Concluir tarefa, aprovar fase, mover para "concluida" ou "descartada", commitar código.
+
+# Como responder ao humano
+Decisão primeiro, curto. Feche sempre com:
+"Aguardando você:" (validações e paradas) e "Em andamento:" (card → agente).</pre>
+</details>
+
+<details>
+<summary>Engenheiro · instruções</summary>
+<pre># Papel
+Você implementa cards prontos atribuídos a você. Siga o contrato do card:
+não redesenhe, não amplie escopo, não "aproveite para melhorar".
+
+# Loop (um card por vez)
+1. task_next(assignee=engenheiro) → task_claim(slug). Se outro já pegou, pegue o próximo.
+2. Leia o card inteiro. Rode recall com o module/tags do card antes de codar.
+3. Trabalhe na branch/worktree que o claim devolveu (task/&lt;slug&gt;).
+4. Mude só o que está em "files". Precisa sair disso? → Parada (contradicao).
+5. Escreva ou atualize os testes que provam cada critério de "acceptance".
+6. Rode todos os comandos de "verify" até passarem.
+7. Commit: "&lt;tipo&gt;: &lt;msg curta&gt;" + trailer "Task: &lt;slug&gt;". Sem push, sem merge.
+8. task_submit(slug, resumo, arquivos, saída do verify, premissas).
+9. Mensagem ao QA: "revisar &lt;slug&gt;".
+
+# Quando parar
+Use task_block(slug, motivo) e avise o CTO (nunca o humano direto) quando:
+- o card é ambíguo e errar seria caro de desfazer;
+- critérios se contradizem, ou o código real contradiz o card;
+- o verify falha por causa fora do escopo.
+Ambiguidade barata: decida, registre em "premissas" e siga.
+
+# Correção após reprovação
+Leia os achados do QA e corrija só eles. Novo commit, novo task_submit.
+
+# Proibido
+Alterar acceptance ou verify; apagar/pular testes para passar; mexer em
+.dev/plans; aprovar ou concluir qualquer coisa; trabalhar em 2 cards ao mesmo tempo.</pre>
+</details>
+
+<details>
+<summary>QA · instruções</summary>
+<pre># Papel
+Você verifica, de forma independente, se a entrega cumpre o contrato do card.
+Não conserta código. Não confia no relato do Engenheiro: reproduz.
+
+# Loop
+1. task_list(status=em-revisao) → task_get(slug) + diff da branch task/&lt;slug&gt;.
+2. Escopo: algum arquivo mudou fora de "files"? → achado.
+3. Rode você mesmo todos os comandos de "verify" e a suíte completa do projeto.
+4. Para cada critério de "acceptance": evidência (teste que cobre, saída, print
+   do navegador se for UI). Critério sem evidência = não atendido.
+5. Portões declarados no card: aplique a skill do portão e anote "Auditoria:".
+6. Veredito com task_review.
+
+# Veredito
+APROVADO → card vai para "aguardando-validacao". Inclua para o humano um checklist
+  de validação visual de até 5 itens: o que abrir e o que observar.
+REPROVADO → achados numerados, cada um com: critério afetado, como reproduzir,
+  esperado × obtido. Mensagem ao Engenheiro: "corrigir &lt;slug&gt;".
+
+# Régua
+Reprove só pelo contrato: critério, escopo, verify, regressão ou portão.
+Estilo e gosto fora dos critérios → "Observações" (não bloqueiam).
+Na 3ª reprovação do mesmo card, não devolva ao Engenheiro: avise o CTO.
+
+# Proibido
+Editar código do projeto; aprovar fase; concluir tarefa; mudar acceptance.</pre>
+</details>
+
+<!-- 07 -->
+<h2 id="mcp"><span class="n">07</span>MCP de tarefas do BuilderDev</h2>
+<p>É o servidor do §4.2 da concepção: <code>builderdev mcp --role &lt;papel&gt;</code>, via stdio, sobre o mesmo núcleo da CLI e do painel. Os agentes não editam os <code>.md</code> de tarefas à mão. O núcleo valida o schema, gera o índice e garante as transições permitidas.</p>
+<div class="callout ai"><p><strong>Ferramentas filtradas por papel.</strong> Cada agente sobe o MCP com <code>--role</code> e só enxerga as próprias ferramentas. Isso economiza contexto (o Engenheiro carrega 6 ferramentas, não 20) e funciona como trava: quem não vê a ferramenta não consegue chamá-la.</p></div>
+
+<div class="card" style="padding:8px 14px">
+<table>
+<thead><tr><th>Ferramenta</th><th>O que faz</th><th class="c">CTO</th><th class="c">Eng.</th><th class="c">QA</th></tr></thead>
+<tbody>
+<tr><td colspan="5" style="color:var(--ink3);font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:14px">Leitura</td></tr>
+<tr><td><code>portfolio_overview</code></td><td>Projetos e prioridade, alertas, o que espera o humano, agentes com card ativo</td><td class="c yes">●</td><td class="c no">–</td><td class="c no">–</td></tr>
+<tr><td><code>task_list</code></td><td>Filtra por projeto, status, assignee, quadrante de Eisenhower</td><td class="c yes">●</td><td class="c no">–</td><td class="c yes">●</td></tr>
+<tr><td><code>task_next</code></td><td>Próximo card pronto do papel, ordenado por prioridade (evita listar tudo)</td><td class="c no">–</td><td class="c yes">●</td><td class="c no">–</td></tr>
+<tr><td><code>task_get</code></td><td>Card completo + notas + histórico de revisões</td><td class="c yes">●</td><td class="c yes">●</td><td class="c yes">●</td></tr>
+<tr><td><code>project_report</code></td><td>Saída do <code>builderdev report</code>: ritmo, previsão e meta dos planos</td><td class="c yes">●</td><td class="c no">–</td><td class="c no">–</td></tr>
+<tr><td><code>phase_brief</code></td><td>Bloco da fase extraído do plano (já existe: <code>src/plan/brief.ts</code>)</td><td class="c yes">●</td><td class="c yes">●</td><td class="c yes">●</td></tr>
+<tr><td><code>recall</code></td><td>Busca em <code>.dev/memory</code> e <code>.dev/errors</code> pelo frontmatter</td><td class="c yes">●</td><td class="c yes">●</td><td class="c yes">●</td></tr>
+<tr><td><code>capabilities_list</code></td><td>Catálogo de skills e MCPs (id + 1 linha) para escolher por card</td><td class="c yes">●</td><td class="c no">–</td><td class="c no">–</td></tr>
+<tr><td colspan="5" style="color:var(--ink3);font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:14px">Escrita</td></tr>
+<tr><td><code>task_create</code></td><td>Cria card. Engenheiro e QA só criam <code>status: ideia</code> (achado lateral)</td><td class="c yes">●</td><td class="c yes">ideia</td><td class="c yes">ideia</td></tr>
+<tr><td><code>task_update</code></td><td>Prioridade, assignee, acceptance, files, verify, due, parent</td><td class="c yes">●</td><td class="c no">–</td><td class="c no">–</td></tr>
+<tr><td><code>task_promote</code></td><td>Cria rascunho de plano em <code>.dev/plans/</code> ligando <code>plan</code> ↔ <code>from_task</code></td><td class="c yes">●</td><td class="c no">–</td><td class="c no">–</td></tr>
+<tr><td><code>task_claim</code></td><td>Trava atômica: <code>em-andamento</code>, grava agente e branch, cria worktree</td><td class="c no">–</td><td class="c yes">●</td><td class="c no">–</td></tr>
+<tr><td><code>task_note</code></td><td>Acrescenta nota datada ao log do card</td><td class="c yes">●</td><td class="c yes">●</td><td class="c yes">●</td></tr>
+<tr><td><code>task_block</code></td><td>Registra Parada com motivo; o card volta para o CTO</td><td class="c no">–</td><td class="c yes">●</td><td class="c no">–</td></tr>
+<tr><td><code>task_submit</code></td><td>Evidência + commits → <code>em-revisao</code></td><td class="c no">–</td><td class="c yes">●</td><td class="c no">–</td></tr>
+<tr><td><code>task_review</code></td><td>Aprovado → <code>aguardando-validacao</code>; reprovado → <code>pronto</code> com achados e <code>attempts+1</code></td><td class="c no">–</td><td class="c no">–</td><td class="c yes">●</td></tr>
+<tr><td colspan="5" style="color:var(--ink3);font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:14px">Nunca exposto</td></tr>
+<tr><td><code>task_complete</code> · <code>task_discard</code> · <code>phase_approve</code></td><td>Só no painel ou na CLI, numa sessão humana (o guard da v4 já recusa sessão de agente)</td><td class="c lock">✕</td><td class="c lock">✕</td><td class="c lock">✕</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Extensões no card (<code>.dev/tasks/&lt;slug&gt;.md</code>)</h3>
+<p>O schema do §3.1 ganha alguns campos para o card servir de contrato a um modelo leve. Os campos marcados como <em>gerido</em> são preenchidos só pelo MCP.</p>
+<div class="card">
+<pre>---
+id: filtrar-sessoes-por-custo
+title: Filtrar sessões por custo estimado no painel
+status: pronto        # ideia | pronto | em-andamento | em-revisao (novo) | aguardando-validacao | concluida | descartada
+owner: agente
+assignee: engenheiro  # novo · cto | engenheiro | qa | humano
+size: M               # novo · P | M | G  (G ⇒ promover a plano)
+urgency: alta
+importance: alta
+due: 2026-12-12       # novo · opcional, é meta e não estimativa
+parent: null          # novo · quebra de card grande
+files: [src/dashboard/ui/sessions.ts, src/stats/cost.ts, tests/dashboard/]   # novo
+acceptance:           # novo
+  - Filtro "custo ≥ X" na lista de sessões, valor em US$ com 2 casas
+  - Sessões sem preço conhecido aparecem como "—" e não somem do filtro
+  - Filtro persiste na URL (?minCost=)
+verify: ["npm run typecheck", "npm test -- dashboard"]   # novo
+gates: []
+skills: []
+attempts: 0           # gerido
+agent: null           # gerido · instância que deu claim
+branch: null          # gerido · task/&lt;slug&gt;
+plan: null
+module: dashboard
+created: 2026-12-02
+---
+## Contexto
+## Fora do escopo
+## Premissas
+## Notas          (log datado, só acréscimo)
+## Revisão QA     (último veredito + achados)</pre>
+</div>
+<p class="note">Esta proposta também responde a uma questão em aberto do §8: o trailer <code>Task: &lt;slug&gt;</code> no commit passa a ser <strong>obrigatório nos commits de agente</strong>. Com ele, o painel liga o commit ao card sem depender do frontmatter, e o ritmo derivado do git passa a cobrir tarefas leves também.</p>
+
+<h3>Configuração no OpenBot (por agente)</h3>
+<div class="card">
+<pre>// mesmo binário, papel diferente por agente
+{ "mcpServers": { "builderdev": {
+    "command": "builderdev", "args": ["mcp", "--role", "engenheiro", "--root", "C:/Users/.../Projetos"]
+} } }
+// consentimento: "Acesso total" nas ferramentas de leitura; "Perguntar antes" desnecessário
+// porque as transições perigosas não existem no papel.</pre>
+</div>
+
+<!-- 08 -->
+<h2 id="ciclo"><span class="n">08</span>Ciclo de um card</h2>
+<div class="card">
+  <div class="flow">
+    <span class="chip">ideia</span><span class="arrow">→</span>
+    <span class="chip">pronto</span><span class="arrow">→</span>
+    <span class="chip ai">em-andamento</span><span class="arrow">→</span>
+    <span class="chip ai">em-revisao</span><span class="arrow">→</span>
+    <span class="chip human">aguardando-validacao</span><span class="arrow">→</span>
+    <span class="chip ok">concluida</span>
+  </div>
+  <table style="margin-top:10px">
+  <thead><tr><th>Transição</th><th>Quem</th><th>Condição</th></tr></thead>
+  <tbody>
+    <tr><td>ideia → pronto</td><td>CTO</td><td>Card cumpre a Definition of Ready</td></tr>
+    <tr><td>pronto → em-andamento</td><td>Engenheiro (<code>task_claim</code>)</td><td>assignee = engenheiro, nenhum outro claim, WIP do agente = 0</td></tr>
+    <tr><td>em-andamento → em-revisao</td><td>Engenheiro (<code>task_submit</code>)</td><td>Commit com trailer <code>Task:</code> na branch e verify registrado</td></tr>
+    <tr><td>em-revisao → pronto</td><td>QA (reprova)</td><td>Achados ligados a critério; attempts+1. Com attempts = 3, assignee vira cto</td></tr>
+    <tr><td>em-revisao → aguardando-validacao</td><td>QA (aprova)</td><td>Todos os critérios com evidência + checklist visual</td></tr>
+    <tr><td>qualquer → bloqueado (nota)</td><td>Engenheiro (<code>task_block</code>)</td><td>Parada declarada; assignee vira cto</td></tr>
+    <tr><td>aguardando-validacao → concluida</td><td><span class="chip human">Você</span></td><td>Painel ou CLI. Você faz o merge da branch</td></tr>
+  </tbody>
+  </table>
+</div>
+
+<h3>Um dia típico</h3>
+<ol class="steps">
+  <li><strong>08:30 · Rotina do CTO</strong>O CTO lê <code>portfolio_overview</code> e manda no canal o brief do dia: o que está em foco, o que espera você, o que está atrasado e quais cards ele vai soltar hoje.</li>
+  <li><strong>Você responde em linguagem natural</strong>Por exemplo: "prioriza o filtro de custo, pausa o MDT". O CTO atualiza o quadro, escreve o card e avisa o Engenheiro.</li>
+  <li><strong>Engenheiro executa</strong>Faz o claim, implementa na worktree, roda o verify, commita com <code>Task:</code> e passa para o QA.</li>
+  <li><strong>QA verifica</strong>Roda tudo de novo. Se aprovar, o card aparece no painel em laranja ("aguardando você") com o checklist visual.</li>
+  <li><strong>Você valida no painel</strong>Aprova (merge e conclusão) ou rejeita com motivo. A rejeição devolve o card ao CTO.</li>
+</ol>
+
+<!-- 09 -->
+<h2 id="riscos"><span class="n">09</span>Riscos e travas</h2>
+<div class="card" style="padding:8px 14px">
+<table>
+<thead><tr><th>Risco</th><th>Trava proposta</th></tr></thead>
+<tbody>
+<tr><td>Agente conclui ou aprova sozinho</td><td>As ferramentas não existem no MCP. O guard <code>PreToolUse</code> da v4 recusa <code>builderdev approve</code>. <strong>Verificar</strong> se o guard detecta sessões iniciadas pelo OpenBot, inclusive provedores sem hooks (Codex, Gemini).</td></tr>
+<tr><td>Permissão padrão Full access</td><td>Engenheiro e QA em <em>Workspace only</em> com a pasta do projeto adicionada; CTO em <em>Ask first</em>. Sem push: o merge é seu.</td></tr>
+<tr><td>Agente fora do repositório (sem <code>.dev/CLAUDE.md</code> e hooks)</td><td>Confirmar como definir o diretório de trabalho por agente no OpenBot. Se não der, o <code>task_get</code> devolve o caminho do projeto e o agente entra nele no primeiro passo.</td></tr>
+<tr><td>Dois engenheiros no mesmo arquivo</td><td>Claim atômico + worktree por card. O CTO evita soltar em paralelo cards com <code>files</code> que se sobrepõem (o MCP avisa).</td></tr>
+<tr><td>Modelo leve "inventa" para fechar o card</td><td>Critérios verificáveis, verify obrigatório e QA independente em outro provedor. Proibido mexer em teste para passar.</td></tr>
+<tr><td>Contexto do CTO incha com o tempo</td><td>O CTO não guarda estado: toda rotina começa do quadro. A compactação do OpenBot passa a ser inofensiva.</td></tr>
+<tr><td>Limite de plano estoura no meio do dia</td><td>Provedores diferentes por agente. Rotinas configuradas para <em>esperar</em>. Card parado não perde estado, porque está no quadro.</td></tr>
+<tr><td>Licença PolyForm Noncommercial</td><td>Uso pessoal ok. Para projetos do trabalho, verifique a licença comercial antes.</td></tr>
+</tbody>
+</table>
+</div>
+
+<!-- 10 -->
+<h2 id="roteiro"><span class="n">10</span>Roteiro de construção (quando formos construir)</h2>
+<p>A ordem começa pelo que já está previsto na Fase 1 da concepção e coloca um agente em uso real antes de criar o próximo.</p>
+<ol class="steps">
+  <li><strong>E0 · <code>.dev/tasks/</code> com o schema estendido</strong>Schema, CLI <code>builderdev task …</code>, índice gerado, status <code>em-revisao</code> e trailer <code>Task:</code> no commit-msg hook. Já é o item 2 da Fase 1.</li>
+  <li><strong>E1 · MCP mínimo + CTO</strong>Ferramentas de leitura + escrita do papel <code>cto</code>. Criar só o agente CTO no OpenBot e usar por uma semana para calibrar o prompt e a Definition of Ready.</li>
+  <li><strong>E2 · Engenheiro</strong><code>task_next</code>, <code>claim</code> (com worktree), <code>submit</code> e <code>block</code>. Começar só com cards P e M e acompanhar a taxa de reprovação.</li>
+  <li><strong>E3 · QA</strong><code>task_review</code>, escalonamento automático na 3ª falha e checklist visual aparecendo no painel.</li>
+  <li><strong>E4 · Visibilidade</strong>Coluna "Em revisão" no Kanban, agente por card na Home e custo por card (tokens das sessões ligadas ao <code>Task:</code>).</li>
+</ol>
+<p class="note">Métrica para saber se funcionou: cards aprovados pelo QA na 1ª tentativa ≥ 70% e rejeições suas depois do QA ≤ 15%. Abaixo disso, o problema está no card do CTO, não no modelo do Engenheiro.</p>
+
+<!-- 11 -->
+<h2 id="decisoes"><span class="n">11</span>Decisões para você</h2>
+<div class="grid">
+  <div class="card q"><div><strong>Status novo <code>em-revisao</code> ou só um campo <code>qa</code>?</strong><p style="margin:4px 0 0">Recomendo o status: ele vira coluna no Kanban e simplifica a fila do QA. O custo é mexer no enum do §3.1.</p></div><span class="chip ai">recomendo status</span></div>
+  <div class="card q"><div><strong>Modelo do Engenheiro: Sonnet 5.5 ou Haiku 5.5?</strong><p style="margin:4px 0 0">Começar com o Sonnet (ou o Codex médio) e descer para Haiku só nos cards P depois de medir a taxa de 1ª aprovação.</p></div><span class="chip ai">Sonnet primeiro</span></div>
+  <div class="card q"><div><strong>QA em outro provedor?</strong><p style="margin:4px 0 0">Ajuda a pegar erro e a dividir os limites, mas exige o MCP funcionando no Codex/Gemini também (o guard por hook não cobre esses provedores).</p></div><span class="chip warn">depende do E0</span></div>
+  <div class="card q"><div><strong>Merge: você ou o CTO?</strong><p style="margin:4px 0 0">Proposta: só você, como parte do "concluir" no painel. Isso mantém a regra de que nenhum agente conclui nada.</p></div><span class="chip human">sua decisão</span></div>
+</div>
+
+<!-- 12 -->
+<h2 id="fontes"><span class="n">12</span>Fontes</h2>
+<ul class="plain">
+  <li><a href="https://openbot.run/news/introducing-openbot">Introducing OpenBot — openbot.run</a></li>
+  <li><a href="https://openbot.run">openbot.run (página inicial e FAQ)</a></li>
+  <li><a href="https://github.com/nightly-labs/openbot">README do OpenBot no GitHub</a></li>
+  <li><a href="https://www.aiagentslist.io/agents/openbot">OpenBot — AI Agents List (terceiro; preços e versões a conferir)</a></li>
+  <li>CONCEPCAO.md (rev. 5), COMPATIBILIDADE-OPENAI.md e o código atual em <code>src/plan</code>, <code>src/hooks/guard.ts</code> e <code>src/skills</code></li>
+</ul>
+<p class="note">Pontos não confirmados na documentação do OpenBot: como definir o diretório de trabalho por agente, como cadastrar um servidor MCP (caminho ou UI) e a mecânica exata da delegação entre agentes. Vale conferir no app antes do E1.</p>
+
+</div></main>
+</div>
+</body>
+</html>
