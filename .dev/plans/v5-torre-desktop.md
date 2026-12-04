@@ -287,6 +287,13 @@ Implementar o fluxo único leve em `.dev/tasks/<slug>.md` com índice gerado, CL
 - (auto) `npm test` e `node dist/cli.js lint` passando com testes negativos de agente e promoção de tarefa.
 - (humano) Criar uma tarefa via `builderdev task add` e conferir o arquivo gerado em `.dev/tasks/<slug>.md` e o `.dev/tasks/index.md`.
 
+### Resumo de passagem
+
+- **Estado do código (commits `ce7eb69`, `a39bcf1`):** Fluxo `.dev/tasks/<slug>.md` implementado em `src/tasks/` (`schema.ts`, `store.ts`, `index.ts`) com validação estrita, preservação CRLF/LF, índice `.dev/tasks/index.md`, promoção para plano válido e CLI `builderdev task` (`add`, `list`, `move`, `promote`). `src/project-meta.ts` + `src/sync.ts` persistem e preservam `projectPriority`, `goal`, `apetite`, `startedAt` em `.dev/builderdev.json`; `src/dashboard/portfolio.ts` deriva `health` e `appetite`. Rotas HTTP `/api/tasks`, `/api/projects/<p>/tasks/...` e `/api/projects/<p>/meta` ativas em `server.ts`/`write.ts` com `onWrite` atualizando a bandeja imediatamente.
+- **Decisões e armadilhas:** `validateTaskMove` aplica `assertHuman` antes das regras de fluxo (403 em sessão de agente); `guardHook` bloqueia também chamadas HTTP via shell em `/tasks/.../review`, `/tasks/batch` (archive/discard/concluida) e `/tasks/<id>` (concluida/descartada); `runTaskOp` converte `TaskParseError` e `TaskValidationError` para 422.
+- **Detalhes QA registrados:** plano com `target` futuro e `< 3` fases recebe `semmeta`; `isValidTaskUpdated` usa `Date.parse`; `promoteTask` com `module: '..'` ou título terminado em ` #`; `batch` lê `archive`/`discard` na raiz do body.
+- **Arquivos-chave:** `src/tasks/schema.ts`, `src/tasks/store.ts`, `src/tasks/index.ts`, `src/project-meta.ts`, `src/dashboard/portfolio.ts`, `src/dashboard/server.ts`, `src/dashboard/write.ts`, `src/hooks/guard.ts`.
+
 ## f4 · Quadro, lado Tarefas
 
 ### Objetivo

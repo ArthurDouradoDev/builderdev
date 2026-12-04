@@ -1,6 +1,13 @@
+import type { Task } from '../../tasks/schema';
 import type { ThemeMode, UserConfig } from '../../user-config';
 import type { Project, Scan } from '../scan';
 import { type Route, VIEW_NAME } from './router';
+
+/** Tarefa serializada pelas rotas `/api/tasks` e `/api/projects/<p>/tasks`. */
+export type TaskRecord = Omit<Task, 'path'> & {
+  project: string;
+  path?: string;
+};
 
 export type ConfigSection = 'geral' | 'runners' | 'atalhos' | 'mcp' | 'fluxo';
 
@@ -25,12 +32,14 @@ export interface PaletteEntry {
 
 export interface PaletteDataContext {
   scan: Scan | null;
+  tasks?: TaskRecord[];
   rootDir: string;
   theme: ThemeMode;
   railCollapsed: boolean;
   isDesktop: boolean;
   onNavigate: (route: Route) => void;
   onOpenCapture: () => void;
+  onOpenTask?: (task: TaskRecord) => void;
   onToggleRail: () => void;
   onCycleTheme: () => void;
   onRefresh: () => void;
@@ -205,6 +214,21 @@ export function buildPaletteEntries(ctx: PaletteDataContext): PaletteEntry[] {
         run: () => ctx.onNavigate({ view: 'plan', name: p.name, plan: plan.id, phase: null }),
       });
     }
+  }
+
+  for (const t of ctx.tasks ?? []) {
+    if (t.status === 'descartada') continue;
+    entries.push({
+      id: `task-${t.project}-${t.id}`,
+      group: 'Tarefas',
+      label: t.title,
+      sub: `${t.project} · ${t.status}`,
+      keywords: `${t.id} ${t.project} ${t.skills.join(' ')} ${t.tags.join(' ')}`,
+      run: () => {
+        if (ctx.onOpenTask) ctx.onOpenTask(t);
+        else ctx.onNavigate({ view: 'quadro' });
+      },
+    });
   }
 
   return entries;

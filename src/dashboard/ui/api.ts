@@ -1,7 +1,10 @@
+import type { ProjectMeta, ProjectPriority } from '../../project-meta';
+import type { TaskLevel, TaskOwner, TaskStatus } from '../../tasks/schema';
 import type { EditorKind, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit } from '../../user-config';
 import type { PlanView } from '../plan-view';
 import type { Scan } from '../scan';
 import type { ProjectPage } from '../server';
+import type { TaskRecord } from './shell-model';
 
 export type { Alert } from '../alerts';
 export type { ActiveNote, BuilderdevInfo, PlanSummary, VerifyRecord } from '../builderdev';
@@ -13,7 +16,56 @@ export type { PhaseStatus } from '../../plan/status';
 export type { AwaitingItem, NextItem, Project, Scan } from '../scan';
 export type { NextPhase } from '../../plan/next';
 export type { ProjectPage } from '../server';
-export type { EditorKind, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit };
+export type { EditorKind, ProjectMeta, ProjectPriority, TaskLevel, TaskOwner, TaskRecord, TaskStatus, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit };
+
+export interface CreateTaskPayload {
+  title: string;
+  id?: string;
+  status?: TaskStatus;
+  owner?: TaskOwner;
+  urgency?: TaskLevel;
+  importance?: TaskLevel;
+  module?: string | null;
+  tags?: string[];
+  skills?: string[];
+  plan?: string | null;
+  order?: number;
+  body?: string;
+}
+
+export interface UpdateTaskPayload {
+  title?: string;
+  status?: TaskStatus;
+  owner?: TaskOwner;
+  urgency?: TaskLevel;
+  importance?: TaskLevel;
+  module?: string | null;
+  tags?: string[];
+  skills?: string[];
+  order?: number | null;
+  body?: string;
+  motivo?: string;
+}
+
+export interface PromoteTaskPayload {
+  plan?: string;
+  phaseTitle?: string;
+  files?: string[];
+  verify?: string[];
+  commit_msg?: string;
+}
+
+export interface BatchTasksPayload {
+  ids: string[];
+  status?: TaskStatus;
+  owner?: TaskOwner;
+  urgency?: TaskLevel;
+  importance?: TaskLevel;
+  archive?: boolean;
+  discard?: boolean;
+  action?: 'archive' | 'discard';
+  motivo?: string;
+}
 
 /** Resposta normalizada de `GET/POST /api/config`. */
 export interface ConfigResponse {
@@ -172,4 +224,50 @@ export function saveMeta(name: string, plan: string, meta: { priority: string | 
 /** Commita só o arquivo do plano, com `docs: meta do plano <id>`. */
 export function commitMeta(name: string, plan: string): Promise<{ hash: string }> {
   return postJson(`${planPath(name, plan)}/meta/commit`, {});
+}
+
+const projectTasksPath = (project: string) => `/api/projects/${encodeURIComponent(project)}/tasks`;
+
+/** Lista tarefas de todos os projetos BuilderDev ou de um projeto específico. */
+export function fetchTasks(project?: string): Promise<{ tasks: TaskRecord[] }> {
+  const query = project ? `?project=${encodeURIComponent(project)}` : '';
+  return getJson<{ tasks: TaskRecord[] }>(`/api/tasks${query}`);
+}
+
+/** Cria uma nova tarefa em `.dev/tasks/<slug>.md`. */
+export function createTaskApi(project: string, payload: CreateTaskPayload): Promise<{ task: TaskRecord }> {
+  return postJson<{ task: TaskRecord }>(projectTasksPath(project), payload);
+}
+
+/** Atualiza campos da tarefa aplicando as regras de movimento do Quadro. */
+export function updateTaskApi(project: string, id: string, patch: UpdateTaskPayload): Promise<{ task: TaskRecord }> {
+  return postJson<{ task: TaskRecord }>(`${projectTasksPath(project)}/${encodeURIComponent(id)}`, patch);
+}
+
+/** Confere (aprova -> `concluida`) ou rejeita (com motivo -> `em-andamento`) tarefa aguardando validação. */
+export function reviewTaskApi(
+  project: string,
+  id: string,
+  action: 'approve' | 'reject',
+  motivo?: string,
+): Promise<{ task: TaskRecord }> {
+  const body = action === 'reject' ? { action, motivo: motivo ?? '' } : { action };
+  return postJson<{ task: TaskRecord }>(`${projectTasksPath(project)}/${encodeURIComponent(id)}/review`, body);
+}
+
+/** Promove a tarefa para um plano em `.dev/plans/<id>.md`. */
+export function promoteTaskApi(
+  project: string,
+  id: string,
+  opts: PromoteTaskPayload = {},
+): Promise<{ task: TaskRecord; planId: string; planPath: string }> {
+  return postJson<{ task: TaskRecord; planId: string; planPath: string }>(
+    `${projectTasksPath(project)}/${encodeURIComponent(id)}/promote`,
+    opts,
+  );
+}
+
+/** Aplica alterações em lote sobre uma lista de tarefas de um projeto. */
+export function batchTasksApi(project: string, payload: BatchTasksPayload): Promise<{ tasks: TaskRecord[] }> {
+  return postJson<{ tasks: TaskRecord[] }>(`${projectTasksPath(project)}/batch`, payload);
 }

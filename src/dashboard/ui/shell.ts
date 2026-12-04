@@ -54,6 +54,7 @@ export const PRIMARY_NAV_ITEMS: readonly NavItemSpec[] = [
 export interface ShellRenderContext {
   route: Route;
   scan: Scan | null;
+  awaitingTasksCount?: number;
   rootDir: string;
   showPaused: boolean;
   activityFilter: 'voce' | 'tudo';
@@ -128,11 +129,12 @@ export function setRailCollapsed(collapsed: boolean, persistLocal = true): void 
 
 /** Atualiza toda a casca da Torre (barra lateral, trilho, barra superior, rodapé e popover de atividade). */
 export function renderShellChrome(ctx: ShellRenderContext): void {
+  const awaitingTotal = (ctx.scan?.awaiting.length ?? 0) + (ctx.awaitingTasksCount ?? 0);
   renderWorkspaceHeader(ctx.rootDir);
-  renderPrimaryNav(ctx.route, ctx.scan);
+  renderPrimaryNav(ctx.route, awaitingTotal);
   renderSidebarProjects(ctx);
   renderBreadcrumbs(ctx.route, ctx.onNavigate);
-  renderRail(ctx);
+  renderRail(ctx, awaitingTotal);
   renderDock(ctx.scan);
   renderActivityPopover(ctx.scan, ctx.activityFilter, ctx.now, ctx.onNavigate);
 }
@@ -144,14 +146,13 @@ function renderWorkspaceHeader(rootDir: string): void {
   if (btn && rootDir) btn.title = `${rootDir} · Abrir paleta (Ctrl K)`;
 }
 
-function renderPrimaryNav(route: Route, scan: Scan | null): void {
+function renderPrimaryNav(route: Route, awaitingCount: number): void {
   const currentView = activeShellView(route);
   for (const btn of document.querySelectorAll<HTMLButtonElement>('.nav button[data-go], .side-foot .foot-btn[data-go]')) {
     const view = btn.dataset.go;
     btn.setAttribute('aria-current', view === currentView ? 'page' : 'false');
   }
 
-  const awaitingCount = scan?.awaiting.length ?? 0;
   const navCount = document.getElementById('nav-count');
   if (navCount) {
     navCount.textContent = String(awaitingCount);
@@ -237,12 +238,11 @@ function renderBreadcrumbs(route: Route, onNavigate: (route: Route) => void): vo
   crumb.replaceChildren(...nodes);
 }
 
-function renderRail(ctx: ShellRenderContext): void {
+function renderRail(ctx: ShellRenderContext, awaitingCount: number): void {
   const rail = document.getElementById('rail');
   if (!rail) return;
 
   const currentView = activeShellView(ctx.route);
-  const awaitingCount = ctx.scan?.awaiting.length ?? 0;
   const selectedName = ctx.route.view === 'project' || ctx.route.view === 'plan' ? ctx.route.name : null;
 
   const logoBtn = h(

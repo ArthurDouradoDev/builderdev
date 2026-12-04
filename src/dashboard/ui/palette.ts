@@ -1,4 +1,4 @@
-import { type Scan, type ThemeMode, desktopBridge } from './api';
+import { type Scan, type TaskRecord, type ThemeMode, desktopBridge } from './api';
 import { h } from './dom';
 import { closeOverlays, showToast } from './overlays';
 import type { Route } from './router';
@@ -6,11 +6,13 @@ import { type PaletteEntry, buildPaletteEntries, filterPaletteEntries } from './
 
 export interface PaletteContext {
   scan: Scan | null;
+  tasks: TaskRecord[];
   rootDir: string;
   theme: ThemeMode;
   railCollapsed: boolean;
   onNavigate: (route: Route) => void;
   onOpenCapture: () => void;
+  onOpenTask: (task: TaskRecord) => void;
   onToggleRail: () => void;
   onCycleTheme: () => void;
   onRefresh: () => void;

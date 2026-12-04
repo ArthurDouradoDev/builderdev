@@ -6,25 +6,29 @@ import {
   type Project,
   type ProjectPage,
   type Scan,
+  type TaskRecord,
   type ThemeMode,
   type UserConfig,
   fetchConfig,
   fetchPlan,
   fetchProject,
   fetchProjects,
+  fetchTasks,
   saveConfig,
 } from './api';
 import { renderAwaiting } from './awaiting';
+import { initCaptureModal, openCaptureModal } from './capture-modal';
 import { deadlineLine, hasAttention, hasChanges, isIdle, renderBar, renderCard, renderSkeletons } from './cards';
 import { renderConfigPage } from './config-page';
 import { formatDate, h, plural } from './dom';
 import { createIcon } from './icons';
 import { renderNext } from './next';
 import { openOnboarding, shouldShowOnboarding } from './onboarding';
-import { closeOverlays, initOverlays, openCaptureModal, showToast } from './overlays';
+import { closeOverlays, initOverlays, showToast } from './overlays';
 import { type PaletteContext, initPalette, openPalette } from './palette';
 import { renderPlanPage } from './plan-page';
 import { renderProjectPage } from './project-page';
+import { createQuadroState, readQuadroHash, renderQuadroView } from './quadro-tasks';
 import {
   type Route,
   type TorreView,
@@ -43,6 +47,7 @@ import {
   replaceRoute,
   setRailCollapsed,
 } from './shell';
+import { openReviewSequenceDrawer, openTaskDrawer } from './task-drawer';
 
 type Filter = 'todos' | 'atencao' | 'builderdev' | 'parados';
 
@@ -78,6 +83,7 @@ let scanGen = 0;
 
 const state = {
   scan: null as Scan | null,
+  tasks: [] as TaskRecord[],
   receivedAt: 0,
   loading: false,
   config: null as UserConfig | null,
@@ -88,6 +94,7 @@ const state = {
   activityFilter: 'voce' as 'voce' | 'tudo',
   filter: 'todos' as Filter,
   query: '',
+  quadro: createQuadroState(typeof window !== 'undefined' ? location.search : ''),
   gPending: false,
 };
 
@@ -111,7 +118,12 @@ function currentRootDir(): string {
 
 function activeProjectName(): string | null {
   if (route.view === 'project' || route.view === 'plan') return route.name;
+  if (route.view === 'quadro' && state.quadro.project !== 'todos') return state.quadro.project;
   return state.scan?.projects.find((p) => p.kind === 'builderdev')?.name ?? null;
+}
+
+function awaitingTasksCount(): number {
+  return state.tasks.filter((t) => t.status === 'aguardando-validacao').length;
 }
 
 function readFilterHash(): void {
@@ -400,20 +412,63 @@ function renderPlanosIndexView(): void {
   host.replaceChildren(head, list);
 }
 
-function renderPlaceholderView(view: 'quadro' | 'agentes' | 'capacidades' | 'memoria'): void {
+async function refreshTasks(alsoScan = false): Promise<void> {
+  try {
+    const res = await fetchTasks();
+    state.tasks = res.tasks;
+    renderShell();
+    if (route.view === 'quadro') renderQuadro();
+  } catch {
+    // mantém lista atual em caso de falha transitória
+  }
+  if (alsoScan) {
+    await refreshHome(true);
+  }
+}
+
+function openTaskDetail(task: TaskRecord): void {
+  openTaskDrawer(task, {
+    scan: state.scan,
+    onMutated: () => refreshTasks(true),
+    onNavigate: (next) => navigateRoute(next),
+  });
+}
+
+function openReviewSequence(): void {
+  openReviewSequenceDrawer({
+    scan: state.scan,
+    getTasks: () => state.tasks,
+    getScan: () => state.scan,
+    onMutated: () => refreshTasks(true),
+    onNavigate: (next) => navigateRoute(next),
+  });
+}
+
+function renderQuadro(): void {
+  const host = el('v-quadro');
+  if (!host) return;
+  renderQuadroView({
+    host,
+    state: state.quadro,
+    tasks: state.tasks,
+    scan: state.scan,
+    now: Date.now(),
+    onStateChange: () => renderQuadro(),
+    onMutated: () => refreshTasks(false),
+    onOpenTask: (task) => openTaskDetail(task),
+    onOpenReviewSequence: () => openReviewSequence(),
+    onOpenCapture: (defaultProj) =>
+      openCaptureModal(state.scan?.projects ?? [], defaultProj ?? activeProjectName() ?? undefined),
+    onNavigate: (next) => navigateRoute(next),
+  });
+}
+
+function renderPlaceholderView(view: 'agentes' | 'capacidades' | 'memoria'): void {
   const host = el(`v-${view}`);
   if (!host) return;
   const scan = state.scan;
 
   const specs: Record<typeof view, { title: string; subtitle: string; body: string; note: string }> = {
-    quadro: {
-      title: 'Quadro',
-      subtitle: 'Tarefas em .dev/tasks/ (KanBan, Eisenhower, Lista) e portfólio de projetos.',
-      body: scan
-        ? `${plural(scan.awaiting.length, 'entrega aguardando validação', 'entregas aguardando validação')} e ${plural(scan.next.length, 'próxima fase pronta', 'próximas fases prontas')}.`
-        : 'Aguardando leitura dos projetos.',
-      note: 'A faixa Aguardando você, KanBan, Eisenhower, Lista e Portfólio entram nas fases f4 e f5.',
-    },
     agentes: {
       title: 'Agentes',
       subtitle: 'Sessões locais, tokens gastos e supervisão de runners ACP.',
@@ -571,6 +626,7 @@ function renderShell(): void {
   renderShellChrome({
     route,
     scan: state.scan,
+    awaitingTasksCount: awaitingTasksCount(),
     rootDir: currentRootDir(),
     showPaused: state.showPaused,
     activityFilter: state.activityFilter,
@@ -605,6 +661,9 @@ function renderCurrentView(): void {
     case 'agora':
       renderAgoraView();
       break;
+    case 'quadro':
+      renderQuadro();
+      break;
     case 'carteira':
       renderCarteiraView();
       break;
@@ -614,7 +673,6 @@ function renderCurrentView(): void {
     case 'config':
       renderConfigView();
       break;
-    case 'quadro':
     case 'agentes':
     case 'capacidades':
     case 'memoria':
@@ -628,9 +686,13 @@ async function refreshHome(force = false): Promise<void> {
   const gen = ++scanGen;
   state.loading = true;
   try {
-    const nextScan = await fetchProjects();
+    const [nextScan, tasksRes] = await Promise.all([
+      fetchProjects(),
+      fetchTasks().catch(() => ({ tasks: state.tasks })),
+    ]);
     if (gen !== scanGen) return;
     state.scan = nextScan;
+    state.tasks = tasksRes.tasks;
     state.receivedAt = Date.now();
     const off = el('offline');
     if (off) off.hidden = true;
@@ -689,6 +751,8 @@ function showRoute(): void {
 
   if (route.view === 'agora' || route.view === 'carteira') {
     readFilterHash();
+  } else if (route.view === 'quadro') {
+    readQuadroHash(state.quadro, location.hash);
   }
 
   renderShell();
@@ -727,11 +791,13 @@ function cycleTheme(): void {
 function getPaletteContext(): PaletteContext {
   return {
     scan: state.scan,
+    tasks: state.tasks,
     rootDir: currentRootDir(),
     theme: state.theme,
     railCollapsed: state.railCollapsed,
     onNavigate: (next) => navigateRoute(next),
     onOpenCapture: () => openCaptureModal(state.scan?.projects ?? [], activeProjectName() ?? undefined),
+    onOpenTask: (task) => openTaskDetail(task),
     onToggleRail: () => toggleRail(),
     onCycleTheme: () => cycleTheme(),
     onRefresh: () => void refresh(),
@@ -796,6 +862,12 @@ async function loadInitialConfig(): Promise<void> {
 
 function wireEvents(): void {
   initOverlays();
+  initCaptureModal(() => ({
+    projects: state.scan?.projects ?? [],
+    onCreated: async () => {
+      await refreshTasks(false);
+    },
+  }));
   initPalette(getPaletteContext);
 
   // Delegação para botões da casca (incluindo os reconstruídos no trilho)
@@ -961,19 +1033,20 @@ function wireEvents(): void {
 
     if (k === 'r') {
       ev.preventDefault();
-      const first = state.scan?.awaiting[0];
-      if (first) {
-        navigateRoute({ view: 'plan', name: first.project, plan: first.plan, phase: first.phase });
-      } else {
-        showToast('Nenhuma entrega aguardando conferência');
-      }
+      openReviewSequence();
       return;
     }
 
     if (ev.key === '/') {
       ev.preventDefault();
       const targetInput =
-        route.view === 'agora' ? el('agora-q') : route.view === 'carteira' ? el('cart-q') : null;
+        route.view === 'quadro'
+          ? el('q-search')
+          : route.view === 'agora'
+            ? el('agora-q')
+            : route.view === 'carteira'
+              ? el('cart-q')
+              : null;
       if (targetInput) {
         targetInput.focus();
       } else {

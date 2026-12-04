@@ -1,4 +1,3 @@
-import type { Project } from './api';
 import { h } from './dom';
 import { createIcon } from './icons';
 
@@ -21,6 +20,8 @@ export interface AskOptions {
   okLabel?: string;
   cancelLabel?: string;
   input?: boolean;
+  requireInput?: boolean;
+  emptyInputMessage?: string;
   placeholder?: string;
   onConfirm: (reason: string) => void | Promise<void>;
   onCancel?: () => void;
@@ -29,6 +30,7 @@ export interface AskOptions {
 export type ContextMenuItem =
   | { type: 'label'; text: string }
   | { type: 'sep' }
+  | { type: 'quadRow'; current: 1 | 2 | 3 | 4; onSelect: (q: 1 | 2 | 3 | 4) => void }
   | { type: 'item'; label: string; hint?: string; danger?: boolean; onSelect: () => void };
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null =>
@@ -38,7 +40,12 @@ const appEl = (): HTMLElement | null => byId('app');
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let drawerCloseHook: (() => void) | null = null;
-let askState: { onConfirm: (reason: string) => void | Promise<void>; onCancel?: () => void } | null = null;
+let askState: {
+  requireInput: boolean;
+  emptyInputMessage: string;
+  onConfirm: (reason: string) => void | Promise<void>;
+  onCancel?: () => void;
+} | null = null;
 let lastFocusedBeforeOverlay: HTMLElement | null = null;
 
 function rememberFocus(): void {
@@ -85,6 +92,25 @@ export function openContextMenu(anchor: HTMLElement, items: ContextMenuItem[]): 
     ...items.map((entry) => {
       if (entry.type === 'label') return h('div', { class: 'lb' }, entry.text);
       if (entry.type === 'sep') return h('div', { class: 'sep', role: 'separator' });
+      if (entry.type === 'quadRow') {
+        const quads: readonly (1 | 2 | 3 | 4)[] = [1, 2, 3, 4];
+        return h(
+          'div',
+          { class: 'qrow', role: 'group', 'aria-label': 'Quadrante' },
+          ...quads.map((q) => {
+            const btn = h(
+              'button',
+              { type: 'button', 'data-cm-q': String(q), 'aria-pressed': String(q === entry.current) },
+              `Q${q}`,
+            );
+            btn.addEventListener('click', () => {
+              closeContextMenu();
+              entry.onSelect(q);
+            });
+            return btn;
+          }),
+        );
+      }
       const btn = h(
         'button',
         { type: 'button', class: entry.danger ? 'danger' : '', role: 'menuitem' },
@@ -181,39 +207,17 @@ export function showAsk(opts: AskOptions): void {
   input.placeholder = opts.placeholder ?? 'Motivo (vai junto para o agente)';
   input.value = '';
   box.classList.toggle('with-input', Boolean(opts.input));
-  askState = { onConfirm: opts.onConfirm, onCancel: opts.onCancel };
+  askState = {
+    requireInput: Boolean(opts.input && opts.requireInput),
+    emptyInputMessage: opts.emptyInputMessage ?? 'Informe o motivo para continuar',
+    onConfirm: opts.onConfirm,
+    onCancel: opts.onCancel,
+  };
   app.classList.add('ask-open');
 
   setTimeout(() => {
     (opts.input ? input : okBtn).focus();
   }, 20);
-}
-
-/** Abre o modal base de captura rápida (`N` / `+ Capturar`). */
-export function openCaptureModal(projects: Project[], defaultProject?: string): void {
-  const app = appEl();
-  const title = byId<HTMLInputElement>('cap-title');
-  const desc = byId<HTMLTextAreaElement>('cap-desc');
-  const proj = byId<HTMLSelectElement>('cap-proj');
-  if (!app || !title || !desc || !proj) return;
-
-  closeOverlays();
-  rememberFocus();
-
-  const bdProjects = projects.filter((p) => p.kind === 'builderdev');
-  const source = bdProjects.length ? bdProjects : projects;
-  if (source.length) {
-    proj.replaceChildren(...source.map((p) => h('option', { value: p.name }, p.name)));
-    proj.disabled = false;
-    proj.value = defaultProject && source.some((p) => p.name === defaultProject) ? defaultProject : source[0]!.name;
-  } else {
-    proj.replaceChildren(h('option', { value: '' }, 'Nenhum projeto na pasta raiz'));
-    proj.disabled = true;
-  }
-  title.value = '';
-  desc.value = '';
-  app.classList.add('cap-open');
-  setTimeout(() => title.focus(), 20);
 }
 
 export function closeCaptureModal(): void {
@@ -255,7 +259,7 @@ export function closeOverlays(): void {
   if (hadAny) restoreFocus();
 }
 
-/** Inicializa listeners compartilhados dos overlays (`scrim`, `ask`, `capture-modal`, fechamento por clique fora). */
+/** Inicializa listeners compartilhados dos overlays (`scrim`, `ask`, fechamento por clique fora). */
 export function initOverlays(): void {
   document.addEventListener('click', (ev) => {
     const target = ev.target as HTMLElement | null;
@@ -280,7 +284,13 @@ export function initOverlays(): void {
     const askBtn = target.closest<HTMLElement>('[data-ask]');
     if (askBtn && askState) {
       const choice = askBtn.dataset.ask;
-      const reason = byId<HTMLTextAreaElement>('ask-in')?.value.trim() ?? '';
+      const input = byId<HTMLTextAreaElement>('ask-in');
+      const reason = input?.value.trim() ?? '';
+      if (choice === 'yes' && askState.requireInput && !reason) {
+        showToast(askState.emptyInputMessage);
+        input?.focus();
+        return;
+      }
       const current = askState;
       askState = null;
       app?.classList.remove('ask-open');
@@ -293,33 +303,12 @@ export function initOverlays(): void {
     }
   });
 
-  const capSave = byId('cap-save');
-  const submitCapture = () => {
-    const title = byId<HTMLInputElement>('cap-title');
-    const text = title?.value.trim() ?? '';
-    if (!text) {
-      showToast('Digite um título para salvar');
-      title?.focus();
-      return;
-    }
-    closeCaptureModal();
-    showToast('Captura de tarefas (.dev/tasks/) entra na fase f4');
-  };
-  capSave?.addEventListener('click', submitCapture);
-
   document.addEventListener('keydown', (ev) => {
     const app = appEl();
     if (!app) return;
-    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
-      if (app.classList.contains('cap-open')) {
-        ev.preventDefault();
-        submitCapture();
-        return;
-      }
-      if (app.classList.contains('ask-open')) {
-        ev.preventDefault();
-        byId<HTMLButtonElement>('ask-ok')?.click();
-      }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter' && app.classList.contains('ask-open')) {
+      ev.preventDefault();
+      byId<HTMLButtonElement>('ask-ok')?.click();
     }
   });
 }
