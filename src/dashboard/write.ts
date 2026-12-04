@@ -1,13 +1,14 @@
 // Rotas de escrita do painel. O painel escreve só o que é decisão do humano, tarefas em `.dev/tasks/`, metadados de
 // portfólio em `.dev/builderdev.json` ou intenção do plano. A proteção (Host, Origin e token) fica em server.ts.
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { git, GitError, hasCommits } from '../git/log';
 import { approvePhases, assertHuman, rejectPhase } from '../plan/approve';
 import { type MetaPatch, setPlanMeta } from '../plan/edit';
 import { ProjectError, findPhase, findPlan } from '../plan/find';
+import { notePath } from '../plan/notes';
 import {
   PROJECT_PRIORITIES,
   ProjectMetaError,
@@ -89,6 +90,69 @@ class HttpError extends Error {
   }
 }
 
+/** Compara segmentos reais, não prefixos; `relative` respeita drives e caixa do Windows. */
+function inside(base: string, target: string): boolean {
+  const rel = relative(base, target);
+  return !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`);
+}
+
+/** Confere cada ancestral existente, inclusive links quebrados, antes de criar ou sobrescrever. */
+function assertContained(base: string, target: string): void {
+  let realBase: string;
+  try { realBase = realpathSync.native(base); } catch { throw new HttpError(403, 'raiz de escrita inacessível'); }
+  const rel = relative(resolve(base), resolve(target));
+  if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) throw new HttpError(403, 'destino fora do limite permitido');
+  let cursor = resolve(base);
+  for (const part of rel.split(sep).filter(Boolean)) {
+    cursor = join(cursor, part);
+    try {
+      lstatSync(cursor);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw new HttpError(403, 'destino de escrita inacessível');
+    }
+    try {
+      if (!inside(realBase, realpathSync.native(cursor))) throw new HttpError(403, 'destino fora do limite permitido');
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(403, 'link de destino inválido');
+    }
+  }
+}
+
+/** Índice e arquivos que a atualização em lote pode sobrescrever são validados antes de qualquer alteração. */
+function assertTaskTargets(project: string): void {
+  const dir = join(project, '.dev', 'tasks');
+  assertContained(project, dir);
+  assertContained(project, join(dir, 'index.md'));
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) if (name.endsWith('.md')) assertContained(project, join(dir, name));
+}
+
+/** Verifica links dentro das árvores Git onde commit-tree/update-ref podem gravar. */
+function assertGitTargets(root: string, project: string): void {
+  let realRoot: string;
+  try { realRoot = realpathSync.native(root); } catch { throw new HttpError(403, 'raiz de escrita inacessível'); }
+  const gitDir = realpathSync.native(resolve(project, git(['rev-parse', '--absolute-git-dir'], project).trim()));
+  const common = realpathSync.native(resolve(project, git(['rev-parse', '--git-common-dir'], project).trim()));
+  for (const dir of [gitDir, common]) assertContained(realRoot, dir);
+  const seen = new Set<string>();
+  const visit = (path: string): void => {
+    assertContained(realRoot, path);
+    if (!existsSync(path)) return;
+    const real = realpathSync.native(path);
+    if (seen.has(real)) return;
+    seen.add(real);
+    if (statSync(path).isDirectory()) {
+      // Arquivos regulares herdaram a contenção do diretório; só diretórios e links precisam de nova checagem.
+      for (const entry of readdirSync(path, { withFileTypes: true })) {
+        if (entry.isDirectory() || entry.isSymbolicLink()) visit(join(path, entry.name));
+      }
+    }
+  };
+  for (const path of [join(gitDir, 'HEAD'), join(gitDir, 'HEAD.lock'), join(gitDir, 'index'), join(gitDir, 'index.lock'), join(gitDir, 'BUILDERDEV_MSG'), join(gitDir, 'BUILDERDEV_INDEX'), join(gitDir, 'BUILDERDEV_INDEX.lock'), join(gitDir, 'logs'), join(gitDir, 'refs'), join(gitDir, 'objects'), join(common, 'objects'), join(common, 'refs'), join(common, 'logs'), join(common, 'packed-refs'), join(common, 'packed-refs.lock')]) visit(path);
+}
+
 /**
  * Atende um `POST` já autorizado. Devolve `null` quando `pathname` não é rota de escrita. Projeto fora da varredura,
  * plano, fase ou tarefa inexistente: 404. Transição ilegal ou estado inválido: 409. Sessão de agente: 403.
@@ -141,6 +205,8 @@ async function requireBuilderdevProject(root: string, rawName: string): Promise<
   const project = await findProject(root, name);
   if (!project) throw new HttpError(404, `projeto "${name}" não encontrado na raiz`);
   if (project.kind !== 'builderdev') throw new HttpError(404, `"${name}" não usa o BuilderDev`);
+  assertContained(root, project.path);
+  assertContained(project.path, join(project.path, '.dev'));
   return project;
 }
 
@@ -149,23 +215,29 @@ async function writePlanRoute(m: RegExpExecArray, body: unknown, ctx: WriteConte
   const planId = decodeSegment(m[2]!);
   const phaseId = m[3] === undefined ? undefined : decodeSegment(m[3]);
   if (planId === null || phaseId === null) throw new HttpError(404, 'rota inválida');
+  assertContained(project.path, join(project.path, '.dev', 'plans'));
   const entry = lookup(() => findPlan(project.path, planId));
+  assertContained(project.path, join(project.path, entry.path));
 
   if (phaseId !== undefined) {
     lookup(() => findPhase(entry, phaseId));
     const ref = `${entry.id}/${phaseId}`;
     human(m[4] === 'approve' ? 'aprovar fase' : 'rejeitar fase', ctx.env);
+    assertContained(project.path, join(project.path, '.dev', '.local', 'state.json'));
     if (m[4] === 'approve') {
+      assertGitTargets(ctx.root, project.path);
       const result = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
       return { status: 200, body: { refs: result.refs, hash: result.hash } };
     }
     const motivo = field(body, 'motivo');
     if (typeof motivo !== 'string' || !motivo.trim()) throw new HttpError(400, 'diga o motivo da rejeição');
+    assertContained(project.path, join(project.path, notePath(entry.id, phaseId)));
     const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
     return { status: 200, body: { ref: result.ref, note: result.note } };
   }
 
   if (m[6]) {
+    assertGitTargets(ctx.root, project.path);
     const hash = commitPlanFile(project.path, entry.path, `docs: meta do plano ${entry.id}`);
     return { status: 200, body: { hash } };
   }
@@ -190,6 +262,7 @@ async function writePlanRoute(m: RegExpExecArray, body: unknown, ctx: WriteConte
 
 async function writeProjectMetaRoute(rawName: string, body: unknown, ctx: WriteContext): Promise<WriteReply> {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertContained(project.path, join(project.path, '.dev', 'builderdev.json'));
   const raw = requireObject(body);
   const patch: ProjectMetaPatch = {};
   let touched = false;
@@ -230,6 +303,7 @@ async function writeProjectMetaRoute(rawName: string, body: unknown, ctx: WriteC
 
 async function writeTaskCreateRoute(rawName: string, body: unknown, ctx: WriteContext): Promise<WriteReply> {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertTaskTargets(project.path);
   const raw = requireObject(body);
 
   if (raw.title === undefined) throw new HttpError(400, 'campo "title" obrigatório');
@@ -263,6 +337,7 @@ async function writeTaskItemRoute(
   ctx: WriteContext,
 ): Promise<WriteReply> {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertTaskTargets(project.path);
   const id = decodeSegment(rawId);
   if (id === null) throw new HttpError(404, 'rota inválida');
 
@@ -285,6 +360,7 @@ async function writeTaskItemRoute(
   }
 
   if (subAction === 'promote') {
+    assertContained(project.path, join(project.path, '.dev', 'plans'));
     const raw = requireObject(body);
     const planId = raw.plan !== undefined ? requireString(raw, 'plan') : undefined;
     const phaseTitle = raw.phaseTitle !== undefined ? requireString(raw, 'phaseTitle') : undefined;
@@ -372,6 +448,7 @@ async function writeTaskItemRoute(
 
 async function writeTasksBatchRoute(rawName: string, body: unknown, ctx: WriteContext): Promise<WriteReply> {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertTaskTargets(project.path);
   const raw = requireObject(body);
 
   if (!Array.isArray(raw.ids) || !raw.ids.length) {

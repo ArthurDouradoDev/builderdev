@@ -69,4 +69,3 @@ export function renderAgoraView(host: HTMLElement, scan: Scan | null, tasks: Tas
   );
   host.replaceChildren(brief, columns);
 }
-

@@ -93,4 +93,3 @@ export function renderCarteiraView(host: HTMLElement, scan: Scan | null, tasks: 
   draw();
   host.replaceChildren(head, h('div', { class: 'inventory-toolbar' }, filters, search), result);
 }
-

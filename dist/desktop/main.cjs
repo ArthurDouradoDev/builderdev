@@ -3994,10 +3994,10 @@ var require_resolve_block_map = __commonJS({
       let offset = bm.offset;
       let commentEnd = null;
       for (const collItem of bm.items) {
-        const { start, key: key2, sep: sep2, value } = collItem;
+        const { start, key: key2, sep: sep3, value } = collItem;
         const keyProps = resolveProps.resolveProps(start, {
           indicator: "explicit-key-ind",
-          next: key2 ?? sep2?.[0],
+          next: key2 ?? sep3?.[0],
           offset,
           onError,
           parentIndent: bm.indent,
@@ -4011,7 +4011,7 @@ var require_resolve_block_map = __commonJS({
             else if ("indent" in key2 && key2.indent !== bm.indent)
               onError(offset, "BAD_INDENT", startColMsg);
           }
-          if (!keyProps.anchor && !keyProps.tag && !sep2) {
+          if (!keyProps.anchor && !keyProps.tag && !sep3) {
             commentEnd = keyProps.end;
             if (keyProps.comment) {
               if (map.comment)
@@ -4035,7 +4035,7 @@ var require_resolve_block_map = __commonJS({
         ctx.atKey = false;
         if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        const valueProps = resolveProps.resolveProps(sep2 ?? [], {
+        const valueProps = resolveProps.resolveProps(sep3 ?? [], {
           indicator: "map-value-ind",
           next: value,
           offset: keyNode.range[2],
@@ -4051,7 +4051,7 @@ var require_resolve_block_map = __commonJS({
             if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
               onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep2, null, valueProps, onError);
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep3, null, valueProps, onError);
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
@@ -4142,7 +4142,7 @@ var require_resolve_end = __commonJS({
       let comment = "";
       if (end) {
         let hasSpace = false;
-        let sep2 = "";
+        let sep3 = "";
         for (const token of end) {
           const { source, type } = token;
           switch (type) {
@@ -4156,13 +4156,13 @@ var require_resolve_end = __commonJS({
               if (!comment)
                 comment = cb;
               else
-                comment += sep2 + cb;
-              sep2 = "";
+                comment += sep3 + cb;
+              sep3 = "";
               break;
             }
             case "newline":
               if (comment)
-                sep2 += source;
+                sep3 += source;
               hasSpace = true;
               break;
             default:
@@ -4205,18 +4205,18 @@ var require_resolve_flow_collection = __commonJS({
       let offset = fc.offset + fc.start.source.length;
       for (let i = 0; i < fc.items.length; ++i) {
         const collItem = fc.items[i];
-        const { start, key: key2, sep: sep2, value } = collItem;
+        const { start, key: key2, sep: sep3, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
           indicator: "explicit-key-ind",
-          next: key2 ?? sep2?.[0],
+          next: key2 ?? sep3?.[0],
           offset,
           onError,
           parentIndent: fc.indent,
           startOnNewline: false
         });
         if (!props.found) {
-          if (!props.anchor && !props.tag && !sep2 && !value) {
+          if (!props.anchor && !props.tag && !sep3 && !value) {
             if (i === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
             else if (i < fc.items.length - 1)
@@ -4270,8 +4270,8 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap5 && !sep2 && !props.found) {
-          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
+        if (!isMap5 && !sep3 && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep3, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
           if (isBlock(value))
@@ -4283,7 +4283,7 @@ var require_resolve_flow_collection = __commonJS({
           if (isBlock(key2))
             onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
           ctx.atKey = false;
-          const valueProps = resolveProps.resolveProps(sep2 ?? [], {
+          const valueProps = resolveProps.resolveProps(sep3 ?? [], {
             flow: fcName,
             indicator: "map-value-ind",
             next: value,
@@ -4294,8 +4294,8 @@ var require_resolve_flow_collection = __commonJS({
           });
           if (valueProps.found) {
             if (!isMap5 && !props.found && ctx.options.strict) {
-              if (sep2)
-                for (const st of sep2) {
+              if (sep3)
+                for (const st of sep3) {
                   if (st === valueProps.found)
                     break;
                   if (st.type === "newline") {
@@ -4312,7 +4312,7 @@ var require_resolve_flow_collection = __commonJS({
             else
               onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep2, null, valueProps, onError) : null;
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep3, null, valueProps, onError) : null;
           if (valueNode) {
             if (isBlock(value))
               onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -4492,7 +4492,7 @@ var require_resolve_block_scalar = __commonJS({
           chompStart = i + 1;
       }
       let value = "";
-      let sep2 = "";
+      let sep3 = "";
       let prevMoreIndented = false;
       for (let i = 0; i < contentStart; ++i)
         value += lines[i][0].slice(trimIndent) + "\n";
@@ -4509,24 +4509,24 @@ var require_resolve_block_scalar = __commonJS({
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
-          value += sep2 + indent.slice(trimIndent) + content;
-          sep2 = "\n";
+          value += sep3 + indent.slice(trimIndent) + content;
+          sep3 = "\n";
         } else if (indent.length > trimIndent || content[0] === "	") {
-          if (sep2 === " ")
-            sep2 = "\n";
-          else if (!prevMoreIndented && sep2 === "\n")
-            sep2 = "\n\n";
-          value += sep2 + indent.slice(trimIndent) + content;
-          sep2 = "\n";
+          if (sep3 === " ")
+            sep3 = "\n";
+          else if (!prevMoreIndented && sep3 === "\n")
+            sep3 = "\n\n";
+          value += sep3 + indent.slice(trimIndent) + content;
+          sep3 = "\n";
           prevMoreIndented = true;
         } else if (content === "") {
-          if (sep2 === "\n")
+          if (sep3 === "\n")
             value += "\n";
           else
-            sep2 = "\n";
+            sep3 = "\n";
         } else {
-          value += sep2 + content;
-          sep2 = " ";
+          value += sep3 + content;
+          sep3 = " ";
           prevMoreIndented = false;
         }
       }
@@ -4709,25 +4709,25 @@ var require_resolve_flow_scalar = __commonJS({
         trimBoth = /^[ \t]+|[ \t]+$/g;
       }
       let res = match[1].replace(trimEnd, "");
-      let sep2 = " ";
+      let sep3 = " ";
       let pos = line.lastIndex;
       while (match = line.exec(source)) {
         const lm = match[1].replace(trimBoth, "");
         if (lm === "") {
-          if (sep2 === "\n")
-            res += sep2;
+          if (sep3 === "\n")
+            res += sep3;
           else
-            sep2 = "\n";
+            sep3 = "\n";
         } else {
-          res += sep2 + lm;
-          sep2 = " ";
+          res += sep3 + lm;
+          sep3 = " ";
         }
         pos = line.lastIndex;
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
       match = last.exec(source);
-      return res + sep2 + (match?.[1] ?? "");
+      return res + sep3 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
@@ -5537,14 +5537,14 @@ var require_cst_stringify = __commonJS({
         }
       }
     }
-    function stringifyItem({ start, key: key2, sep: sep2, value }) {
+    function stringifyItem({ start, key: key2, sep: sep3, value }) {
       let res = "";
       for (const st of start)
         res += st.source;
       if (key2)
         res += stringifyToken(key2);
-      if (sep2)
-        for (const st of sep2)
+      if (sep3)
+        for (const st of sep3)
           res += st.source;
       if (value)
         res += stringifyToken(value);
@@ -6711,18 +6711,18 @@ var require_parser = __commonJS({
         if (this.type === "map-value-ind") {
           const prev = getPrevProps(this.peek(2));
           const start = getFirstKeyStartProps(prev);
-          let sep2;
+          let sep3;
           if (scalar.end) {
-            sep2 = scalar.end;
-            sep2.push(this.sourceToken);
+            sep3 = scalar.end;
+            sep3.push(this.sourceToken);
             delete scalar.end;
           } else
-            sep2 = [this.sourceToken];
+            sep3 = [this.sourceToken];
           const map = {
             type: "block-map",
             offset: scalar.offset,
             indent: scalar.indent,
-            items: [{ start, key: scalar, sep: sep2 }]
+            items: [{ start, key: scalar, sep: sep3 }]
           };
           this.onKeyLine = true;
           this.stack[this.stack.length - 1] = map;
@@ -6875,15 +6875,15 @@ var require_parser = __commonJS({
                 } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
                   const start2 = getFirstKeyStartProps(it.start);
                   const key2 = it.key;
-                  const sep2 = it.sep;
-                  sep2.push(this.sourceToken);
+                  const sep3 = it.sep;
+                  sep3.push(this.sourceToken);
                   delete it.key;
                   delete it.sep;
                   this.stack.push({
                     type: "block-map",
                     offset: this.offset,
                     indent: this.indent,
-                    items: [{ start: start2, key: key2, sep: sep2 }]
+                    items: [{ start: start2, key: key2, sep: sep3 }]
                   });
                 } else if (start.length > 0) {
                   it.sep = it.sep.concat(start, this.sourceToken);
@@ -7077,13 +7077,13 @@ var require_parser = __commonJS({
             const prev = getPrevProps(parent);
             const start = getFirstKeyStartProps(prev);
             fixFlowSeqItems(fc);
-            const sep2 = fc.end.splice(1, fc.end.length);
-            sep2.push(this.sourceToken);
+            const sep3 = fc.end.splice(1, fc.end.length);
+            sep3.push(this.sourceToken);
             const map = {
               type: "block-map",
               offset: fc.offset,
               indent: fc.indent,
-              items: [{ start, key: fc, sep: sep2 }]
+              items: [{ start, key: fc, sep: sep3 }]
             };
             this.onKeyLine = true;
             this.stack[this.stack.length - 1] = map;
@@ -10714,6 +10714,68 @@ var HttpError = class extends Error {
   }
   status;
 };
+function inside(base, target) {
+  const rel = (0, import_node_path19.relative)(base, target);
+  return !(0, import_node_path19.isAbsolute)(rel) && rel !== ".." && !rel.startsWith(`..${import_node_path19.sep}`);
+}
+function assertContained(base, target) {
+  let realBase;
+  try {
+    realBase = import_node_fs18.realpathSync.native(base);
+  } catch {
+    throw new HttpError(403, "raiz de escrita inacess\xEDvel");
+  }
+  const rel = (0, import_node_path19.relative)((0, import_node_path19.resolve)(base), (0, import_node_path19.resolve)(target));
+  if ((0, import_node_path19.isAbsolute)(rel) || rel === ".." || rel.startsWith(`..${import_node_path19.sep}`)) throw new HttpError(403, "destino fora do limite permitido");
+  let cursor = (0, import_node_path19.resolve)(base);
+  for (const part of rel.split(import_node_path19.sep).filter(Boolean)) {
+    cursor = (0, import_node_path19.join)(cursor, part);
+    try {
+      (0, import_node_fs18.lstatSync)(cursor);
+    } catch (err) {
+      if (err.code === "ENOENT") return;
+      throw new HttpError(403, "destino de escrita inacess\xEDvel");
+    }
+    try {
+      if (!inside(realBase, import_node_fs18.realpathSync.native(cursor))) throw new HttpError(403, "destino fora do limite permitido");
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(403, "link de destino inv\xE1lido");
+    }
+  }
+}
+function assertTaskTargets(project) {
+  const dir = (0, import_node_path19.join)(project, ".dev", "tasks");
+  assertContained(project, dir);
+  assertContained(project, (0, import_node_path19.join)(dir, "index.md"));
+  if (!(0, import_node_fs18.existsSync)(dir)) return;
+  for (const name of (0, import_node_fs18.readdirSync)(dir)) if (name.endsWith(".md")) assertContained(project, (0, import_node_path19.join)(dir, name));
+}
+function assertGitTargets(root, project) {
+  let realRoot;
+  try {
+    realRoot = import_node_fs18.realpathSync.native(root);
+  } catch {
+    throw new HttpError(403, "raiz de escrita inacess\xEDvel");
+  }
+  const gitDir = import_node_fs18.realpathSync.native((0, import_node_path19.resolve)(project, git(["rev-parse", "--absolute-git-dir"], project).trim()));
+  const common = import_node_fs18.realpathSync.native((0, import_node_path19.resolve)(project, git(["rev-parse", "--git-common-dir"], project).trim()));
+  for (const dir of [gitDir, common]) assertContained(realRoot, dir);
+  const seen = /* @__PURE__ */ new Set();
+  const visit = (path) => {
+    assertContained(realRoot, path);
+    if (!(0, import_node_fs18.existsSync)(path)) return;
+    const real = import_node_fs18.realpathSync.native(path);
+    if (seen.has(real)) return;
+    seen.add(real);
+    if ((0, import_node_fs18.statSync)(path).isDirectory()) {
+      for (const entry of (0, import_node_fs18.readdirSync)(path, { withFileTypes: true })) {
+        if (entry.isDirectory() || entry.isSymbolicLink()) visit((0, import_node_path19.join)(path, entry.name));
+      }
+    }
+  };
+  for (const path of [(0, import_node_path19.join)(gitDir, "HEAD"), (0, import_node_path19.join)(gitDir, "HEAD.lock"), (0, import_node_path19.join)(gitDir, "index"), (0, import_node_path19.join)(gitDir, "index.lock"), (0, import_node_path19.join)(gitDir, "BUILDERDEV_MSG"), (0, import_node_path19.join)(gitDir, "BUILDERDEV_INDEX"), (0, import_node_path19.join)(gitDir, "BUILDERDEV_INDEX.lock"), (0, import_node_path19.join)(gitDir, "logs"), (0, import_node_path19.join)(gitDir, "refs"), (0, import_node_path19.join)(gitDir, "objects"), (0, import_node_path19.join)(common, "objects"), (0, import_node_path19.join)(common, "refs"), (0, import_node_path19.join)(common, "logs"), (0, import_node_path19.join)(common, "packed-refs"), (0, import_node_path19.join)(common, "packed-refs.lock")]) visit(path);
+}
 async function writeRoute(pathname, body, ctx) {
   if (CONFIG_ROUTE.test(pathname)) {
     try {
@@ -10758,6 +10820,8 @@ async function requireBuilderdevProject(root, rawName) {
   const project = await findProject(root, name);
   if (!project) throw new HttpError(404, `projeto "${name}" n\xE3o encontrado na raiz`);
   if (project.kind !== "builderdev") throw new HttpError(404, `"${name}" n\xE3o usa o BuilderDev`);
+  assertContained(root, project.path);
+  assertContained(project.path, (0, import_node_path19.join)(project.path, ".dev"));
   return project;
 }
 async function writePlanRoute(m, body, ctx) {
@@ -10765,21 +10829,27 @@ async function writePlanRoute(m, body, ctx) {
   const planId = decodeSegment(m[2]);
   const phaseId = m[3] === void 0 ? void 0 : decodeSegment(m[3]);
   if (planId === null || phaseId === null) throw new HttpError(404, "rota inv\xE1lida");
+  assertContained(project.path, (0, import_node_path19.join)(project.path, ".dev", "plans"));
   const entry = lookup(() => findPlan(project.path, planId));
+  assertContained(project.path, (0, import_node_path19.join)(project.path, entry.path));
   if (phaseId !== void 0) {
     lookup(() => findPhase(entry, phaseId));
     const ref = `${entry.id}/${phaseId}`;
     human(m[4] === "approve" ? "aprovar fase" : "rejeitar fase", ctx.env);
+    assertContained(project.path, (0, import_node_path19.join)(project.path, ".dev", ".local", "state.json"));
     if (m[4] === "approve") {
+      assertGitTargets(ctx.root, project.path);
       const result2 = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
       return { status: 200, body: { refs: result2.refs, hash: result2.hash } };
     }
     const motivo = field(body, "motivo");
     if (typeof motivo !== "string" || !motivo.trim()) throw new HttpError(400, "diga o motivo da rejei\xE7\xE3o");
+    assertContained(project.path, (0, import_node_path19.join)(project.path, notePath(entry.id, phaseId)));
     const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
     return { status: 200, body: { ref: result.ref, note: result.note } };
   }
   if (m[6]) {
+    assertGitTargets(ctx.root, project.path);
     const hash = commitPlanFile(project.path, entry.path, `docs: meta do plano ${entry.id}`);
     return { status: 200, body: { hash } };
   }
@@ -10802,6 +10872,7 @@ async function writePlanRoute(m, body, ctx) {
 }
 async function writeProjectMetaRoute(rawName, body, ctx) {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertContained(project.path, (0, import_node_path19.join)(project.path, ".dev", "builderdev.json"));
   const raw = requireObject(body);
   const patch = {};
   let touched = false;
@@ -10839,6 +10910,7 @@ async function writeProjectMetaRoute(rawName, body, ctx) {
 }
 async function writeTaskCreateRoute(rawName, body, ctx) {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertTaskTargets(project.path);
   const raw = requireObject(body);
   if (raw.title === void 0) throw new HttpError(400, 'campo "title" obrigat\xF3rio');
   if (typeof raw.title !== "string") throw new HttpError(400, "title deve ser texto");
@@ -10862,6 +10934,7 @@ async function writeTaskCreateRoute(rawName, body, ctx) {
 }
 async function writeTaskItemRoute(rawName, rawId, subAction, body, ctx) {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertTaskTargets(project.path);
   const id = decodeSegment(rawId);
   if (id === null) throw new HttpError(404, "rota inv\xE1lida");
   if (subAction === "review") {
@@ -10882,6 +10955,7 @@ async function writeTaskItemRoute(rawName, rawId, subAction, body, ctx) {
     return { status: 200, body: { task: { ...task2, project: project.name } } };
   }
   if (subAction === "promote") {
+    assertContained(project.path, (0, import_node_path19.join)(project.path, ".dev", "plans"));
     const raw2 = requireObject(body);
     const planId = raw2.plan !== void 0 ? requireString(raw2, "plan") : void 0;
     const phaseTitle = raw2.phaseTitle !== void 0 ? requireString(raw2, "phaseTitle") : void 0;
@@ -10963,6 +11037,7 @@ async function writeTaskItemRoute(rawName, rawId, subAction, body, ctx) {
 }
 async function writeTasksBatchRoute(rawName, body, ctx) {
   const project = await requireBuilderdevProject(ctx.root, rawName);
+  assertTaskTargets(project.path);
   const raw = requireObject(body);
   if (!Array.isArray(raw.ids) || !raw.ids.length) {
     throw new HttpError(400, "ids deve ser uma lista n\xE3o vazia");

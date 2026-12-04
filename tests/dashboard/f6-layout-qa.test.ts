@@ -18,6 +18,8 @@ it('Carteira e Plano mantêm a estrutura de navegação e indicadores da referê
  const app=await electron.launch({executablePath:createRequire(import.meta.url)('electron') as string,args:[join(process.cwd(),'dist','desktop','main.cjs')],env});
  try {
   const page=await app.firstWindow(); await page.waitForSelector('.app'); await page.click('.nav button[data-go="carteira"]'); await page.getByRole('link',{name:'gamma',exact:true}).waitFor();
+  await page.locator('#v-carteira.on').getByRole('button', { name: /^Todos/ }).waitFor({ state: 'visible' });
+  await page.locator('#v-carteira.on').getByRole('button', { name: /^Aguardando/ }).waitFor({ state: 'visible' });
   expect.soft(await page.getByRole('button', { name: /^Todos/ }).count(), 'Carteira deve mostrar filtros segmentados').toBeGreaterThan(0);
   expect.soft(await page.getByRole('button', { name: /^Aguardando/ }).count(), 'Carteira deve permitir filtrar entregas aguardando').toBeGreaterThan(0);
   await page.locator('tr').filter({hasText:'gamma'}).getByRole('link',{name:'Plano demo'}).click();
