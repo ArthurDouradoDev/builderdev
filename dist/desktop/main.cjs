@@ -6,12 +6,24 @@ var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
+};
 var __commonJS = (cb, mod) => function __require() {
   try {
     return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
   } catch (e) {
     throw mod = 0, e;
   }
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -7361,37 +7373,7 @@ var require_dist = __commonJS({
   }
 });
 
-// src/desktop/main.ts
-var main_exports = {};
-module.exports = __toCommonJS(main_exports);
-var import_electron2 = require("electron");
-var import_node_fs25 = require("node:fs");
-var import_node_path29 = require("node:path");
-
-// src/dashboard/server.ts
-var import_node_crypto4 = require("node:crypto");
-var import_promises6 = require("node:fs/promises");
-var import_node_http = require("node:http");
-var import_node_path27 = require("node:path");
-
-// src/plan/find.ts
-var import_node_fs2 = require("node:fs");
-var import_node_path = require("node:path");
-
 // src/plan/parse.ts
-var import_node_fs = require("node:fs");
-var import_yaml = __toESM(require_dist(), 1);
-var PlanParseError = class extends Error {
-  constructor(message, line) {
-    super(message);
-    this.line = line;
-    this.name = "PlanParseError";
-  }
-  line;
-};
-var HEADING = /^ {0,3}(#{1,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-var FENCE = /^ {0,3}(`{3,}|~{3,})/;
-var PHASE_TITLE = /^(f\d+)\s+·\s+(.+)$/;
 function readPlan(path) {
   return parsePlan((0, import_node_fs.readFileSync)(path, "utf8"));
 }
@@ -7504,15 +7486,27 @@ function findBodyPhases(sections) {
   }
   return phases;
 }
+var import_node_fs, import_yaml, PlanParseError, HEADING, FENCE, PHASE_TITLE;
+var init_parse = __esm({
+  "src/plan/parse.ts"() {
+    "use strict";
+    import_node_fs = require("node:fs");
+    import_yaml = __toESM(require_dist(), 1);
+    PlanParseError = class extends Error {
+      constructor(message, line) {
+        super(message);
+        this.line = line;
+        this.name = "PlanParseError";
+      }
+      line;
+    };
+    HEADING = /^ {0,3}(#{1,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+    FENCE = /^ {0,3}(`{3,}|~{3,})/;
+    PHASE_TITLE = /^(f\d+)\s+·\s+(.+)$/;
+  }
+});
 
 // src/plan/find.ts
-var ProjectError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "ProjectError";
-  }
-};
-var PLANS_DIR = ".dev/plans";
 function listPlans(root) {
   const dir = (0, import_node_path.join)(root, PLANS_DIR);
   if (!isDir(dir)) return [];
@@ -7563,27 +7557,24 @@ function parsePhaseRef(ref) {
 function isDir(path) {
   return (0, import_node_fs2.existsSync)(path) && (0, import_node_fs2.statSync)(path).isDirectory();
 }
-
-// src/tasks/store.ts
-var import_node_fs12 = require("node:fs");
-var import_node_path11 = require("node:path");
-var import_yaml4 = __toESM(require_dist(), 1);
-
-// src/plan/approve.ts
-var import_node_fs9 = require("node:fs");
-var import_node_path8 = require("node:path");
+var import_node_fs2, import_node_path, ProjectError, PLANS_DIR;
+var init_find = __esm({
+  "src/plan/find.ts"() {
+    "use strict";
+    import_node_fs2 = require("node:fs");
+    import_node_path = require("node:path");
+    init_parse();
+    ProjectError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "ProjectError";
+      }
+    };
+    PLANS_DIR = ".dev/plans";
+  }
+});
 
 // src/git/log.ts
-var import_node_child_process = require("node:child_process");
-var TRAILER_KEY = "Plan-Step";
-var GitError = class extends Error {
-  constructor(message, args) {
-    super(message);
-    this.args = args;
-    this.name = "GitError";
-  }
-  args;
-};
 function git(args, cwd) {
   try {
     return (0, import_node_child_process.execFileSync)("git", args, {
@@ -7596,7 +7587,6 @@ function git(args, cwd) {
     throw new GitError(`git ${args[0]}: ${gitReason(err)}`, args);
   }
 }
-var GIT_ASYNC_TIMEOUT_MS = 1e4;
 function gitAsync(args, cwd, env) {
   return new Promise((resolve12, reject) => {
     (0, import_node_child_process.execFile)(
@@ -7630,7 +7620,6 @@ function hasCommits(cwd) {
     return false;
   }
 }
-var HASHES_PER_CALL = 200;
 function noWalkRecords(cwd, hashes, format) {
   const unique = [...new Set(hashes)];
   const records = [];
@@ -7669,9 +7658,6 @@ function commitDates(cwd, hashes) {
   }
   return out;
 }
-var APPROVE_KEY = "Plan-Approve";
-var trailerField = (key2) => `%(trailers:key=${key2},valueonly,separator=%x1d)`;
-var LOG_FORMAT = `--format=%H%x1f%cI%x1f${trailerField(TRAILER_KEY)}%x1f${trailerField(APPROVE_KEY)}%x1e`;
 function trailerValues(field2) {
   return (field2 ?? "").split("").map((value) => value.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
@@ -7721,7 +7707,6 @@ function readStepsElsewhere(cwd, head) {
 function refName(ref) {
   return ref.replace(/^refs\/(heads|remotes|tags)\//, "");
 }
-var LOST_LINE = /^\s*(plan-step|plan-approve)\s*:\s*(\S+\/\S+)\s*$/i;
 function lostTrailers(cwd, log) {
   if (!hasCommits(cwd)) return [];
   const known = log ?? readPlanStepLog(cwd);
@@ -7755,14 +7740,626 @@ function lostTrailers(cwd, log) {
   });
   return out;
 }
+var import_node_child_process, TRAILER_KEY, GitError, GIT_ASYNC_TIMEOUT_MS, HASHES_PER_CALL, APPROVE_KEY, trailerField, LOG_FORMAT, LOST_LINE;
+var init_log = __esm({
+  "src/git/log.ts"() {
+    "use strict";
+    import_node_child_process = require("node:child_process");
+    TRAILER_KEY = "Plan-Step";
+    GitError = class extends Error {
+      constructor(message, args) {
+        super(message);
+        this.args = args;
+        this.name = "GitError";
+      }
+      args;
+    };
+    GIT_ASYNC_TIMEOUT_MS = 1e4;
+    HASHES_PER_CALL = 200;
+    APPROVE_KEY = "Plan-Approve";
+    trailerField = (key2) => `%(trailers:key=${key2},valueonly,separator=%x1d)`;
+    LOG_FORMAT = `--format=%H%x1f%cI%x1f${trailerField(TRAILER_KEY)}%x1f${trailerField(APPROVE_KEY)}%x1e`;
+    LOST_LINE = /^\s*(plan-step|plan-approve)\s*:\s*(\S+\/\S+)\s*$/i;
+  }
+});
+
+// package.json
+var package_default;
+var init_package = __esm({
+  "package.json"() {
+    package_default = {
+      name: "builderdev",
+      version: "0.2.0",
+      description: "Planos por fases com status derivado do git, mem\xF3ria com \xEDndice gerado e hooks para o Claude Code.",
+      private: true,
+      type: "module",
+      main: "dist/desktop/main.cjs",
+      engines: {
+        node: ">=20"
+      },
+      bin: {
+        builderdev: "dist/cli.js"
+      },
+      scripts: {
+        typecheck: "tsc --noEmit && tsc --noEmit -p src/dashboard/ui && tsc --noEmit -p src/desktop",
+        test: "vitest run",
+        build: "node scripts/build.mjs",
+        desktop: "node scripts/build.mjs && electron .",
+        "desktop:dist": "node scripts/build.mjs && electron-builder --win nsis"
+      },
+      dependencies: {
+        yaml: "^2.9.1"
+      },
+      devDependencies: {
+        "@types/node": "^24.19.4",
+        electron: "^45.6.1",
+        "electron-builder": "^26.18.0",
+        esbuild: "^0.28.2",
+        playwright: "^1.65.2",
+        "png-to-ico": "^3.0.2",
+        typescript: "^7.0.2",
+        vitest: "^5.0.2"
+      }
+    };
+  }
+});
+
+// src/git/hooks-install.ts
+function hookBlock(name) {
+  return [
+    `${BEGIN} \xB7 gerado por "builderdev hooks install"; remova com "builderdev hooks uninstall"`,
+    "builderdev_status=$?",
+    "if command -v builderdev >/dev/null 2>&1; then",
+    ...HOOK_COMMANDS[name],
+    "fi",
+    '(exit "$builderdev_status")',
+    END
+  ].join("\n");
+}
+var BEGIN, END, MISSING_AUDIT_EXIT, HOOK_COMMANDS, HOOK_BLOCK;
+var init_hooks_install = __esm({
+  "src/git/hooks-install.ts"() {
+    "use strict";
+    init_log();
+    BEGIN = "# builderdev:inicio";
+    END = "# builderdev:fim";
+    MISSING_AUDIT_EXIT = 3;
+    HOOK_COMMANDS = {
+      "prepare-commit-msg": ['  builderdev commit-msg "$1" "$2" || true'],
+      "post-commit": ["  builderdev post-commit || true"],
+      "commit-msg": [
+        '  builderdev validate-commit "$1" || {',
+        `    if [ "$?" -eq ${MISSING_AUDIT_EXIT} ]; then exit 1; fi`,
+        "  }"
+      ]
+    };
+    HOOK_BLOCK = hookBlock("prepare-commit-msg");
+  }
+});
+
+// src/init.ts
+function pluginTemplatesDir() {
+  const here = (0, import_node_path3.dirname)((0, import_node_url.fileURLToPath)(__importMetaUrl));
+  for (const rel of ["../templates", "../../templates"]) {
+    const candidate = (0, import_node_path3.resolve)(here, rel);
+    if ((0, import_node_fs4.existsSync)((0, import_node_path3.join)(candidate, "plan.md"))) return candidate;
+  }
+  return (0, import_node_path3.resolve)(here, "..", "templates");
+}
+var import_node_fs4, import_node_path3, import_node_url;
+var init_init = __esm({
+  "src/init.ts"() {
+    "use strict";
+    import_node_fs4 = require("node:fs");
+    import_node_path3 = require("node:path");
+    import_node_url = require("node:url");
+    init_sync();
+  }
+});
+
+// src/sync.ts
+function extraRecordFields(data) {
+  const extra = {};
+  for (const [key2, value] of Object.entries(data)) {
+    if (SYNC_CORE_KEYS.has(key2) || FORBIDDEN_KEYS.has(key2) || value === void 0) continue;
+    extra[key2] = value;
+  }
+  return extra;
+}
+function currentPlugin(templatesDir = pluginTemplatesDir()) {
+  return { templatesDir, version: pluginVersion(templatesDir) };
+}
+function pluginVersion(templatesDir) {
+  try {
+    const manifest = JSON.parse((0, import_node_fs5.readFileSync)((0, import_node_path4.join)(templatesDir, "..", ".claude-plugin", "plugin.json"), "utf8"));
+    if (typeof manifest.version === "string" && manifest.version.trim()) return manifest.version.trim();
+  } catch {
+  }
+  return package_default.version;
+}
+function readSyncRecord(root) {
+  const file = (0, import_node_path4.join)(root, SYNC_FILE);
+  if (!(0, import_node_fs5.existsSync)(file)) return null;
+  try {
+    const raw = JSON.parse((0, import_node_fs5.readFileSync)(file, "utf8").replace(/^﻿/, ""));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const data = raw;
+    const managed = {};
+    if (data.managed && typeof data.managed === "object" && !Array.isArray(data.managed)) {
+      for (const [key2, hash] of Object.entries(data.managed)) if (typeof hash === "string") managed[key2] = hash;
+    }
+    const since = typeof data.approval_since === "string" && ISO_DAY.test(data.approval_since) ? data.approval_since : void 0;
+    const extra = extraRecordFields(raw);
+    return {
+      version: typeof data.version === "string" ? data.version : null,
+      synced: typeof data.synced === "string" ? data.synced : "",
+      ...since ? { approval_since: since } : {},
+      ...extra,
+      managed
+    };
+  } catch {
+    return null;
+  }
+}
+function readApprovalSince(root) {
+  return readSyncRecord(root)?.approval_since ?? null;
+}
+var import_node_fs5, import_node_path4, SYNC_FILE, SYNC_CORE_KEYS, FORBIDDEN_KEYS, ISO_DAY;
+var init_sync = __esm({
+  "src/sync.ts"() {
+    "use strict";
+    import_node_fs5 = require("node:fs");
+    import_node_path4 = require("node:path");
+    init_package();
+    init_hooks_install();
+    init_init();
+    init_find();
+    SYNC_FILE = ".dev/builderdev.json";
+    SYNC_CORE_KEYS = /* @__PURE__ */ new Set(["version", "synced", "approval_since", "managed"]);
+    FORBIDDEN_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+    ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+  }
+});
+
+// src/plan/gates.ts
+function isGate(value) {
+  return GATES.some((gate) => gate === value);
+}
+function phaseGates(value) {
+  return Array.isArray(value) ? [...new Set(value.filter(isGate))] : [];
+}
+function suggestGates(files) {
+  const paths = files.map((file) => file.replace(/\\/g, "/").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().normalize("NFD").replace(new RegExp("\\p{M}", "gu"), ""));
+  const gates = [];
+  if (paths.some((path) => SECURITY_PATH.test(path))) gates.push("seguranca");
+  if (paths.some((path) => DESIGN_PATH.test(path))) gates.push("design");
+  return gates;
+}
+function missingGateAudits(gates, audit) {
+  const recorded = new Set(audit?.split("\xB7").flatMap((item) => {
+    const match = /^(\w+)(?:\s*:\s*|\s+)([^\s:].*)$/i.exec(item.trim());
+    return match && match[2] !== "<resultado>" ? [match[1].toLowerCase()] : [];
+  }));
+  return gates.filter((gate) => !recorded.has(gate));
+}
+var GATES, SECURITY_PATH, DESIGN_PATH;
+var init_gates = __esm({
+  "src/plan/gates.ts"() {
+    "use strict";
+    GATES = ["seguranca", "performance", "design", "ux"];
+    SECURITY_PATH = /(?:^|[\/._\s-])(?:authz?|authentication|authorization|autenticacao|autorizacao|oauth\d*|login|sessions?|sessao|sessoes|tokens?|sql|migrate|migrations?|migracao|migracoes|api)(?=$|[\/._\s-])/;
+    DESIGN_PATH = /(?:^|[\/._\s-])(?:components?|componentes?|styles?|estilos?|pages?|paginas?|ui)(?=$|[\/._\s-])|\.(?:css|scss|sass|less|vue|svelte)$/;
+  }
+});
+
+// src/skills/roles.ts
+function isRole(value) {
+  return ROLES.some((role) => role === value);
+}
+function readRoles(root, installed) {
+  const roles = /* @__PURE__ */ new Map();
+  const problems = [];
+  const path = (0, import_node_path5.join)(root, ROLES_FILE);
+  if (!(0, import_node_fs6.existsSync)(path)) return { roles, problems };
+  const counter = new import_yaml2.LineCounter();
+  const doc = (0, import_yaml2.parseDocument)((0, import_node_fs6.readFileSync)(path, "utf8"), { lineCounter: counter });
+  const issue = (offset, code, message, severity = "erro") => {
+    problems.push({ line: counter.linePos(offset).line, code, message, severity });
+  };
+  const firstError = doc.errors[0];
+  if (firstError) {
+    issue(firstError.pos[0], "roles-yaml-invalid", firstError.message.split("\n")[0]);
+  } else if (doc.contents && !(0, import_yaml2.isMap)(doc.contents)) {
+    issue(0, "roles-yaml-invalid", "skills.yml deve ser um mapa de pap\xE9is");
+  } else if ((0, import_yaml2.isMap)(doc.contents)) {
+    for (const { key: key2, value } of doc.contents.items) {
+      const offset = (0, import_yaml2.isScalar)(key2) ? key2.range?.[0] ?? 0 : 0;
+      const role = (0, import_yaml2.isScalar)(key2) ? key2.value : void 0;
+      if (role === "disabled") continue;
+      if (!isRole(role)) {
+        issue(offset, "role-invalid", `papel "${String(role)}" inv\xE1lido. Use ${ROLES.join(", ")}`);
+        continue;
+      }
+      const skill = (0, import_yaml2.isMap)(value) ? value.get("skill") : void 0;
+      const why = (0, import_yaml2.isMap)(value) ? value.get("why") : void 0;
+      if (typeof skill !== "string" || !/^\S+$/.test(skill.trim()) || typeof why !== "string" || !why.trim()) {
+        issue(offset, "role-assignment-invalid", `${role} deve ter "skill" com o nome da skill e "why" com o motivo da escolha`);
+        continue;
+      }
+      const name = skill.trim();
+      roles.set(role, { skill: name, why: why.trim() });
+      if (installed && !installed.has(name)) {
+        issue(offset, "role-skill-missing", `${role}: skill "${name}" ausente do \xEDndice local. Confira com builderdev skills`, "aviso");
+      }
+    }
+  }
+  return { roles, problems };
+}
+var import_node_fs6, import_node_path5, import_yaml2, ROLES, ROLES_FILE;
+var init_roles = __esm({
+  "src/skills/roles.ts"() {
+    "use strict";
+    import_node_fs6 = require("node:fs");
+    import_node_path5 = require("node:path");
+    import_yaml2 = __toESM(require_dist(), 1);
+    ROLES = ["design", "identidade-visual", "ux", "seguranca", "performance", "testes", "docs"];
+    ROLES_FILE = ".dev/skills.yml";
+  }
+});
+
+// src/plan/types.ts
+function planType(value) {
+  if (value === void 0) return "feature";
+  return PLAN_TYPES.find((t) => t === value) ?? null;
+}
+function readPlanProfile(type) {
+  const path = (0, import_node_path6.join)(pluginTemplatesDir(), "types", `${type}.md`);
+  const { frontmatter: { sections, gates, roles, research }, lines, bodyStartLine } = readPlan(path);
+  if (!isTextList(sections) || !Array.isArray(roles) || !roles.every(isRole) || !Array.isArray(gates) || !gates.every(isGate) || typeof research !== "boolean") {
+    throw new Error(`perfil de plano inv\xE1lido em ${path}`);
+  }
+  return { sections, gates, roles, research, guidance: lines.slice(bodyStartLine - 1).join("\n").trim() };
+}
+function isTextList(value) {
+  return Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
+}
+function closestPlanType(value) {
+  const word = value.trim().toLowerCase().normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "");
+  const prefix = PLAN_TYPES.find((type) => type.startsWith(word));
+  return prefix ?? PLAN_TYPES.reduce((best, type) => editDistance(word, type) < editDistance(word, best) ? type : best);
+}
+function editDistance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (const [i, char] of [...a].entries()) {
+    const previous = row;
+    row = [i + 1];
+    for (const [j, other] of [...b].entries()) {
+      row.push(Math.min(row[j] + 1, previous[j + 1] + 1, previous[j] + Number(char !== other)));
+    }
+  }
+  return row[b.length];
+}
+var import_node_path6, PLAN_TYPES;
+var init_types = __esm({
+  "src/plan/types.ts"() {
+    "use strict";
+    import_node_path6 = require("node:path");
+    init_init();
+    init_roles();
+    init_gates();
+    init_parse();
+    PLAN_TYPES = ["feature", "bugfix", "refactor", "ui", "performance", "migracao", "investigacao"];
+  }
+});
+
+// src/memory/schema.ts
+function readEntry(path) {
+  return parseEntry((0, import_node_fs14.readFileSync)(path, "utf8"), path);
+}
+function parseEntry(source, path) {
+  const lines = source.replace(/^﻿/, "").split(/\r?\n/);
+  if (lines[0]?.trim() !== "---") {
+    throw new EntryParseError("frontmatter ausente: a entrada deve come\xE7ar com uma linha '---' seguida do YAML", 1);
+  }
+  const closeIndex = lines.findIndex((l, i) => i > 0 && (l.trim() === "---" || l.trim() === "..."));
+  if (closeIndex < 0) throw new EntryParseError("frontmatter sem fechamento: falta a linha '---' que encerra o YAML", 1);
+  const lineCounter = new import_yaml5.LineCounter();
+  const doc = (0, import_yaml5.parseDocument)(lines.slice(1, closeIndex).join("\n"), { lineCounter });
+  const fileLine = (offset) => lineCounter.linePos(offset).line + 1;
+  const firstError = doc.errors[0];
+  if (firstError) {
+    const reason = (firstError.message.split("\n")[0] ?? "").replace(/ at line \d+, column \d+:?$/, "");
+    throw new EntryParseError(`frontmatter inv\xE1lido: ${reason}`, fileLine(firstError.pos[0]));
+  }
+  if (!(0, import_yaml5.isMap)(doc.contents)) throw new EntryParseError("frontmatter inv\xE1lido: o YAML deve ser um mapeamento (chave: valor)", 2);
+  const fieldLines = {};
+  for (const { key: key2 } of doc.contents.items) {
+    if ((0, import_yaml5.isScalar)(key2) && key2.range) fieldLines[String(key2.value)] = fileLine(key2.range[0]);
+  }
+  const slug = (0, import_node_path13.basename)(path).replace(/\.md$/, "");
+  return {
+    path,
+    slug,
+    lines,
+    frontmatter: doc.toJS() ?? {},
+    fieldLines,
+    bodyStartLine: closeIndex + 2,
+    title: findTitle(lines, closeIndex + 1) ?? slug
+  };
+}
+function findTitle(lines, startIndex) {
+  let fence = null;
+  for (let i = startIndex; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const fenceMatch = FENCE2.exec(line);
+    if (fence) {
+      if (fenceMatch?.[1] && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) fence = null;
+      continue;
+    }
+    if (fenceMatch?.[1]) {
+      fence = fenceMatch[1];
+      continue;
+    }
+    const m = H1.exec(line);
+    if (m?.[1]?.trim()) return m[1].trim();
+  }
+  return null;
+}
+function entryFields(entry) {
+  const fm = entry.frontmatter;
+  const text = (v) => typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim() : "";
+  const list = (v) => Array.isArray(v) ? v.map(text).filter(Boolean) : [];
+  return {
+    track: text(fm.track),
+    type: text(fm.type),
+    module: text(fm.module),
+    summary: text(fm.summary),
+    tags: list(fm.tags),
+    feeds: list(fm.feeds),
+    appliesWhen: list(fm.applies_when),
+    symptoms: list(fm.symptoms)
+  };
+}
+function listEntryFiles(dir) {
+  if (!(0, import_node_fs14.existsSync)(dir) || !(0, import_node_fs14.statSync)(dir).isDirectory()) return [];
+  return (0, import_node_fs14.readdirSync)(dir).filter((f) => f.endsWith(".md") && f !== INDEX_FILE).sort().map((f) => (0, import_node_path13.join)(dir, f));
+}
+var import_node_fs14, import_node_path13, import_yaml5, TRACKS, TRACK_DIRS, COLLECTIONS, COLLECTION_DIRS, INDEX_FILE, H1, FENCE2, EntryParseError;
+var init_schema = __esm({
+  "src/memory/schema.ts"() {
+    "use strict";
+    import_node_fs14 = require("node:fs");
+    import_node_path13 = require("node:path");
+    import_yaml5 = __toESM(require_dist(), 1);
+    init_types();
+    init_roles();
+    TRACKS = ["conhecimento", "bug"];
+    TRACK_DIRS = { conhecimento: ".dev/memory", bug: ".dev/errors" };
+    COLLECTIONS = [...TRACKS, "refs"];
+    COLLECTION_DIRS = { ...TRACK_DIRS, refs: ".dev/refs" };
+    INDEX_FILE = "index.md";
+    H1 = /^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+    FENCE2 = /^ {0,3}(`{3,}|~{3,})/;
+    EntryParseError = class extends Error {
+      constructor(message, line) {
+        super(message);
+        this.line = line;
+        this.name = "EntryParseError";
+      }
+      line;
+    };
+  }
+});
+
+// src/skills/index.ts
+function readJson(file) {
+  try {
+    const data = JSON.parse((0, import_node_fs19.readFileSync)(file, "utf8").replace(/^\uFEFF/, ""));
+    return asRecord(data);
+  } catch {
+    return {};
+  }
+}
+function asRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function folders(dir) {
+  try {
+    return (0, import_node_fs19.readdirSync)(dir, { withFileTypes: true }).filter((entry) => !entry.name.startsWith(".") && (entry.isDirectory() || entry.isSymbolicLink())).map((entry) => (0, import_node_path22.join)(dir, entry.name)).sort();
+  } catch {
+    return [];
+  }
+}
+function sameProject(path, root) {
+  if (typeof path !== "string") return false;
+  const diff = (0, import_node_path22.relative)((0, import_node_path22.resolve)(path), (0, import_node_path22.resolve)(root));
+  return diff === "" || !(0, import_node_path22.isAbsolute)(diff) && diff !== ".." && !diff.startsWith(`..${import_node_path22.sep}`);
+}
+function localPlugin(plugin, marketplaces) {
+  const [name, marketplace] = plugin.split("@");
+  if (!marketplace) return;
+  const { source, installLocation } = asRecord(marketplaces[marketplace]);
+  if (asRecord(source).source !== "directory" || typeof installLocation !== "string" || !(0, import_node_path22.isAbsolute)(installLocation)) return;
+  const { plugins } = readJson((0, import_node_path22.join)(installLocation, ".claude-plugin", "marketplace.json"));
+  if (!Array.isArray(plugins)) return;
+  const entry = plugins.map(asRecord).find((item) => item.name === name);
+  if (typeof entry?.source !== "string") return;
+  const directory = (0, import_node_path22.resolve)(installLocation, entry.source);
+  if (sameProject(installLocation, directory) && (0, import_node_fs19.existsSync)((0, import_node_path22.join)(directory, ".claude-plugin", "plugin.json"))) return directory;
+}
+function discoverSkills(root, configDir = process.env.CLAUDE_CONFIG_DIR || (0, import_node_path22.join)((0, import_node_os3.homedir)(), ".claude")) {
+  const skills = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (directory, origin, plugin) => {
+    const path = (0, import_node_path22.resolve)(directory, "SKILL.md");
+    try {
+      const { frontmatter } = readEntry(path);
+      const name = oneLine(frontmatter.name ?? (0, import_node_path22.basename)(directory));
+      const description = oneLine(frontmatter.description);
+      if (!name || !description || /\s/.test(name)) return;
+      const id = plugin ? `${plugin.split("@")[0]}:${name}` : name;
+      const key3 = JSON.stringify([origin, plugin, path]);
+      if (seen.has(key3)) return;
+      seen.add(key3);
+      skills.push({ id, name, description, origin, ...plugin ? { plugin } : {}, path });
+    } catch {
+    }
+  };
+  const personal = (0, import_node_path22.join)(configDir, "skills");
+  for (const directory of folders((0, import_node_path22.join)(root, ".claude", "skills"))) add(directory, "projeto");
+  for (const directory of folders(personal)) {
+    if ((0, import_node_path22.basename)(directory) !== "synced") add(directory, "usuario");
+  }
+  const pluginDir = (0, import_node_path22.resolve)(configDir, "plugins");
+  const plugins = asRecord(readJson((0, import_node_path22.join)(pluginDir, "installed_plugins.json")).plugins);
+  const marketplaces = readJson((0, import_node_path22.join)(pluginDir, "known_marketplaces.json"));
+  for (const plugin of Object.keys(plugins).sort()) {
+    const installations = plugins[plugin];
+    if (!Array.isArray(installations)) continue;
+    for (const installation of installations) {
+      const { scope, projectPath, installPath } = asRecord(installation);
+      if ((scope === "project" || scope === "local") && !sameProject(projectPath, root)) continue;
+      if (typeof installPath !== "string" || !(0, import_node_path22.isAbsolute)(installPath)) continue;
+      const pluginRoot = localPlugin(plugin, marketplaces) ?? installPath;
+      const manifest = readJson((0, import_node_path22.join)(pluginRoot, ".claude-plugin", "plugin.json"));
+      const paths = Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills];
+      for (const directory of folders((0, import_node_path22.join)(pluginRoot, "skills"))) add(directory, "plugin", plugin);
+      for (const path of paths) {
+        if (typeof path !== "string") continue;
+        const directory = (0, import_node_path22.resolve)(pluginRoot, path);
+        if (!sameProject(pluginRoot, directory)) continue;
+        if ((0, import_node_fs19.existsSync)((0, import_node_path22.join)(directory, "SKILL.md"))) add(directory, "plugin", plugin);
+        else for (const child of folders(directory)) add(child, "plugin", plugin);
+      }
+    }
+  }
+  const key2 = (skill) => [skill.id, skill.origin, skill.plugin ?? "", skill.path].join("\0");
+  return skills.sort((a, b) => key2(a) < key2(b) ? -1 : key2(a) > key2(b) ? 1 : 0);
+}
+var import_node_fs19, import_node_os3, import_node_path22, oneLine;
+var init_skills = __esm({
+  "src/skills/index.ts"() {
+    "use strict";
+    import_node_fs19 = require("node:fs");
+    import_node_os3 = require("node:os");
+    import_node_path22 = require("node:path");
+    init_schema();
+    oneLine = (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  }
+});
+
+// src/skills/catalog.ts
+var catalog_exports = {};
+__export(catalog_exports, {
+  META_FILE: () => META_FILE,
+  SKILLS_FILE: () => SKILLS_FILE,
+  SKILL_TYPES: () => SKILL_TYPES,
+  disabledSkillsDocument: () => disabledSkillsDocument,
+  keyedSkills: () => keyedSkills,
+  readCatalog: () => readCatalog,
+  skillKey: () => skillKey
+});
+function keyedSkills(root, configDir) {
+  const skills = discoverSkills(root, configDir);
+  return skills.map((skill) => ({ ...skill, key: `${skillKey(skill.origin, skill.id)}#${(0, import_node_crypto3.createHash)("sha256").update(skill.path).digest("hex")}` }));
+}
+function readCatalog(root, configDir) {
+  let meta = {};
+  try {
+    const parsed = JSON.parse((0, import_node_fs20.readFileSync)((0, import_node_path23.join)(root, META_FILE), "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) meta = parsed;
+  } catch {
+  }
+  let disabled = [];
+  try {
+    const doc = (0, import_yaml6.parseDocument)((0, import_node_fs20.readFileSync)((0, import_node_path23.join)(root, SKILLS_FILE), "utf8"));
+    const raw = doc.toJS()?.disabled;
+    if (!doc.errors.length && Array.isArray(raw)) disabled = raw.filter((x) => typeof x === "string");
+  } catch {
+  }
+  const roles = readRoles(root).roles;
+  const indexed = keyedSkills(root, configDir);
+  return indexed.map(({ path, ...skill }) => {
+    const key2 = skill.key;
+    const legacy = skillKey(skill.origin, skill.id);
+    const unique = indexed.filter((item) => skillKey(item.origin, item.id) === legacy).length === 1;
+    const saved = meta[key2] ?? (unique ? meta[legacy] : void 0);
+    const type = typeof saved === "string" && SKILL_TYPES.includes(saved) ? saved : "sem";
+    const role = [...roles].find(([, assignment]) => assignment.skill === skill.id)?.[0] ?? null;
+    const suggestion = role ? "portao" : /plan|workflow|fluxo/i.test(`${skill.name} ${skill.description}`) ? "fluxo" : "especialidade";
+    let bytes = 0;
+    try {
+      bytes = (0, import_node_fs20.statSync)(path).size;
+    } catch {
+    }
+    const legacyType = !unique && typeof meta[legacy] === "string" && SKILL_TYPES.includes(meta[legacy]) ? meta[legacy] : null;
+    const legacyDisabled = !unique && disabled.includes(legacy);
+    return { ...skill, key: key2, type, suggestion, role, bytes, legacyType, legacyDisabled, active: !disabled.includes(key2) && !disabled.includes(legacy) };
+  });
+}
+function disabledSkillsDocument(root, key2, active, legacy) {
+  const file = (0, import_node_path23.join)(root, SKILLS_FILE);
+  const doc = (0, import_yaml6.parseDocument)((0, import_node_fs20.existsSync)(file) ? (0, import_node_fs20.readFileSync)(file, "utf8") : "{}\n");
+  if (doc.errors.length || doc.contents && !(0, import_yaml6.isMap)(doc.contents)) throw new Error("skills.yml inv\xE1lido");
+  const current = doc.toJS()?.disabled;
+  if (current !== void 0 && (!Array.isArray(current) || current.some((x) => typeof x !== "string"))) throw new Error("lista disabled inv\xE1lida");
+  const next = new Set(current);
+  if (legacy) next.delete(legacy);
+  if (active) next.delete(key2);
+  else next.add(key2);
+  doc.set("disabled", [...next].sort());
+  return doc.toString();
+}
+var import_node_crypto3, import_node_fs20, import_node_path23, import_yaml6, SKILL_TYPES, META_FILE, SKILLS_FILE, skillKey;
+var init_catalog = __esm({
+  "src/skills/catalog.ts"() {
+    "use strict";
+    import_node_crypto3 = require("node:crypto");
+    import_node_fs20 = require("node:fs");
+    import_node_path23 = require("node:path");
+    import_yaml6 = __toESM(require_dist(), 1);
+    init_skills();
+    init_roles();
+    SKILL_TYPES = ["sem", "fluxo", "portao", "especialidade"];
+    META_FILE = ".dev/.local/skills-meta.json";
+    SKILLS_FILE = ".dev/skills.yml";
+    skillKey = (origin, id) => `${origin}:${id}`;
+  }
+});
+
+// src/desktop/main.ts
+var main_exports = {};
+module.exports = __toCommonJS(main_exports);
+var import_electron2 = require("electron");
+var import_node_fs25 = require("node:fs");
+var import_node_path29 = require("node:path");
+
+// src/dashboard/server.ts
+var import_node_crypto4 = require("node:crypto");
+var import_promises6 = require("node:fs/promises");
+var import_node_http = require("node:http");
+var import_node_path27 = require("node:path");
+init_find();
+
+// src/tasks/store.ts
+var import_node_fs12 = require("node:fs");
+var import_node_path11 = require("node:path");
+var import_yaml4 = __toESM(require_dist(), 1);
+
+// src/plan/approve.ts
+var import_node_fs9 = require("node:fs");
+var import_node_path8 = require("node:path");
+init_log();
 
 // src/state.ts
 var import_node_fs8 = require("node:fs");
 var import_node_path7 = require("node:path");
+init_find();
 
 // src/plan/notes.ts
 var import_node_fs3 = require("node:fs");
 var import_node_path2 = require("node:path");
+init_log();
 var NOTE_LINE_MAX = 200;
 var NOTES_DIR = ".dev/.local/notes";
 var NOTE_PREFIXES = [
@@ -7873,250 +8470,18 @@ function readResumeNote(root, plan, phase) {
   }
 }
 
-// src/sync.ts
-var import_node_fs5 = require("node:fs");
-var import_node_path4 = require("node:path");
-
-// package.json
-var package_default = {
-  name: "builderdev",
-  version: "0.2.0",
-  description: "Planos por fases com status derivado do git, mem\xF3ria com \xEDndice gerado e hooks para o Claude Code.",
-  private: true,
-  type: "module",
-  main: "dist/desktop/main.cjs",
-  engines: {
-    node: ">=20"
-  },
-  bin: {
-    builderdev: "dist/cli.js"
-  },
-  scripts: {
-    typecheck: "tsc --noEmit && tsc --noEmit -p src/dashboard/ui && tsc --noEmit -p src/desktop",
-    test: "vitest run",
-    build: "node scripts/build.mjs",
-    desktop: "node scripts/build.mjs && electron .",
-    "desktop:dist": "node scripts/build.mjs && electron-builder --win nsis"
-  },
-  dependencies: {
-    yaml: "^2.9.1"
-  },
-  devDependencies: {
-    "@types/node": "^24.19.4",
-    electron: "^45.6.1",
-    "electron-builder": "^26.18.0",
-    esbuild: "^0.28.2",
-    playwright: "^1.65.2",
-    "png-to-ico": "^3.0.2",
-    typescript: "^7.0.2",
-    vitest: "^5.0.2"
-  }
-};
-
-// src/git/hooks-install.ts
-var BEGIN = "# builderdev:inicio";
-var END = "# builderdev:fim";
-var MISSING_AUDIT_EXIT = 3;
-var HOOK_COMMANDS = {
-  "prepare-commit-msg": ['  builderdev commit-msg "$1" "$2" || true'],
-  "post-commit": ["  builderdev post-commit || true"],
-  "commit-msg": [
-    '  builderdev validate-commit "$1" || {',
-    `    if [ "$?" -eq ${MISSING_AUDIT_EXIT} ]; then exit 1; fi`,
-    "  }"
-  ]
-};
-function hookBlock(name) {
-  return [
-    `${BEGIN} \xB7 gerado por "builderdev hooks install"; remova com "builderdev hooks uninstall"`,
-    "builderdev_status=$?",
-    "if command -v builderdev >/dev/null 2>&1; then",
-    ...HOOK_COMMANDS[name],
-    "fi",
-    '(exit "$builderdev_status")',
-    END
-  ].join("\n");
-}
-var HOOK_BLOCK = hookBlock("prepare-commit-msg");
-
-// src/init.ts
-var import_node_fs4 = require("node:fs");
-var import_node_path3 = require("node:path");
-var import_node_url = require("node:url");
-function pluginTemplatesDir() {
-  const here = (0, import_node_path3.dirname)((0, import_node_url.fileURLToPath)(__importMetaUrl));
-  for (const rel of ["../templates", "../../templates"]) {
-    const candidate = (0, import_node_path3.resolve)(here, rel);
-    if ((0, import_node_fs4.existsSync)((0, import_node_path3.join)(candidate, "plan.md"))) return candidate;
-  }
-  return (0, import_node_path3.resolve)(here, "..", "templates");
-}
-
-// src/sync.ts
-var SYNC_FILE = ".dev/builderdev.json";
-var SYNC_CORE_KEYS = /* @__PURE__ */ new Set(["version", "synced", "approval_since", "managed"]);
-var FORBIDDEN_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
-function extraRecordFields(data) {
-  const extra = {};
-  for (const [key2, value] of Object.entries(data)) {
-    if (SYNC_CORE_KEYS.has(key2) || FORBIDDEN_KEYS.has(key2) || value === void 0) continue;
-    extra[key2] = value;
-  }
-  return extra;
-}
-function currentPlugin(templatesDir = pluginTemplatesDir()) {
-  return { templatesDir, version: pluginVersion(templatesDir) };
-}
-function pluginVersion(templatesDir) {
-  try {
-    const manifest = JSON.parse((0, import_node_fs5.readFileSync)((0, import_node_path4.join)(templatesDir, "..", ".claude-plugin", "plugin.json"), "utf8"));
-    if (typeof manifest.version === "string" && manifest.version.trim()) return manifest.version.trim();
-  } catch {
-  }
-  return package_default.version;
-}
-function readSyncRecord(root) {
-  const file = (0, import_node_path4.join)(root, SYNC_FILE);
-  if (!(0, import_node_fs5.existsSync)(file)) return null;
-  try {
-    const raw = JSON.parse((0, import_node_fs5.readFileSync)(file, "utf8").replace(/^﻿/, ""));
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    const data = raw;
-    const managed = {};
-    if (data.managed && typeof data.managed === "object" && !Array.isArray(data.managed)) {
-      for (const [key2, hash] of Object.entries(data.managed)) if (typeof hash === "string") managed[key2] = hash;
-    }
-    const since = typeof data.approval_since === "string" && ISO_DAY.test(data.approval_since) ? data.approval_since : void 0;
-    const extra = extraRecordFields(raw);
-    return {
-      version: typeof data.version === "string" ? data.version : null,
-      synced: typeof data.synced === "string" ? data.synced : "",
-      ...since ? { approval_since: since } : {},
-      ...extra,
-      managed
-    };
-  } catch {
-    return null;
-  }
-}
-var ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-function readApprovalSince(root) {
-  return readSyncRecord(root)?.approval_since ?? null;
-}
-
-// src/plan/gates.ts
-var GATES = ["seguranca", "performance", "design", "ux"];
-function isGate(value) {
-  return GATES.some((gate) => gate === value);
-}
-function phaseGates(value) {
-  return Array.isArray(value) ? [...new Set(value.filter(isGate))] : [];
-}
-var SECURITY_PATH = /(?:^|[\/._\s-])(?:authz?|authentication|authorization|autenticacao|autorizacao|oauth\d*|login|sessions?|sessao|sessoes|tokens?|sql|migrate|migrations?|migracao|migracoes|api)(?=$|[\/._\s-])/;
-var DESIGN_PATH = /(?:^|[\/._\s-])(?:components?|componentes?|styles?|estilos?|pages?|paginas?|ui)(?=$|[\/._\s-])|\.(?:css|scss|sass|less|vue|svelte)$/;
-function suggestGates(files) {
-  const paths = files.map((file) => file.replace(/\\/g, "/").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().normalize("NFD").replace(new RegExp("\\p{M}", "gu"), ""));
-  const gates = [];
-  if (paths.some((path) => SECURITY_PATH.test(path))) gates.push("seguranca");
-  if (paths.some((path) => DESIGN_PATH.test(path))) gates.push("design");
-  return gates;
-}
-function missingGateAudits(gates, audit) {
-  const recorded = new Set(audit?.split("\xB7").flatMap((item) => {
-    const match = /^(\w+)(?:\s*:\s*|\s+)([^\s:].*)$/i.exec(item.trim());
-    return match && match[2] !== "<resultado>" ? [match[1].toLowerCase()] : [];
-  }));
-  return gates.filter((gate) => !recorded.has(gate));
-}
+// src/plan/status.ts
+init_log();
+init_sync();
+init_find();
+init_gates();
 
 // src/plan/lint.ts
 var import_node_fs7 = require("node:fs");
-
-// src/skills/roles.ts
-var import_node_fs6 = require("node:fs");
-var import_node_path5 = require("node:path");
-var import_yaml2 = __toESM(require_dist(), 1);
-var ROLES = ["design", "identidade-visual", "ux", "seguranca", "performance", "testes", "docs"];
-var ROLES_FILE = ".dev/skills.yml";
-function isRole(value) {
-  return ROLES.some((role) => role === value);
-}
-function readRoles(root, installed) {
-  const roles = /* @__PURE__ */ new Map();
-  const problems = [];
-  const path = (0, import_node_path5.join)(root, ROLES_FILE);
-  if (!(0, import_node_fs6.existsSync)(path)) return { roles, problems };
-  const counter = new import_yaml2.LineCounter();
-  const doc = (0, import_yaml2.parseDocument)((0, import_node_fs6.readFileSync)(path, "utf8"), { lineCounter: counter });
-  const issue = (offset, code, message, severity = "erro") => {
-    problems.push({ line: counter.linePos(offset).line, code, message, severity });
-  };
-  const firstError = doc.errors[0];
-  if (firstError) {
-    issue(firstError.pos[0], "roles-yaml-invalid", firstError.message.split("\n")[0]);
-  } else if (doc.contents && !(0, import_yaml2.isMap)(doc.contents)) {
-    issue(0, "roles-yaml-invalid", "skills.yml deve ser um mapa de pap\xE9is");
-  } else if ((0, import_yaml2.isMap)(doc.contents)) {
-    for (const { key: key2, value } of doc.contents.items) {
-      const offset = (0, import_yaml2.isScalar)(key2) ? key2.range?.[0] ?? 0 : 0;
-      const role = (0, import_yaml2.isScalar)(key2) ? key2.value : void 0;
-      if (role === "disabled") continue;
-      if (!isRole(role)) {
-        issue(offset, "role-invalid", `papel "${String(role)}" inv\xE1lido. Use ${ROLES.join(", ")}`);
-        continue;
-      }
-      const skill = (0, import_yaml2.isMap)(value) ? value.get("skill") : void 0;
-      const why = (0, import_yaml2.isMap)(value) ? value.get("why") : void 0;
-      if (typeof skill !== "string" || !/^\S+$/.test(skill.trim()) || typeof why !== "string" || !why.trim()) {
-        issue(offset, "role-assignment-invalid", `${role} deve ter "skill" com o nome da skill e "why" com o motivo da escolha`);
-        continue;
-      }
-      const name = skill.trim();
-      roles.set(role, { skill: name, why: why.trim() });
-      if (installed && !installed.has(name)) {
-        issue(offset, "role-skill-missing", `${role}: skill "${name}" ausente do \xEDndice local. Confira com builderdev skills`, "aviso");
-      }
-    }
-  }
-  return { roles, problems };
-}
-
-// src/plan/types.ts
-var import_node_path6 = require("node:path");
-var PLAN_TYPES = ["feature", "bugfix", "refactor", "ui", "performance", "migracao", "investigacao"];
-function planType(value) {
-  if (value === void 0) return "feature";
-  return PLAN_TYPES.find((t) => t === value) ?? null;
-}
-function readPlanProfile(type) {
-  const path = (0, import_node_path6.join)(pluginTemplatesDir(), "types", `${type}.md`);
-  const { frontmatter: { sections, gates, roles, research }, lines, bodyStartLine } = readPlan(path);
-  if (!isTextList(sections) || !Array.isArray(roles) || !roles.every(isRole) || !Array.isArray(gates) || !gates.every(isGate) || typeof research !== "boolean") {
-    throw new Error(`perfil de plano inv\xE1lido em ${path}`);
-  }
-  return { sections, gates, roles, research, guidance: lines.slice(bodyStartLine - 1).join("\n").trim() };
-}
-function isTextList(value) {
-  return Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
-}
-function closestPlanType(value) {
-  const word = value.trim().toLowerCase().normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "");
-  const prefix = PLAN_TYPES.find((type) => type.startsWith(word));
-  return prefix ?? PLAN_TYPES.reduce((best, type) => editDistance(word, type) < editDistance(word, best) ? type : best);
-}
-function editDistance(a, b) {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (const [i, char] of [...a].entries()) {
-    const previous = row;
-    row = [i + 1];
-    for (const [j, other] of [...b].entries()) {
-      row.push(Math.min(row[j] + 1, previous[j + 1] + 1, previous[j] + Number(char !== other)));
-    }
-  }
-  return row[b.length];
-}
-
-// src/plan/lint.ts
+init_roles();
+init_gates();
+init_parse();
+init_types();
 var COMMIT_TYPES = ["feat", "fix", "refactor", "test", "docs", "chore", "perf", "style", "build", "ci"];
 var COMMIT_MSG = new RegExp(`^(${COMMIT_TYPES.join("|")}): \\S`);
 var PRIORITIES = ["alta", "media", "baixa"];
@@ -8449,6 +8814,7 @@ function deadlineText(plan, now) {
 }
 
 // src/plan/status.ts
+init_types();
 var STATUS_LABEL = {
   concluida: "conclu\xEDda",
   ativa: "ativa",
@@ -8568,6 +8934,7 @@ function clearState(root) {
 }
 
 // src/plan/approve.ts
+init_find();
 var AGENT_ENV = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "CODEX_THREAD_ID"];
 function assertHuman(action, env = process.env) {
   const name = AGENT_ENV.find((key2) => env[key2]);
@@ -8649,6 +9016,10 @@ ${previousNote ? `${previousNote}
   return { ref, note, previous };
 }
 
+// src/tasks/store.ts
+init_find();
+init_gates();
+
 // src/tasks/index.ts
 var import_node_fs11 = require("node:fs");
 var import_node_path10 = require("node:path");
@@ -8657,6 +9028,7 @@ var import_node_path10 = require("node:path");
 var import_node_fs10 = require("node:fs");
 var import_node_path9 = require("node:path");
 var import_yaml3 = __toESM(require_dist(), 1);
+init_find();
 var TASKS_DIR = ".dev/tasks";
 var TASK_INDEX_FILE = "index.md";
 var TASK_STATUSES = [
@@ -9492,15 +9864,22 @@ function updateUserConfig(patch, configDir, env = process.env) {
 
 // src/dashboard/plan-view.ts
 var import_node_path16 = require("node:path");
+init_log();
 
 // src/hooks/common.ts
+init_find();
 var METRICS_FILE = ".dev/.local/metrics.jsonl";
 function textList(value) {
   if (typeof value === "string") return value.trim() ? [value.trim()] : [];
   return Array.isArray(value) ? value.filter((v) => typeof v === "string" && v.trim() !== "").map((v) => v.trim()) : [];
 }
 
+// src/dashboard/plan-view.ts
+init_find();
+init_gates();
+
 // src/plan/scope.ts
+init_log();
 var IGNORED_DIRS = [".dev/", "dist/"];
 var normalize = (path) => path.trim().replace(/\\/g, "/").replace(/^\.\//, "");
 function outOfScope(files, changed, { ignoreCase = process.platform === "win32" } = {}) {
@@ -9538,100 +9917,14 @@ function changedFiles(cwd) {
   return [...new Set(paths)];
 }
 
+// src/dashboard/plan-view.ts
+init_parse();
+
 // src/dashboard/builderdev.ts
 var import_node_fs16 = require("node:fs");
 var import_node_path15 = require("node:path");
-
-// src/memory/schema.ts
-var import_node_fs14 = require("node:fs");
-var import_node_path13 = require("node:path");
-var import_yaml5 = __toESM(require_dist(), 1);
-var TRACKS = ["conhecimento", "bug"];
-var TRACK_DIRS = { conhecimento: ".dev/memory", bug: ".dev/errors" };
-var COLLECTIONS = [...TRACKS, "refs"];
-var COLLECTION_DIRS = { ...TRACK_DIRS, refs: ".dev/refs" };
-var INDEX_FILE = "index.md";
-var H1 = /^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-var FENCE2 = /^ {0,3}(`{3,}|~{3,})/;
-var EntryParseError = class extends Error {
-  constructor(message, line) {
-    super(message);
-    this.line = line;
-    this.name = "EntryParseError";
-  }
-  line;
-};
-function readEntry(path) {
-  return parseEntry((0, import_node_fs14.readFileSync)(path, "utf8"), path);
-}
-function parseEntry(source, path) {
-  const lines = source.replace(/^﻿/, "").split(/\r?\n/);
-  if (lines[0]?.trim() !== "---") {
-    throw new EntryParseError("frontmatter ausente: a entrada deve come\xE7ar com uma linha '---' seguida do YAML", 1);
-  }
-  const closeIndex = lines.findIndex((l, i) => i > 0 && (l.trim() === "---" || l.trim() === "..."));
-  if (closeIndex < 0) throw new EntryParseError("frontmatter sem fechamento: falta a linha '---' que encerra o YAML", 1);
-  const lineCounter = new import_yaml5.LineCounter();
-  const doc = (0, import_yaml5.parseDocument)(lines.slice(1, closeIndex).join("\n"), { lineCounter });
-  const fileLine = (offset) => lineCounter.linePos(offset).line + 1;
-  const firstError = doc.errors[0];
-  if (firstError) {
-    const reason = (firstError.message.split("\n")[0] ?? "").replace(/ at line \d+, column \d+:?$/, "");
-    throw new EntryParseError(`frontmatter inv\xE1lido: ${reason}`, fileLine(firstError.pos[0]));
-  }
-  if (!(0, import_yaml5.isMap)(doc.contents)) throw new EntryParseError("frontmatter inv\xE1lido: o YAML deve ser um mapeamento (chave: valor)", 2);
-  const fieldLines = {};
-  for (const { key: key2 } of doc.contents.items) {
-    if ((0, import_yaml5.isScalar)(key2) && key2.range) fieldLines[String(key2.value)] = fileLine(key2.range[0]);
-  }
-  const slug = (0, import_node_path13.basename)(path).replace(/\.md$/, "");
-  return {
-    path,
-    slug,
-    lines,
-    frontmatter: doc.toJS() ?? {},
-    fieldLines,
-    bodyStartLine: closeIndex + 2,
-    title: findTitle(lines, closeIndex + 1) ?? slug
-  };
-}
-function findTitle(lines, startIndex) {
-  let fence = null;
-  for (let i = startIndex; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    const fenceMatch = FENCE2.exec(line);
-    if (fence) {
-      if (fenceMatch?.[1] && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) fence = null;
-      continue;
-    }
-    if (fenceMatch?.[1]) {
-      fence = fenceMatch[1];
-      continue;
-    }
-    const m = H1.exec(line);
-    if (m?.[1]?.trim()) return m[1].trim();
-  }
-  return null;
-}
-function entryFields(entry) {
-  const fm = entry.frontmatter;
-  const text = (v) => typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim() : "";
-  const list = (v) => Array.isArray(v) ? v.map(text).filter(Boolean) : [];
-  return {
-    track: text(fm.track),
-    type: text(fm.type),
-    module: text(fm.module),
-    summary: text(fm.summary),
-    tags: list(fm.tags),
-    feeds: list(fm.feeds),
-    appliesWhen: list(fm.applies_when),
-    symptoms: list(fm.symptoms)
-  };
-}
-function listEntryFiles(dir) {
-  if (!(0, import_node_fs14.existsSync)(dir) || !(0, import_node_fs14.statSync)(dir).isDirectory()) return [];
-  return (0, import_node_fs14.readdirSync)(dir).filter((f) => f.endsWith(".md") && f !== INDEX_FILE).sort().map((f) => (0, import_node_path13.join)(dir, f));
-}
+init_log();
+init_schema();
 
 // src/plan/checklist.ts
 var ITEM = /^ {0,1}[-*+][ \t]+(.*)$/;
@@ -9669,6 +9962,10 @@ function findSection(sections, title) {
   }
   return void 0;
 }
+
+// src/dashboard/builderdev.ts
+init_find();
+init_gates();
 
 // src/plan/next.ts
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
@@ -9708,10 +10005,14 @@ function compareNext(a, b) {
   return Number(b.active) - Number(a.active) || urgency(a) - urgency(b) || priority(a) - priority(b) || (slack(a) === slack(b) ? 0 : slack(a) < slack(b) ? -1 : 1) || created(a).localeCompare(created(b));
 }
 
+// src/dashboard/builderdev.ts
+init_sync();
+
 // src/project-meta.ts
 var import_node_crypto2 = require("node:crypto");
 var import_node_fs15 = require("node:fs");
 var import_node_path14 = require("node:path");
+init_find();
 var PROJECT_PRIORITIES = ["foco", "ativo", "proximo", "pausado", "arquivado"];
 var APETITE_MIN = 1;
 var APETITE_MAX = 52;
@@ -10443,6 +10744,7 @@ function formatAge(ms) {
 // src/dashboard/git-info.ts
 var import_promises = require("node:fs/promises");
 var import_node_path17 = require("node:path");
+init_log();
 var MAX_STAT_PATHS = 200;
 async function gitInfo(dir) {
   const run = (args) => gitAsync(args, dir, { GIT_CEILING_DIRECTORIES: (0, import_node_path17.dirname)(dir) });
@@ -10624,6 +10926,7 @@ async function mapLimit(items, limit, fn) {
 }
 
 // src/dashboard/memory-view.ts
+init_schema();
 async function memoryView(root) {
   const projects = await listBuilderdevProjects(root);
   const entries = [];
@@ -10907,157 +11210,7 @@ async function agentsView(root, env, pricing) {
 var import_promises5 = require("node:fs/promises");
 var import_node_path25 = require("node:path");
 var import_node_os5 = require("node:os");
-
-// src/skills/catalog.ts
-var import_node_crypto3 = require("node:crypto");
-var import_node_fs20 = require("node:fs");
-var import_node_path23 = require("node:path");
-var import_yaml6 = __toESM(require_dist(), 1);
-
-// src/skills/index.ts
-var import_node_fs19 = require("node:fs");
-var import_node_os3 = require("node:os");
-var import_node_path22 = require("node:path");
-function readJson(file) {
-  try {
-    const data = JSON.parse((0, import_node_fs19.readFileSync)(file, "utf8").replace(/^\uFEFF/, ""));
-    return asRecord(data);
-  } catch {
-    return {};
-  }
-}
-function asRecord(value) {
-  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-}
-function folders(dir) {
-  try {
-    return (0, import_node_fs19.readdirSync)(dir, { withFileTypes: true }).filter((entry) => !entry.name.startsWith(".") && (entry.isDirectory() || entry.isSymbolicLink())).map((entry) => (0, import_node_path22.join)(dir, entry.name)).sort();
-  } catch {
-    return [];
-  }
-}
-function sameProject(path, root) {
-  if (typeof path !== "string") return false;
-  const diff = (0, import_node_path22.relative)((0, import_node_path22.resolve)(path), (0, import_node_path22.resolve)(root));
-  return diff === "" || !(0, import_node_path22.isAbsolute)(diff) && diff !== ".." && !diff.startsWith(`..${import_node_path22.sep}`);
-}
-var oneLine = (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-function localPlugin(plugin, marketplaces) {
-  const [name, marketplace] = plugin.split("@");
-  if (!marketplace) return;
-  const { source, installLocation } = asRecord(marketplaces[marketplace]);
-  if (asRecord(source).source !== "directory" || typeof installLocation !== "string" || !(0, import_node_path22.isAbsolute)(installLocation)) return;
-  const { plugins } = readJson((0, import_node_path22.join)(installLocation, ".claude-plugin", "marketplace.json"));
-  if (!Array.isArray(plugins)) return;
-  const entry = plugins.map(asRecord).find((item) => item.name === name);
-  if (typeof entry?.source !== "string") return;
-  const directory = (0, import_node_path22.resolve)(installLocation, entry.source);
-  if (sameProject(installLocation, directory) && (0, import_node_fs19.existsSync)((0, import_node_path22.join)(directory, ".claude-plugin", "plugin.json"))) return directory;
-}
-function discoverSkills(root, configDir = process.env.CLAUDE_CONFIG_DIR || (0, import_node_path22.join)((0, import_node_os3.homedir)(), ".claude")) {
-  const skills = [];
-  const seen = /* @__PURE__ */ new Set();
-  const add = (directory, origin, plugin) => {
-    const path = (0, import_node_path22.resolve)(directory, "SKILL.md");
-    try {
-      const { frontmatter } = readEntry(path);
-      const name = oneLine(frontmatter.name ?? (0, import_node_path22.basename)(directory));
-      const description = oneLine(frontmatter.description);
-      if (!name || !description || /\s/.test(name)) return;
-      const id = plugin ? `${plugin.split("@")[0]}:${name}` : name;
-      const key3 = JSON.stringify([origin, plugin, path]);
-      if (seen.has(key3)) return;
-      seen.add(key3);
-      skills.push({ id, name, description, origin, ...plugin ? { plugin } : {}, path });
-    } catch {
-    }
-  };
-  const personal = (0, import_node_path22.join)(configDir, "skills");
-  for (const directory of folders((0, import_node_path22.join)(root, ".claude", "skills"))) add(directory, "projeto");
-  for (const directory of folders(personal)) {
-    if ((0, import_node_path22.basename)(directory) !== "synced") add(directory, "usuario");
-  }
-  const pluginDir = (0, import_node_path22.resolve)(configDir, "plugins");
-  const plugins = asRecord(readJson((0, import_node_path22.join)(pluginDir, "installed_plugins.json")).plugins);
-  const marketplaces = readJson((0, import_node_path22.join)(pluginDir, "known_marketplaces.json"));
-  for (const plugin of Object.keys(plugins).sort()) {
-    const installations = plugins[plugin];
-    if (!Array.isArray(installations)) continue;
-    for (const installation of installations) {
-      const { scope, projectPath, installPath } = asRecord(installation);
-      if ((scope === "project" || scope === "local") && !sameProject(projectPath, root)) continue;
-      if (typeof installPath !== "string" || !(0, import_node_path22.isAbsolute)(installPath)) continue;
-      const pluginRoot = localPlugin(plugin, marketplaces) ?? installPath;
-      const manifest = readJson((0, import_node_path22.join)(pluginRoot, ".claude-plugin", "plugin.json"));
-      const paths = Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills];
-      for (const directory of folders((0, import_node_path22.join)(pluginRoot, "skills"))) add(directory, "plugin", plugin);
-      for (const path of paths) {
-        if (typeof path !== "string") continue;
-        const directory = (0, import_node_path22.resolve)(pluginRoot, path);
-        if (!sameProject(pluginRoot, directory)) continue;
-        if ((0, import_node_fs19.existsSync)((0, import_node_path22.join)(directory, "SKILL.md"))) add(directory, "plugin", plugin);
-        else for (const child of folders(directory)) add(child, "plugin", plugin);
-      }
-    }
-  }
-  const key2 = (skill) => [skill.id, skill.origin, skill.plugin ?? "", skill.path].join("\0");
-  return skills.sort((a, b) => key2(a) < key2(b) ? -1 : key2(a) > key2(b) ? 1 : 0);
-}
-
-// src/skills/catalog.ts
-var SKILL_TYPES = ["sem", "fluxo", "portao", "especialidade"];
-var META_FILE = ".dev/.local/skills-meta.json";
-var SKILLS_FILE = ".dev/skills.yml";
-var skillKey = (origin, id) => `${origin}:${id}`;
-function keyedSkills(root, configDir) {
-  const skills = discoverSkills(root, configDir);
-  return skills.map((skill) => ({ ...skill, key: `${skillKey(skill.origin, skill.id)}#${(0, import_node_crypto3.createHash)("sha256").update(skill.path).digest("hex")}` }));
-}
-function readCatalog(root, configDir) {
-  let meta = {};
-  try {
-    const parsed = JSON.parse((0, import_node_fs20.readFileSync)((0, import_node_path23.join)(root, META_FILE), "utf8"));
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) meta = parsed;
-  } catch {
-  }
-  let disabled = [];
-  try {
-    const doc = (0, import_yaml6.parseDocument)((0, import_node_fs20.readFileSync)((0, import_node_path23.join)(root, SKILLS_FILE), "utf8"));
-    const raw = doc.toJS()?.disabled;
-    if (!doc.errors.length && Array.isArray(raw)) disabled = raw.filter((x) => typeof x === "string");
-  } catch {
-  }
-  const roles = readRoles(root).roles;
-  const indexed = keyedSkills(root, configDir);
-  return indexed.map(({ path, ...skill }) => {
-    const key2 = skill.key;
-    const legacy = skillKey(skill.origin, skill.id);
-    const unique = indexed.filter((item) => skillKey(item.origin, item.id) === legacy).length === 1;
-    const saved = meta[key2] ?? (unique ? meta[legacy] : void 0);
-    const type = typeof saved === "string" && SKILL_TYPES.includes(saved) ? saved : "sem";
-    const role = [...roles].find(([, assignment]) => assignment.skill === skill.id)?.[0] ?? null;
-    const suggestion = role ? "portao" : /plan|workflow|fluxo/i.test(`${skill.name} ${skill.description}`) ? "fluxo" : "especialidade";
-    let bytes = 0;
-    try {
-      bytes = (0, import_node_fs20.statSync)(path).size;
-    } catch {
-    }
-    return { ...skill, key: key2, type, suggestion, role, bytes, active: !disabled.includes(key2) && !(unique && disabled.includes(legacy)) };
-  });
-}
-function disabledSkillsDocument(root, key2, active, legacy) {
-  const file = (0, import_node_path23.join)(root, SKILLS_FILE);
-  const doc = (0, import_yaml6.parseDocument)((0, import_node_fs20.existsSync)(file) ? (0, import_node_fs20.readFileSync)(file, "utf8") : "{}\n");
-  if (doc.errors.length || doc.contents && !(0, import_yaml6.isMap)(doc.contents)) throw new Error("skills.yml inv\xE1lido");
-  const current = doc.toJS()?.disabled;
-  if (current !== void 0 && (!Array.isArray(current) || current.some((x) => typeof x !== "string"))) throw new Error("lista disabled inv\xE1lida");
-  const next = new Set(current);
-  if (legacy) next.delete(legacy);
-  if (active) next.delete(key2);
-  else next.add(key2);
-  doc.set("disabled", [...next].sort());
-  return doc.toString();
-}
+init_catalog();
 
 // src/skills/mcps.ts
 var import_node_fs21 = require("node:fs");
@@ -11117,9 +11270,11 @@ var import_node_child_process2 = require("node:child_process");
 var import_node_fs23 = require("node:fs");
 var import_node_os6 = require("node:os");
 var import_node_path26 = require("node:path");
+init_log();
 
 // src/plan/edit.ts
 var import_node_fs22 = require("node:fs");
+init_find();
 var FIELDS = ["priority", "target"];
 function setPlanMeta(path, patch) {
   const original = (0, import_node_fs22.readFileSync)(path, "utf8");
@@ -11190,6 +11345,8 @@ var key = (p) => `${p.code}\0${p.message}`;
 var errorKeys = (problems) => new Set(problems.filter((p) => p.severity === "erro").map(key));
 
 // src/dashboard/write.ts
+init_find();
+init_catalog();
 var PLAN_WRITE_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/(?:phases\/([^/]+)\/(approve|reject)|(meta)(\/commit)?)\/?$/;
 var PROJECT_META_ROUTE = /^\/api\/projects\/([^/]+)\/meta\/?$/;
 var TASKS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
@@ -11197,7 +11354,7 @@ var TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
 var TASK_ITEM_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/([^/]+)(?:\/(review|promote))?\/?$/;
 var CONFIG_ROUTE = /^\/api\/config\/?$/;
 var PRICING_ROUTE = /^\/api\/config\/pricing\/?$/;
-var SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|promote|add)\/?$/;
+var SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|resolve-type|resolve-active|promote|add)\/?$/;
 var isWriteRoute = (pathname) => PLAN_WRITE_ROUTE.test(pathname) || PRICING_ROUTE.test(pathname) || SKILL_ROUTE.test(pathname) || PROJECT_META_ROUTE.test(pathname) || TASKS_BATCH_ROUTE.test(pathname) || TASK_ITEM_ROUTE.test(pathname);
 var HttpError = class extends Error {
   constructor(status, message) {
@@ -11287,8 +11444,10 @@ async function writeRoute(pathname, body, ctx) {
       };
       const chosen = skillAction[1] === "add" ? void 0 : resolveSkill(project.path, raw.key);
       if (skillAction[1] !== "add" && !chosen) throw new HttpError(404, "skill n\xE3o encontrada");
-      if (skillAction[1] === "type") {
-        if (typeof raw.type !== "string" || !SKILL_TYPES.includes(raw.type)) throw new HttpError(422, "tipo inv\xE1lido");
+      if (skillAction[1] === "type" || skillAction[1] === "resolve-type") {
+        const resolving = skillAction[1] === "resolve-type";
+        if (resolving && raw.confirmed !== true) throw new HttpError(422, "confirma\xE7\xE3o necess\xE1ria");
+        if (!resolving && (typeof raw.type !== "string" || !SKILL_TYPES.includes(raw.type))) throw new HttpError(422, "tipo inv\xE1lido");
         const target = (0, import_node_path26.join)(project.path, META_FILE);
         assertContained(project.path, target);
         let meta = {};
@@ -11299,17 +11458,30 @@ async function writeRoute(pathname, body, ctx) {
             throw new HttpError(422, "\xEDndice de skills inv\xE1lido");
           }
         }
-        meta[chosen.key] = raw.type;
+        if (resolving) {
+          const legacy = skillKey(chosen.origin, chosen.id);
+          if (keyedSkills(project.path, config).filter((s) => skillKey(s.origin, s.id) === legacy).length < 2 || typeof meta[legacy] !== "string" || !SKILL_TYPES.includes(meta[legacy])) throw new HttpError(409, "classifica\xE7\xE3o legada n\xE3o est\xE1 amb\xEDgua");
+          if (Object.hasOwn(meta, chosen.key)) throw new HttpError(409, "a instala\xE7\xE3o j\xE1 possui classifica\xE7\xE3o pr\xF3pria");
+          meta[chosen.key] = meta[legacy];
+          delete meta[legacy];
+        } else meta[chosen.key] = raw.type;
         (0, import_node_fs23.mkdirSync)((0, import_node_path26.join)(project.path, ".dev", ".local"), { recursive: true });
         (0, import_node_fs23.writeFileSync)(target, `${JSON.stringify(meta, null, 2)}
 `);
-      } else if (skillAction[1] === "active") {
-        if (typeof raw.active !== "boolean") throw new HttpError(422, "active deve ser booleano");
+      } else if (skillAction[1] === "active" || skillAction[1] === "resolve-active") {
+        const resolving = skillAction[1] === "resolve-active";
+        if (resolving && raw.confirmed !== true) throw new HttpError(422, "confirma\xE7\xE3o necess\xE1ria");
+        if (!resolving && typeof raw.active !== "boolean") throw new HttpError(422, "active deve ser booleano");
         const target = (0, import_node_path26.join)(project.path, SKILLS_FILE);
         assertContained(project.path, target);
         let content;
+        const legacy = skillKey(chosen.origin, chosen.id);
+        if (resolving) {
+          const catalog = (await Promise.resolve().then(() => (init_catalog(), catalog_exports))).readCatalog(project.path, config);
+          if (!catalog.find((s) => s.key === chosen.key)?.legacyDisabled) throw new HttpError(409, "desativa\xE7\xE3o legada n\xE3o est\xE1 amb\xEDgua");
+        } else if ((await Promise.resolve().then(() => (init_catalog(), catalog_exports))).readCatalog(project.path, config).find((s) => s.key === chosen.key)?.legacyDisabled) throw new HttpError(409, "resolva a desativa\xE7\xE3o legada primeiro");
         try {
-          content = disabledSkillsDocument(project.path, chosen.key, raw.active, resolveSkill(project.path, skillKey(chosen.origin, chosen.id)) ? skillKey(chosen.origin, chosen.id) : void 0);
+          content = disabledSkillsDocument(project.path, chosen.key, resolving ? false : raw.active, resolving || resolveSkill(project.path, legacy) ? legacy : void 0);
         } catch {
           throw new HttpError(422, "skills.yml inv\xE1lido");
         }

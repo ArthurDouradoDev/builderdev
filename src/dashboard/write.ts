@@ -78,7 +78,7 @@ const TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
 const TASK_ITEM_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/([^/]+)(?:\/(review|promote))?\/?$/;
 const CONFIG_ROUTE = /^\/api\/config\/?$/;
 const PRICING_ROUTE = /^\/api\/config\/pricing\/?$/;
-const SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|promote|add)\/?$/;
+const SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|resolve-type|resolve-active|promote|add)\/?$/;
 
 /** `true` quando `pathname` é uma rota exclusivamente de escrita (para responder 405 a um GET nela). */
 export const isWriteRoute = (pathname: string) =>
@@ -182,23 +182,38 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
       };
       const chosen = skillAction[1] === 'add' ? undefined : resolveSkill(project.path, raw.key);
       if (skillAction[1] !== 'add' && !chosen) throw new HttpError(404, 'skill não encontrada');
-      if (skillAction[1] === 'type') {
-        if (typeof raw.type !== 'string' || !SKILL_TYPES.includes(raw.type as SkillType)) throw new HttpError(422, 'tipo inválido');
+      if (skillAction[1] === 'type' || skillAction[1] === 'resolve-type') {
+        const resolving = skillAction[1] === 'resolve-type';
+        if (resolving && raw.confirmed !== true) throw new HttpError(422, 'confirmação necessária');
+        if (!resolving && (typeof raw.type !== 'string' || !SKILL_TYPES.includes(raw.type as SkillType))) throw new HttpError(422, 'tipo inválido');
         const target = join(project.path, META_FILE);
         assertContained(project.path, target);
         let meta: Record<string, unknown> = {};
         if (existsSync(target)) {
           try { meta = requireObject(JSON.parse(readFileSync(target, 'utf8')) as unknown); } catch { throw new HttpError(422, 'índice de skills inválido'); }
         }
-        meta[chosen!.key] = raw.type;
+        if (resolving) {
+          const legacy = skillKey(chosen!.origin, chosen!.id);
+          if (keyedSkills(project.path, config).filter(s => skillKey(s.origin, s.id) === legacy).length < 2 || typeof meta[legacy] !== 'string' || !SKILL_TYPES.includes(meta[legacy] as SkillType)) throw new HttpError(409, 'classificação legada não está ambígua');
+          if (Object.hasOwn(meta, chosen!.key)) throw new HttpError(409, 'a instalação já possui classificação própria');
+          meta[chosen!.key] = meta[legacy];
+          delete meta[legacy];
+        } else meta[chosen!.key] = raw.type;
         mkdirSync(join(project.path, '.dev', '.local'), { recursive: true });
         writeFileSync(target, `${JSON.stringify(meta, null, 2)}\n`);
-      } else if (skillAction[1] === 'active') {
-        if (typeof raw.active !== 'boolean') throw new HttpError(422, 'active deve ser booleano');
+      } else if (skillAction[1] === 'active' || skillAction[1] === 'resolve-active') {
+        const resolving = skillAction[1] === 'resolve-active';
+        if (resolving && raw.confirmed !== true) throw new HttpError(422, 'confirmação necessária');
+        if (!resolving && typeof raw.active !== 'boolean') throw new HttpError(422, 'active deve ser booleano');
         const target = join(project.path, SKILLS_FILE);
         assertContained(project.path, target);
         let content: string;
-        try { content = disabledSkillsDocument(project.path, chosen!.key, raw.active, resolveSkill(project.path, skillKey(chosen!.origin, chosen!.id)) ? skillKey(chosen!.origin, chosen!.id) : undefined); } catch { throw new HttpError(422, 'skills.yml inválido'); }
+        const legacy = skillKey(chosen!.origin, chosen!.id);
+        if (resolving) {
+          const catalog = (await import('../skills/catalog')).readCatalog(project.path, config);
+          if (!catalog.find(s => s.key === chosen!.key)?.legacyDisabled) throw new HttpError(409, 'desativação legada não está ambígua');
+        } else if ((await import('../skills/catalog')).readCatalog(project.path, config).find(s => s.key === chosen!.key)?.legacyDisabled) throw new HttpError(409, 'resolva a desativação legada primeiro');
+        try { content = disabledSkillsDocument(project.path, chosen!.key, resolving ? false : raw.active as boolean, resolving || resolveSkill(project.path, legacy) ? legacy : undefined); } catch { throw new HttpError(422, 'skills.yml inválido'); }
         mkdirSync(join(project.path, '.dev'), { recursive: true });
         writeFileSync(target, content);
       } else {

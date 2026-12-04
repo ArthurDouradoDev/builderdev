@@ -32,7 +32,9 @@ export function readCatalog(root: string, configDir: string) {
     const role = [...roles].find(([, assignment]) => assignment.skill === skill.id)?.[0] ?? null;
     const suggestion: SkillType = role ? 'portao' : /plan|workflow|fluxo/i.test(`${skill.name} ${skill.description}`) ? 'fluxo' : 'especialidade';
     let bytes = 0; try { bytes = statSync(path).size; } catch { /* arquivo removido */ }
-    return { ...skill, key, type, suggestion, role, bytes, active: !disabled.includes(key) && !(unique && disabled.includes(legacy)) };
+    const legacyType = !unique && typeof meta[legacy] === 'string' && SKILL_TYPES.includes(meta[legacy] as SkillType) ? meta[legacy] as SkillType : null;
+    const legacyDisabled = !unique && disabled.includes(legacy);
+    return { ...skill, key, type, suggestion, role, bytes, legacyType, legacyDisabled, active: !disabled.includes(key) && !disabled.includes(legacy) };
   });
 }
 
