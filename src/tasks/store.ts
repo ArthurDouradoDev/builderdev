@@ -15,6 +15,7 @@ import {
   TaskConflictError,
   TaskValidationError,
   applyTaskPatch,
+  isValidPlanRef,
   loadTasks,
   readTaskFile,
   serializeTask,
@@ -134,6 +135,14 @@ export function findTask(root: string, id: string): Task {
   return readTaskFile(file, `${TASKS_DIR}/${cleanId}.md`);
 }
 
+function normalizePlanField(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !isValidPlanRef(value)) {
+    throw new TaskValidationError('"plan" deve ser um id de plano válido (sem caminho ou espaços) ou null');
+  }
+  return value.trim();
+}
+
 /** Gera um slug único em `.dev/tasks/` a partir do título. */
 export function uniqueTaskSlug(root: string, title: string): string {
   const base = slugifyTitle(title);
@@ -172,6 +181,7 @@ export function createTask(
 
   const tags = normalizeStringList(input.tags, 'tags');
   const skills = normalizeStringList(input.skills, 'skills');
+  const plan = normalizePlanField(input.plan);
 
   if (input.order !== undefined && (!Number.isInteger(input.order))) {
     throw new TaskValidationError('"order" deve ser um número inteiro');
@@ -198,7 +208,7 @@ export function createTask(
     ...(mod !== undefined ? { module: mod } : {}),
     tags,
     skills,
-    plan: input.plan?.trim() || null,
+    plan,
     created: localDay(now),
     ...(input.order !== undefined ? { order: input.order } : {}),
   };
@@ -224,6 +234,7 @@ function validatePatchFields(patch: UpdateTaskPatch): void {
   }
   if (patch.tags !== undefined) normalizeStringList(patch.tags, 'tags');
   if (patch.skills !== undefined) normalizeStringList(patch.skills, 'skills');
+  if (patch.plan !== undefined) normalizePlanField(patch.plan);
   if (patch.order !== undefined && patch.order !== null && !Number.isInteger(patch.order)) {
     throw new TaskValidationError('"order" deve ser um número inteiro ou null');
   }
@@ -248,7 +259,7 @@ function buildYamlPatch(
   if (patch.module !== undefined) out.module = patch.module === null ? null : patch.module.trim() || null;
   if (patch.tags !== undefined) out.tags = normalizeStringList(patch.tags, 'tags');
   if (patch.skills !== undefined) out.skills = normalizeStringList(patch.skills, 'skills');
-  if (patch.plan !== undefined) out.plan = patch.plan === null ? null : patch.plan.trim() || null;
+  if (patch.plan !== undefined) out.plan = normalizePlanField(patch.plan);
   if (patch.order !== undefined) out.order = patch.order;
   if (patch.rejectionReason !== undefined) {
     out.rejectionReason = patch.rejectionReason === null ? null : patch.rejectionReason.trim() || null;
@@ -387,12 +398,37 @@ export function promoteTask(root: string, id: string, opts: PromoteTaskOptions =
 
   const now = opts.now ?? new Date();
   const created = localDay(now);
+  if (opts.phaseTitle !== undefined && !opts.phaseTitle.trim()) {
+    throw new TaskValidationError('phaseTitle não pode estar vazio');
+  }
   const phaseTitle = (opts.phaseTitle ?? task.title).replace(/\s+/g, ' ').trim();
   const modulePath = task.module && /^[a-z0-9_.-]+$/i.test(task.module) ? `src/${task.module}/` : 'src/';
-  const files = opts.files?.length ? opts.files : [modulePath];
-  const verify = opts.verify?.length ? opts.verify : ['npm test'];
+
+  let files: string[];
+  if (opts.files !== undefined) {
+    if (!Array.isArray(opts.files) || opts.files.length === 0 || opts.files.some((f) => typeof f !== 'string' || !f.trim())) {
+      throw new TaskValidationError('files deve conter uma lista não vazia de caminhos válidos');
+    }
+    files = opts.files.map((f) => f.trim());
+  } else {
+    files = [modulePath];
+  }
+
+  let verify: string[];
+  if (opts.verify !== undefined) {
+    if (!Array.isArray(opts.verify) || opts.verify.length === 0 || opts.verify.some((v) => typeof v !== 'string' || !v.trim())) {
+      throw new TaskValidationError('verify deve conter uma lista não vazia de comandos válidos');
+    }
+    verify = opts.verify.map((v) => v.trim());
+  } else {
+    verify = ['npm test'];
+  }
+
   const gates = suggestGates(files);
   const shortTitle = task.title.replace(/\s+/g, ' ').trim();
+  if (opts.commitMsg !== undefined && !opts.commitMsg.trim()) {
+    throw new TaskValidationError('commit_msg não pode estar vazio');
+  }
   const commitMsg = (opts.commitMsg ?? `feat: ${shortTitle}`).replace(/\s+/g, ' ').trim();
   const safeCommitMsg = /^(feat|fix|refactor|test|docs|chore|perf|style|build|ci): \S/.test(commitMsg)
     ? commitMsg
@@ -462,7 +498,7 @@ export function promoteTask(root: string, id: string, opts: PromoteTaskOptions =
 
   const lintErrors = lintPlanSource(planSourceText).filter((p) => p.severity === 'erro');
   if (lintErrors.length) {
-    throw new Error(`falha interna ao gerar plano válido: ${lintErrors.map((p) => p.message).join('; ')}`);
+    throw new TaskValidationError(`não foi possível gerar plano válido: ${lintErrors.map((p) => p.message).join('; ')}`);
   }
 
   mkdirSync(plansDir, { recursive: true });

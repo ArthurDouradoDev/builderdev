@@ -27,6 +27,11 @@ describe('guardHook', () => {
     'builderdev task add "Falsa" --status concluida',
     'curl -X POST http://127.0.0.1:4317/api/projects/betterdev/tasks/minha-tarefa/review -H "x-builderdev-token: abc"',
     'Invoke-WebRequest -Method Post -Uri "http://localhost:4317/api/projects/a%20b/tasks/minha-tarefa/review"',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks/batch -d \'{"ids":["t1"],"action":"archive"}\'',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks/batch -d \'{"ids":["t1"],"action":"discard"}\'',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks/batch -d \'{"ids":["t1"],"status":"concluida"}\'',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks/t1 -d \'{"status":"concluida"}\'',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks/t1 -d \'{"status":"descartada"}\'',
   ])('nega %s', (command) => {
     const result = guardHook(bash(command));
     expect(result.denied).toContain('decisão do humano');
@@ -48,6 +53,9 @@ describe('guardHook', () => {
     'builderdev task move minha-tarefa --status em-andamento',
     'builderdev task move minha-tarefa --status aguardando-validacao',
     'builderdev task promote minha-tarefa',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks -d \'{"title":"Nova","status":"pronto"}\'',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks/t1 -d \'{"status":"aguardando-validacao"}\'',
+    'curl -X POST http://127.0.0.1:4317/api/projects/p/tasks/batch -d \'{"ids":["t1"],"status":"pronto"}\'',
     '',
   ])('deixa passar %j', (command) => {
     expect(guardHook(bash(command))).toEqual({ denied: null });

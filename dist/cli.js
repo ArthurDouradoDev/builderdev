@@ -9324,6 +9324,10 @@ function slugifyTitle(title) {
   const base = clean || "tarefa";
   return RESERVED_SLUGS.has(base) ? `${base}-tarefa` : base;
 }
+function isValidPlanRef(value) {
+  const trimmed = value.trim();
+  return trimmed !== "" && trimmed !== "." && trimmed !== ".." && !/[/\\\0\s]/.test(trimmed) && !trimmed.includes("..");
+}
 function isValidTaskUpdated(value) {
   if (value instanceof Date) return !Number.isNaN(value.getTime());
   if (typeof value !== "string") return false;
@@ -9416,8 +9420,8 @@ function validateTask(parsed) {
     }
   }
   if (fm.plan !== void 0 && fm.plan !== null) {
-    if (typeof fm.plan !== "string" || !fm.plan.trim() || /[/\\\0]/.test(fm.plan)) {
-      error("plan", "task-field-invalid", '"plan" deve ser o id de um plano ou null');
+    if (typeof fm.plan !== "string" || !isValidPlanRef(fm.plan)) {
+      error("plan", "task-field-invalid", '"plan" deve ser o id de um plano v\xE1lido ou null');
     }
   }
   if (fm.created === void 0 || fm.created === null || fm.created === "") {
@@ -9722,6 +9726,13 @@ function findTask(root, id) {
   }
   return readTaskFile(file, `${TASKS_DIR}/${cleanId}.md`);
 }
+function normalizePlanField(value) {
+  if (value === void 0 || value === null) return null;
+  if (typeof value !== "string" || !isValidPlanRef(value)) {
+    throw new TaskValidationError('"plan" deve ser um id de plano v\xE1lido (sem caminho ou espa\xE7os) ou null');
+  }
+  return value.trim();
+}
 function uniqueTaskSlug(root, title) {
   const base = slugifyTitle(title);
   if (!existsSync12(taskFilePath(root, base))) return base;
@@ -9748,6 +9759,7 @@ function createTask(root, input, opts = {}) {
   }
   const tags = normalizeStringList(input.tags, "tags");
   const skills = normalizeStringList(input.skills, "skills");
+  const plan = normalizePlanField(input.plan);
   if (input.order !== void 0 && !Number.isInteger(input.order)) {
     throw new TaskValidationError('"order" deve ser um n\xFAmero inteiro');
   }
@@ -9771,7 +9783,7 @@ function createTask(root, input, opts = {}) {
     ...mod !== void 0 ? { module: mod } : {},
     tags,
     skills,
-    plan: input.plan?.trim() || null,
+    plan,
     created: localDay2(now),
     ...input.order !== void 0 ? { order: input.order } : {}
   };
@@ -9795,6 +9807,7 @@ function validatePatchFields(patch) {
   }
   if (patch.tags !== void 0) normalizeStringList(patch.tags, "tags");
   if (patch.skills !== void 0) normalizeStringList(patch.skills, "skills");
+  if (patch.plan !== void 0) normalizePlanField(patch.plan);
   if (patch.order !== void 0 && patch.order !== null && !Number.isInteger(patch.order)) {
     throw new TaskValidationError('"order" deve ser um n\xFAmero inteiro ou null');
   }
@@ -9815,7 +9828,7 @@ function buildYamlPatch(patch, updatedIso) {
   if (patch.module !== void 0) out.module = patch.module === null ? null : patch.module.trim() || null;
   if (patch.tags !== void 0) out.tags = normalizeStringList(patch.tags, "tags");
   if (patch.skills !== void 0) out.skills = normalizeStringList(patch.skills, "skills");
-  if (patch.plan !== void 0) out.plan = patch.plan === null ? null : patch.plan.trim() || null;
+  if (patch.plan !== void 0) out.plan = normalizePlanField(patch.plan);
   if (patch.order !== void 0) out.order = patch.order;
   if (patch.rejectionReason !== void 0) {
     out.rejectionReason = patch.rejectionReason === null ? null : patch.rejectionReason.trim() || null;
@@ -9914,12 +9927,34 @@ function promoteTask(root, id, opts = {}) {
   }
   const now = opts.now ?? /* @__PURE__ */ new Date();
   const created = localDay2(now);
+  if (opts.phaseTitle !== void 0 && !opts.phaseTitle.trim()) {
+    throw new TaskValidationError("phaseTitle n\xE3o pode estar vazio");
+  }
   const phaseTitle = (opts.phaseTitle ?? task.title).replace(/\s+/g, " ").trim();
   const modulePath = task.module && /^[a-z0-9_.-]+$/i.test(task.module) ? `src/${task.module}/` : "src/";
-  const files = opts.files?.length ? opts.files : [modulePath];
-  const verify = opts.verify?.length ? opts.verify : ["npm test"];
+  let files;
+  if (opts.files !== void 0) {
+    if (!Array.isArray(opts.files) || opts.files.length === 0 || opts.files.some((f) => typeof f !== "string" || !f.trim())) {
+      throw new TaskValidationError("files deve conter uma lista n\xE3o vazia de caminhos v\xE1lidos");
+    }
+    files = opts.files.map((f) => f.trim());
+  } else {
+    files = [modulePath];
+  }
+  let verify;
+  if (opts.verify !== void 0) {
+    if (!Array.isArray(opts.verify) || opts.verify.length === 0 || opts.verify.some((v) => typeof v !== "string" || !v.trim())) {
+      throw new TaskValidationError("verify deve conter uma lista n\xE3o vazia de comandos v\xE1lidos");
+    }
+    verify = opts.verify.map((v) => v.trim());
+  } else {
+    verify = ["npm test"];
+  }
   const gates = suggestGates(files);
   const shortTitle = task.title.replace(/\s+/g, " ").trim();
+  if (opts.commitMsg !== void 0 && !opts.commitMsg.trim()) {
+    throw new TaskValidationError("commit_msg n\xE3o pode estar vazio");
+  }
   const commitMsg = (opts.commitMsg ?? `feat: ${shortTitle}`).replace(/\s+/g, " ").trim();
   const safeCommitMsg = /^(feat|fix|refactor|test|docs|chore|perf|style|build|ci): \S/.test(commitMsg) ? commitMsg : `feat: ${shortTitle}`;
   const frontmatterObj = {
@@ -9975,7 +10010,7 @@ function promoteTask(root, id, opts = {}) {
   ].join("\n");
   const lintErrors = lintPlanSource(planSourceText).filter((p) => p.severity === "erro");
   if (lintErrors.length) {
-    throw new Error(`falha interna ao gerar plano v\xE1lido: ${lintErrors.map((p) => p.message).join("; ")}`);
+    throw new TaskValidationError(`n\xE3o foi poss\xEDvel gerar plano v\xE1lido: ${lintErrors.map((p) => p.message).join("; ")}`);
   }
   mkdirSync6(plansDir, { recursive: true });
   writeFileSync8(join13(plansDir, `${planId}.md`), planSourceText, { encoding: "utf8", flag: "wx" });
@@ -11772,7 +11807,7 @@ function runTaskOp(fn) {
     return fn();
   } catch (err) {
     if (err instanceof TaskConflictError) throw new HttpError(409, err.message);
-    if (err instanceof TaskValidationError) throw new HttpError(422, err.message);
+    if (err instanceof TaskValidationError || err instanceof TaskParseError) throw new HttpError(422, err.message);
     if (err instanceof ProjectError) {
       if (err.message.includes("\xE9 decis\xE3o do humano")) throw new HttpError(403, err.message);
       throw new HttpError(404, err.message);
@@ -12231,7 +12266,15 @@ var DENIED = [
   // As rotas de escrita do painel (curl, Invoke-WebRequest, fetch num script): a página traz o token, então só o
   // servidor não basta para separar o humano da IA.
   { pattern: /\/phases\/[^\s/"'?]+\/(approve|reject)\b/i, what: "aprovar ou rejeitar fase pelo painel" },
-  { pattern: /\/tasks\/[^\s/"'?]+\/review\b/i, what: "validar ou rejeitar tarefa pelo painel" }
+  { pattern: /\/tasks\/[^\s/"'?]+\/review\b/i, what: "validar ou rejeitar tarefa pelo painel" },
+  {
+    pattern: /^(?=[\s\S]*\/tasks(?:\/[^\s/"'?]+)?\b)[\s\S]*(?:\\?["'])?status(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?(concluida|descartada)\b/i,
+    what: "concluir ou descartar tarefa pelo painel"
+  },
+  {
+    pattern: /^(?=[\s\S]*\/tasks\/batch\b)[\s\S]*(?:(?:\\?["'])?action(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?(?:archive|discard)\b|(?:\\?["'])?(?:archive|discard)(?:\\?["'])?\s*[:=]\s*true\b)/i,
+    what: "descartar tarefas em lote pelo painel"
+  }
 ];
 function guardHook(input) {
   const command = typeof input.tool_input?.command === "string" ? input.tool_input.command : "";

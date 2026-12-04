@@ -20,6 +20,7 @@ import {
   TASK_OWNERS,
   TASK_STATUSES,
   TaskConflictError,
+  TaskParseError,
   TaskValidationError,
   type TaskLevel,
   type TaskOwner,
@@ -439,7 +440,7 @@ function runTaskOp<T>(fn: () => T): T {
     return fn();
   } catch (err) {
     if (err instanceof TaskConflictError) throw new HttpError(409, err.message);
-    if (err instanceof TaskValidationError) throw new HttpError(422, err.message);
+    if (err instanceof TaskValidationError || err instanceof TaskParseError) throw new HttpError(422, err.message);
     if (err instanceof ProjectError) {
       if (err.message.includes('é decisão do humano')) throw new HttpError(403, err.message);
       throw new HttpError(404, err.message);

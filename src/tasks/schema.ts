@@ -150,6 +150,18 @@ export function slugifyTitle(title: string): string {
   return RESERVED_SLUGS.has(base) ? `${base}-tarefa` : base;
 }
 
+/** Valida o valor de `plan` quando não nulo: id sem barras, traversal ou espaços. */
+export function isValidPlanRef(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    trimmed !== '' &&
+    trimmed !== '.' &&
+    trimmed !== '..' &&
+    !/[/\\\0\s]/.test(trimmed) &&
+    !trimmed.includes('..')
+  );
+}
+
 /** Verifica se o valor é `AAAA-MM-DD` real ou timestamp ISO 8601 válido. */
 export function isValidTaskUpdated(value: unknown): boolean {
   if (value instanceof Date) return !Number.isNaN(value.getTime());
@@ -261,8 +273,8 @@ export function validateTask(parsed: ParsedTask): Problem[] {
   }
 
   if (fm.plan !== undefined && fm.plan !== null) {
-    if (typeof fm.plan !== 'string' || !fm.plan.trim() || /[/\\\0]/.test(fm.plan)) {
-      error('plan', 'task-field-invalid', '"plan" deve ser o id de um plano ou null');
+    if (typeof fm.plan !== 'string' || !isValidPlanRef(fm.plan)) {
+      error('plan', 'task-field-invalid', '"plan" deve ser o id de um plano válido ou null');
     }
   }
 

@@ -14,6 +14,14 @@ const DENIED: Array<{ pattern: RegExp; what: string }> = [
   // servidor não basta para separar o humano da IA.
   { pattern: /\/phases\/[^\s/"'?]+\/(approve|reject)\b/i, what: 'aprovar ou rejeitar fase pelo painel' },
   { pattern: /\/tasks\/[^\s/"'?]+\/review\b/i, what: 'validar ou rejeitar tarefa pelo painel' },
+  {
+    pattern: /^(?=[\s\S]*\/tasks(?:\/[^\s/"'?]+)?\b)[\s\S]*(?:\\?["'])?status(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?(concluida|descartada)\b/i,
+    what: 'concluir ou descartar tarefa pelo painel',
+  },
+  {
+    pattern: /^(?=[\s\S]*\/tasks\/batch\b)[\s\S]*(?:(?:\\?["'])?action(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?(?:archive|discard)\b|(?:\\?["'])?(?:archive|discard)(?:\\?["'])?\s*[:=]\s*true\b)/i,
+    what: 'descartar tarefas em lote pelo painel',
+  },
 ];
 
 export interface GuardResult {
