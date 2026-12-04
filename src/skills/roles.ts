@@ -36,6 +36,7 @@ export function readRoles(root: string, installed?: ReadonlySet<string>): { role
     for (const { key, value } of doc.contents.items) {
       const offset = isScalar(key) ? (key.range?.[0] ?? 0) : 0;
       const role = isScalar(key) ? key.value : undefined;
+      if (role === 'disabled') continue;
       if (!isRole(role)) {
         issue(offset, 'role-invalid', `papel "${String(role)}" inválido. Use ${ROLES.join(', ')}`);
         continue;

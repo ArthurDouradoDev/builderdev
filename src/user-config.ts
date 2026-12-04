@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { ModelPrice } from './stats/costs';
 
 export const THEME_MODES = ['light', 'dark', 'auto'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
@@ -26,6 +27,7 @@ export interface UserConfig {
   editor: EditorKind;
   terminal: TerminalKind;
   openAtLogin: boolean;
+  pricing: Record<string, ModelPrice>;
 }
 
 export type UserConfigPatch = Partial<Omit<UserConfig, 'wipLimit'>> & {
@@ -50,6 +52,7 @@ export function defaultUserConfig(): UserConfig {
     editor: 'code',
     terminal: 'wt',
     openAtLogin: false,
+    pricing: {},
   };
 }
 
@@ -91,6 +94,15 @@ export function normalizeUserConfig(raw: unknown): UserConfig {
   if (isOneOf(data.editor, EDITORS)) config.editor = data.editor;
   if (isOneOf(data.terminal, TERMINALS)) config.terminal = data.terminal;
   if (typeof data.openAtLogin === 'boolean') config.openAtLogin = data.openAtLogin;
+  if (data.pricing && typeof data.pricing === 'object' && !Array.isArray(data.pricing)) {
+    for (const [model, value] of Object.entries(data.pricing)) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(model) || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const price = value as Record<string, unknown>;
+      if (['input', 'output', 'cacheRead', 'cacheCreation'].every((key) => typeof price[key] === 'number' && Number.isFinite(price[key]) && (price[key] as number) >= 0)) {
+        config.pricing[model] = { input: price.input as number, output: price.output as number, cacheRead: price.cacheRead as number, cacheCreation: price.cacheCreation as number };
+      }
+    }
+  }
 
   if (data.wipLimit && typeof data.wipLimit === 'object' && !Array.isArray(data.wipLimit)) {
     const wip = data.wipLimit as Record<string, unknown>;

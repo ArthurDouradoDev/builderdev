@@ -21,7 +21,7 @@ export interface GroupSummary {
   repeatedErrors: number | null;
 }
 
-export interface ReportSession extends Omit<SessionStats, 'file'> {
+export interface ReportSession extends Omit<SessionStats, 'file' | 'usageByModel' | 'usageGapsByModel' | 'cacheOneHourByModel' | 'recentEvents'> {
   /** Data local do início, `AAAA-MM-DD`; é ela que o `--split-at` compara. */
   date: string;
 }
@@ -66,7 +66,7 @@ export function median(values: number[]): number | null {
  */
 export function buildReport(projectRoot: string, options: { splitAt?: string; projectsDir?: string } = {}): StatsReport {
   const { dirs, sessions, empty } = projectSessions(projectRoot, options.projectsDir ?? defaultProjectsDir());
-  const rows: ReportSession[] = sessions.map(({ file: _file, ...s }) => ({ ...s, date: localDate(s.start) }));
+  const rows: ReportSession[] = sessions.map(({ file: _file, usageByModel: _usage, usageGapsByModel: _gaps, cacheOneHourByModel: _oneHour, recentEvents: _events, ...s }) => ({ ...s, date: localDate(s.start) }));
   const repeatedErrors = readRepeatedErrors(projectRoot);
   const splitAt = options.splitAt ?? null;
 

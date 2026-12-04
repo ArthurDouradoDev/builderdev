@@ -118,6 +118,25 @@ describe('readSession', () => {
   it('sessão sem resposta do modelo é nula', () => {
     expect(readSession(fixture('sessao-vazia'))).toBeNull();
   });
+
+  it('agrega usage uma vez por mensagem e ignora erros sintéticos e sidechains', () => {
+    const file = join(tmp, 'usage.jsonl');
+    const row = { type: 'assistant', timestamp: '2026-09-10T15:00:00.000Z', message: { id: 'm1', model: 'claude-sonnet-4-5', usage: { input_tokens: 10, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 } } };
+    writeFileSync(file, [row, row, { ...row, isSidechain: true }, { ...row, isApiErrorMessage: true }, { ...row, message: { ...row.message, id: 'm2', model: 'outro' } }].map((r) => JSON.stringify(r)).join('\n') + '\n{cortado');
+    expect(readSession(file)?.usageByModel).toEqual({
+      'claude-sonnet-4-5': { input: 10, output: 2, cacheRead: 3, cacheCreation: 4 },
+      outro: { input: 10, output: 2, cacheRead: 3, cacheCreation: 4 },
+    });
+  });
+
+  it('distingue campos ausentes de zero no usage legado', () => {
+    const file = join(tmp, 'legacy.jsonl');
+    const row = { type: 'assistant', timestamp: '2026-09-10T15:00:00.000Z', message: { id: 'm1', model: 'modelo', usage: { input_tokens: 10, output_tokens: 0 } } };
+    writeFileSync(file, JSON.stringify(row));
+    expect(readSession(file)?.usageGapsByModel.modelo).toEqual(['cacheRead', 'cacheCreation']);
+    writeFileSync(file, JSON.stringify({ ...row, message: { ...row.message, usage: { input_tokens: 10 } } }));
+    expect(readSession(file)?.usageGapsByModel.modelo).toEqual(['output', 'cacheRead', 'cacheCreation']);
+  });
 });
 
 describe('projectSessions', () => {

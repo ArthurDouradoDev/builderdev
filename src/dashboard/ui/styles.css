@@ -5158,3 +5158,28 @@ label.filter input::placeholder {
 .plan-phase-row { display: flex; gap: 12px; align-items: center; width: 100%; padding: 14px 0; text-align: left; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); background: transparent; cursor: pointer; }
 .plan-phase-row span:last-child { margin-left: auto; color: var(--ink3); }
 @media (max-width: 800px) { .agora-columns, .memory-layout { grid-template-columns: 1fr; } }
+.f7-table { overflow-x: auto; }
+.f7-table table { width: 100%; border-collapse: collapse; }
+.f7-table th, .f7-table td { padding: 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.cfg-pricing { display: flex; flex-wrap: wrap; gap: 8px; }
+.cfg-pricing input { min-width: 120px; max-width: 170px; }
+.f7-select, .cfg-pricing input { background: var(--panel2); color: var(--ink); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; }
+.f7-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.f7-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 22px 0; }
+.f7-kpis-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.f7-kpi { display: flex; flex-direction: column; gap: 5px; padding: 15px 18px; }
+.f7-kpi small, .f7-kpi span { color: var(--ink3); font-size: 12px; }
+.f7-kpi strong { font-size: 20px; font-weight: 600; }
+.f7-skill-list { padding: 16px 18px; }
+.f7-skill-list h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.f7-agent-layout > .card { min-height: 400px; }
+.f7-agent-layout .memory-list > h2 { font-size: 14px; padding: 16px 18px; }
+.f7-agent-layout .memory-reader h2, .f7-agent-layout .memory-reader h3 { margin: 10px 0; }
+.f7-agent-layout .memory-reader p { margin: 10px 0; line-height: 1.5; }
+.f7-project-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; margin-top: 16px; }
+.f7-project-layout h2 { font-size: 17px; }
+.f7-project-layout h3 { font-size: 14px; margin: 20px 0 10px; }
+.f7-project-layout p { margin: 12px 0; }
+.f7-mcp-row { display: flex; align-items: center; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); }
+.f7-mcp-row > div { flex: 1; }
+.f7-mcp-row p { margin: 3px 0 0; color: var(--ink3); }

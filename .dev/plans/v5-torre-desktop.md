@@ -382,6 +382,13 @@ Migrar as visões Agora (opção A), Carteira, Planos (grafo DAG e aprovação h
 - (auto) Comparação Playwright de `agora`, `carteira`, `plano` e `memoria` nos temas claro e escuro contra `prototype/torre/`.
 - (humano) Inspecionar grafo de fases do próprio `v5-torre-desktop` e testar aprovação/meta num repositório de teste.
 
+### Resumo de passagem
+
+- **Estado do código (commits `0fd597c`, `9a838fb`, `859d961`):** Agora reúne pendências, tarefas de agentes e projetos a partir de arquivos locais. Carteira lista projetos BuilderDev, Git e pastas sem Git e reaproveita as regras de WIP e a ponte nativa. Planos usa cabeçalho com previsão/ritmo, DAG, fases e edição de meta. Memória agrega `.dev/memory/`, `.dev/errors/` e `.dev/refs/`, com filtros e leitor Markdown.
+- **Decisões e armadilhas:** `CODEX_THREAD_ID` é reconhecida por `assertHuman`. O `GET /api/memory` usa token e fila serial e valida `Origin` quando informado. Ao revisitar a tela ou trocar de raiz, a UI atualiza os documentos e descarta respostas de uma raiz anterior. A API verifica caminhos reais dos destinos de escrita, incluindo junctions. O Git pode usar metadados de outra pasta dentro da raiz configurada. O validador do hook lê a primeira linha `Auditoria:`, que deve reunir todos os portões.
+- **Detalhes QA registrados:** A busca da Carteira pode truncar o placeholder na largura de 1440 px. A checagem de link simbólico de arquivo foi pulada por `EPERM` neste Windows. A cobertura com junctions passou. A checagem de contenção antecede a operação de escrita. O QA independente encerrou a fase sem bloqueios ou achados importantes, com 835 testes aprovados e um pulado em 75 arquivos.
+- **Arquivos-chave:** `src/dashboard/memory-view.ts`, `src/dashboard/server.ts`, `src/dashboard/write.ts`, `src/dashboard/ui/agora-page.ts`, `src/dashboard/ui/carteira-page.ts`, `src/dashboard/ui/memoria-page.ts`, `src/dashboard/ui/plan-page.ts`, `src/plan/approve.ts`, `tests/dashboard/f6-*.test.ts`.
+
 ## f7 · Agentes e Capacidades somente leitura da Fase 1
 
 ### Objetivo

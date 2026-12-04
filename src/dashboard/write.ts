@@ -1,9 +1,9 @@
 // Rotas de escrita do painel. O painel escreve só o que é decisão do humano, tarefas em `.dev/tasks/`, metadados de
 // portfólio em `.dev/builderdev.json` ou intenção do plano. A proteção (Host, Origin e token) fica em server.ts.
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { git, GitError, hasCommits } from '../git/log';
 import { approvePhases, assertHuman, rejectPhase } from '../plan/approve';
 import { type MetaPatch, setPlanMeta } from '../plan/edit';
@@ -50,6 +50,8 @@ import {
   updateUserConfig,
 } from '../user-config';
 import { findProject } from './scan';
+import { disabledSkillsDocument, META_FILE, readCatalog, SKILLS_FILE, SKILL_TYPES, type SkillType } from '../skills/catalog';
+import { discoverSkills } from '../skills/index';
 
 export interface WriteReply {
   status: number;
@@ -76,10 +78,14 @@ const TASKS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
 const TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
 const TASK_ITEM_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/([^/]+)(?:\/(review|promote))?\/?$/;
 const CONFIG_ROUTE = /^\/api\/config\/?$/;
+const PRICING_ROUTE = /^\/api\/config\/pricing\/?$/;
+const SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|promote|add)\/?$/;
 
 /** `true` quando `pathname` é uma rota exclusivamente de escrita (para responder 405 a um GET nela). */
 export const isWriteRoute = (pathname: string) =>
   PLAN_WRITE_ROUTE.test(pathname) ||
+  PRICING_ROUTE.test(pathname) ||
+  SKILL_ROUTE.test(pathname) ||
   PROJECT_META_ROUTE.test(pathname) ||
   TASKS_BATCH_ROUTE.test(pathname) ||
   TASK_ITEM_ROUTE.test(pathname);
@@ -159,6 +165,85 @@ function assertGitTargets(root: string, project: string): void {
  * Corpo inválido: 400. Meta, tarefa ou config inválida: 422.
  */
 export async function writeRoute(pathname: string, body: unknown, ctx: WriteContext): Promise<WriteReply | null> {
+  const skillAction = SKILL_ROUTE.exec(pathname);
+  if (skillAction) {
+    try {
+      const raw = requireObject(body);
+      if (typeof raw.project !== 'string' || typeof raw.key !== 'string') throw new HttpError(400, 'projeto e skill obrigatórios');
+      const project = await findProject(ctx.root, raw.project);
+      if (!project) throw new HttpError(404, 'projeto não encontrado');
+      assertContained(ctx.root, project.path);
+      const config = ctx.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+      if (skillAction[1] !== 'add' && !readCatalog(project.path, config).some(skill => skill.key === raw.key)) throw new HttpError(404, 'skill não encontrada');
+      if (skillAction[1] === 'type') {
+        if (typeof raw.type !== 'string' || !SKILL_TYPES.includes(raw.type as SkillType)) throw new HttpError(422, 'tipo inválido');
+        const target = join(project.path, META_FILE);
+        assertContained(project.path, target);
+        let meta: Record<string, unknown> = {};
+        if (existsSync(target)) {
+          try { meta = requireObject(JSON.parse(readFileSync(target, 'utf8')) as unknown); } catch { throw new HttpError(422, 'índice de skills inválido'); }
+        }
+        meta[raw.key] = raw.type;
+        mkdirSync(join(project.path, '.dev', '.local'), { recursive: true });
+        writeFileSync(target, `${JSON.stringify(meta, null, 2)}\n`);
+      } else if (skillAction[1] === 'active') {
+        if (typeof raw.active !== 'boolean') throw new HttpError(422, 'active deve ser booleano');
+        const target = join(project.path, SKILLS_FILE);
+        assertContained(project.path, target);
+        let content: string;
+        try { content = disabledSkillsDocument(project.path, raw.key, raw.active); } catch { throw new HttpError(422, 'skills.yml inválido'); }
+        mkdirSync(join(project.path, '.dev'), { recursive: true });
+        writeFileSync(target, content);
+      } else {
+        const adding = skillAction[1] === 'add';
+        if (!adding && raw.confirmed !== true) throw new HttpError(422, 'confirmação necessária');
+        if (adding && typeof raw.sourceProject !== 'string') throw new HttpError(400, 'projeto de origem obrigatório');
+        const origin = adding ? await findProject(ctx.root, raw.sourceProject as string) : project;
+        if (!origin) throw new HttpError(404, 'projeto de origem não encontrado');
+        assertContained(ctx.root, origin.path);
+        const skill = discoverSkills(origin.path, config).find(item => `projeto:${item.id}` === raw.key && item.origin === 'projeto');
+        if (!skill || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === '.' || skill.name === '..') throw new HttpError(422, 'somente skills locais do projeto podem ser promovidas');
+        const source = dirname(skill.path);
+        assertContained(origin.path, source);
+        const visit = (path: string): void => {
+          const entry = lstatSync(path);
+          if (entry.isSymbolicLink()) throw new HttpError(403, 'links não são permitidos na skill');
+          if (entry.isDirectory()) for (const name of readdirSync(path)) visit(join(path, name));
+          else if (!entry.isFile()) throw new HttpError(403, 'arquivo de skill inválido');
+        };
+        visit(source);
+        if (!adding) mkdirSync(config, { recursive: true });
+        const targetBase = adding ? project.path : config;
+        const target = adding ? join(targetBase, '.claude', 'skills', skill.name) : join(targetBase, 'skills', skill.name);
+        assertContained(targetBase, target);
+        if (existsSync(target)) throw new HttpError(409, 'skill de destino já existe');
+        mkdirSync(dirname(target), { recursive: true });
+        cpSync(source, target, { recursive: true, force: false, errorOnExist: true });
+      }
+      return { status: 200, body: { ok: true } };
+    } catch (err) { if (err instanceof HttpError) return { status: err.status, body: { error: err.message } }; throw err; }
+  }
+  if (PRICING_ROUTE.test(pathname)) {
+    try {
+      const raw = requireObject(body);
+      const prices = requireObject(raw.pricing);
+      const pricing: UserConfig['pricing'] = {};
+      for (const [model, value] of Object.entries(prices)) {
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(model)) throw new HttpError(422, 'modelo inválido');
+        const price = requireObject(value);
+        for (const key of ['input', 'output', 'cacheRead', 'cacheCreation'] as const) {
+          if (typeof price[key] !== 'number' || !Number.isFinite(price[key]) || (price[key] as number) < 0) throw new HttpError(422, 'preço inválido');
+        }
+        pricing[model] = { input: price.input as number, output: price.output as number, cacheRead: price.cacheRead as number, cacheCreation: price.cacheCreation as number };
+      }
+      const updated = updateUserConfig({ pricing }, ctx.configDir, ctx.env);
+      ctx.onConfigChange?.(updated);
+      return { status: 200, body: { ...updated, defaultRootDir: defaultRootDir() } };
+    } catch (err) {
+      if (err instanceof HttpError) return { status: err.status, body: { error: err.message } };
+      throw err;
+    }
+  }
   if (CONFIG_ROUTE.test(pathname)) {
     try {
       return writeConfigRoute(body, ctx);

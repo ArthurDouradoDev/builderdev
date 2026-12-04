@@ -29,6 +29,8 @@ import { DEFAULT_WIP_LIMIT } from './projects-model';
 import { renderAgoraView } from './agora-page';
 import { renderCarteiraView } from './carteira-page';
 import { createMemoryPage } from './memoria-page';
+import { createAgentsPage } from './agentes-page';
+import { createCapabilitiesPage } from './capacidades-page';
 import { createQuadroState, readQuadroHash, renderQuadroView } from './quadro-tasks';
 import {
   type Route,
@@ -101,6 +103,10 @@ function currentRootDir(): string {
 }
 
 const memoryPage = createMemoryPage(el('v-memoria')!, () => route.view === 'memoria', currentRootDir);
+const agentsPage = createAgentsPage(el('v-agentes')!, () => route.view === 'agentes', currentRootDir);
+const capabilitiesPage = createCapabilitiesPage(el('v-capacidades')!, () => route.view === 'capacidades', currentRootDir);
+let agentsEntered = false;
+let capabilitiesEntered = false;
 let memoryEntered = false;
 
 function activeProjectName(): string | null {
@@ -312,6 +318,8 @@ function renderConfigView(): void {
         renderShell();
         if (rootChanged) {
           memoryPage.invalidate();
+          agentsPage.invalidate();
+          capabilitiesPage.invalidate();
           page.key = '';
           await refreshHome(true);
         }
@@ -441,8 +449,12 @@ function renderCurrentView(): void {
       renderConfigView();
       break;
     case 'agentes':
+      agentsPage.render();
+      if (!agentsEntered) { agentsEntered = true; void agentsPage.reload(); }
+      break;
     case 'capacidades':
-      renderPlaceholderView(route.view);
+      capabilitiesPage.render();
+      if (!capabilitiesEntered) { capabilitiesEntered = true; void capabilitiesPage.reload(); }
       break;
     case 'memoria':
       memoryPage.render();
@@ -463,7 +475,7 @@ async function refreshHome(force = false): Promise<void> {
     if (gen !== scanGen) return;
     const rootChanged = state.scan?.root !== nextScan.root;
     state.scan = nextScan;
-    if (rootChanged) { memoryPage.invalidate(); if (route.view === 'memoria') void memoryPage.reload(); }
+    if (rootChanged) { memoryPage.invalidate(); agentsPage.invalidate(); capabilitiesPage.invalidate(); if (route.view === 'memoria') void memoryPage.reload(); if (route.view === 'agentes') void agentsPage.reload(); if (route.view === 'capacidades') void capabilitiesPage.reload(); }
     state.tasks = tasksRes.tasks;
     state.receivedAt = Date.now();
     const off = el('offline');
@@ -522,6 +534,8 @@ function showRoute(): void {
   }
 
   if (previous.view === 'memoria' && route.view !== 'memoria') memoryEntered = false;
+  if (previous.view === 'agentes' && route.view !== 'agentes') agentsEntered = false;
+  if (previous.view === 'capacidades' && route.view !== 'capacidades') capabilitiesEntered = false;
   if (route.view === 'quadro') {
     readQuadroHash(state.quadro, location.hash);
   }
@@ -577,6 +591,8 @@ function getPaletteContext(): PaletteContext {
 
 function refresh(): void {
   if (route.view === 'memoria') void memoryPage.reload();
+  if (route.view === 'agentes') void agentsPage.reload();
+  if (route.view === 'capacidades') void capabilitiesPage.reload();
   void (route.view === 'project' || route.view === 'plan' ? refreshPage() : refreshHome());
 }
 

@@ -24,6 +24,18 @@ export interface SessionStats {
   compactions: number;
   /** Verdadeiro quando a contagem veio da queda de contexto, não do hook `PostCompact`. */
   compactionsEstimated: boolean;
+  /** Totais por modelo, com uma contagem por mensagem da API. */
+  usageByModel: Record<string, TokenUsage>;
+  usageGapsByModel: Record<string, Array<keyof TokenUsage>>;
+  cacheOneHourByModel: Record<string, number>;
+  recentEvents: Array<{ timestamp: string; kind: 'user' | 'assistant' | 'tool'; text: string }>;
+}
+
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheCreation: number;
 }
 
 interface TranscriptRecord {
@@ -38,7 +50,7 @@ interface TranscriptRecord {
     id?: string;
     model?: string;
     content?: unknown;
-    usage?: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
+    usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; cache_creation?: { ephemeral_1h_input_tokens?: number } };
   };
 }
 
@@ -107,11 +119,44 @@ export function readSession(file: string): SessionReading | null {
   const contexts: number[] = [];
   const seenMessages = new Set<string>();
   const seenTools = new Set<string>();
+  const seenUsage = new Map<string, { model: string; usage: TokenUsage; fields: Set<keyof TokenUsage>; cacheOneHour: number }>();
+  const usageByModel: Record<string, TokenUsage> = Object.create(null) as Record<string, TokenUsage>;
+  const cacheOneHourByModel: Record<string, number> = Object.create(null) as Record<string, number>;
+  const recentEvents: SessionStats['recentEvents'] = [];
   let toolCalls = 0;
   let toolCallsBeforeEdit: number | null = null;
+  let recordIndex = 0;
   for (const r of records) {
+    recordIndex++;
+    if (!r.isApiErrorMessage && r.message?.model !== '<synthetic>' && typeof r.timestamp === 'string' && (r.type === 'user' || r.type === 'assistant')) {
+      const content = r.message?.content;
+      const blocks = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : [];
+      for (const block of blocks) {
+        if (!block || typeof block !== 'object') continue;
+        const item = block as { type?: unknown; text?: unknown; name?: unknown };
+        const text = item.type === 'text' && typeof item.text === 'string' ? item.text : item.type === 'tool_use' && typeof item.name === 'string' ? item.name : '';
+        if (text.trim()) recentEvents.push({ timestamp: r.timestamp, kind: item.type === 'tool_use' ? 'tool' : r.type, text: text.trim().slice(0, 2000) });
+      }
+    }
     if (r.type !== 'assistant' || r.isApiErrorMessage || !r.message || r.message.model === '<synthetic>') continue;
     const messageId = r.message.id ?? r.requestId ?? r.uuid ?? `#${contexts.length}`;
+    if (r.message.usage) {
+      const usageId = r.message.id ?? r.requestId ?? r.uuid ?? `record-${recordIndex}`;
+      const previous = seenUsage.get(usageId);
+      const model = previous?.model ?? r.message.model ?? 'desconhecido';
+      const total = usageByModel[model] ??= { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+      const count = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+      const usage = previous?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+      const fields = previous?.fields ?? new Set<keyof TokenUsage>();
+      for (const [field, value] of [['input', r.message.usage.input_tokens], ['output', r.message.usage.output_tokens], ['cacheRead', r.message.usage.cache_read_input_tokens], ['cacheCreation', r.message.usage.cache_creation_input_tokens]] as const) {
+        if (typeof value === 'number' && Number.isFinite(value) && value >= 0) fields.add(field);
+        const next = Math.max(usage[field], count(value));
+        total[field] += next - usage[field]; usage[field] = next;
+      }
+      const cacheOneHour = Math.max(previous?.cacheOneHour ?? 0, count(r.message.usage.cache_creation?.ephemeral_1h_input_tokens));
+      cacheOneHourByModel[model] = (cacheOneHourByModel[model] ?? 0) + cacheOneHour - (previous?.cacheOneHour ?? 0);
+      seenUsage.set(usageId, { model, usage, fields, cacheOneHour });
+    }
     if (!seenMessages.has(messageId)) {
       const context = contextTokens(r.message.usage);
       if (context > 0) {
@@ -132,6 +177,11 @@ export function readSession(file: string): SessionReading | null {
 
   const openingTokens = contexts[0];
   if (openingTokens === undefined || start === null || end === null) return null;
+  const usageGapsByModel: SessionStats['usageGapsByModel'] = Object.create(null) as SessionStats['usageGapsByModel'];
+  for (const { model, fields } of seenUsage.values()) {
+    const gaps = usageGapsByModel[model] ??= [];
+    for (const field of ['input', 'output', 'cacheRead', 'cacheCreation'] as const) if (!fields.has(field) && !gaps.includes(field)) gaps.push(field);
+  }
   return {
     id: basename(file, '.jsonl'),
     file,
@@ -142,6 +192,10 @@ export function readSession(file: string): SessionReading | null {
     toolCallsBeforeEdit,
     toolCalls,
     estimatedCompactions: estimateCompactions(contexts),
+    usageByModel,
+    usageGapsByModel,
+    cacheOneHourByModel,
+    recentEvents: recentEvents.slice(-20),
   };
 }
 

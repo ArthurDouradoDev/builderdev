@@ -9,6 +9,8 @@ import { type UserConfig, defaultRootDir, readUserConfig } from '../user-config'
 import type { PlanSummary } from './builderdev';
 import { planView } from './plan-view';
 import { memoryView } from './memory-view';
+import { agentsView } from './agents-view';
+import { capabilitiesView } from './capabilities-view';
 import { type Project, type Scan, findProject, listBuilderdevProjects, scanProject, scanRoot } from './scan';
 import { isWriteRoute, writeRoute } from './write';
 
@@ -219,6 +221,18 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
       return send(res, 403, 'text/plain; charset=utf-8', 'proibido');
     }
     return sendJson(res, 200, { entries: await ctx.serial(() => memoryView(ctx.getRoot())) });
+  }
+  if (pathname === '/api/agents' || pathname === '/api/agents/') {
+    if (!sameToken(req.headers[TOKEN_HEADER], ctx.token) || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
+      return send(res, 403, 'text/plain; charset=utf-8', 'proibido');
+    }
+    return sendJson(res, 200, await ctx.serial(() => agentsView(ctx.getRoot(), ctx.env, readUserConfig(ctx.configDir, ctx.env).pricing)));
+  }
+  if (pathname === '/api/capabilities' || pathname === '/api/capabilities/') {
+    if (!sameToken(req.headers[TOKEN_HEADER], ctx.token) || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
+      return send(res, 403, 'text/plain; charset=utf-8', 'proibido');
+    }
+    return sendJson(res, 200, await ctx.serial(() => capabilitiesView(ctx.getRoot(), ctx.env)));
   }
   if (pathname === '/api/tasks' || pathname === '/api/tasks/') {
     return tasksListRoute(res, ctx.getRoot(), reqUrl.searchParams.get('project'));

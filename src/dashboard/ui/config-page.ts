@@ -8,6 +8,7 @@ import {
   type UserConfigPatch,
   desktopBridge,
   saveConfig,
+  savePricing,
 } from './api';
 import { h } from './dom';
 import { showToast } from './overlays';
@@ -291,6 +292,19 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
   const disabledBtn = (label: string) =>
     h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'Chega na Fase 2' }, label);
 
+  const modelInput = h('input', { type: 'text', required: true, placeholder: 'ID do modelo', 'aria-label': 'ID do modelo' }) as HTMLInputElement;
+  const priceInputs = ['Entrada', 'Saída', 'Leitura de cache', 'Criação de cache'].map((label) => h('input', { type: 'number', min: '0', step: 'any', required: true, placeholder: label, 'aria-label': `${label} em US$ por milhão` }) as HTMLInputElement);
+  const priceError = h('p', { role: 'alert' });
+  const priceForm = h('form', { class: 'cfg-pricing' }, modelInput, ...priceInputs, h('button', { type: 'submit', class: 'btn sec sm' }, 'Salvar preço'), priceError);
+  priceForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const [input, output, cacheRead, cacheCreation] = priceInputs.map((field) => Number(field.value));
+    if (!modelInput.value.trim() || priceInputs.some((field) => !field.value || !Number.isFinite(Number(field.value)) || Number(field.value) < 0)) { priceError.textContent = 'Informe o modelo e quatro preços não negativos.'; return; }
+    void savePricing({ ...current.pricing, [modelInput.value.trim()]: { input: input!, output: output!, cacheRead: cacheRead!, cacheCreation: cacheCreation! } }).then(async (res) => {
+      current = res.config; priceError.textContent = ''; await ctx.onConfigUpdated(res, false); showToast('Preço salvo');
+    }).catch((err: Error) => { priceError.textContent = err.message; });
+  });
+
   const secRunners = h(
     'section',
     { class: 'card cfg-sec', 'data-sec': 'runners' },
@@ -318,8 +332,8 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
     ),
     settingRow(
       'Tabela de preços local',
-      'Estimativa local de custos em US$ a partir dos tokens lidos dos transcripts (entra na f7).',
-      disabledBtn('Editar preços'),
+      'US$ por milhão de tokens. Preços locais substituem a tabela padrão; cache criado considera 5 minutos.',
+      priceForm,
     ),
   );
   sectionEls.set('runners', secRunners);

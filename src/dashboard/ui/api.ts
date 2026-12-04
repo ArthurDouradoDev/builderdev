@@ -156,6 +156,10 @@ export async function saveConfig(patch: UserConfigPatch): Promise<ConfigResponse
   return toConfigResponse(raw);
 }
 
+export async function savePricing(pricing: UserConfig['pricing']): Promise<ConfigResponse> {
+  return toConfigResponse(await postJson<RawConfigPayload>('/api/config/pricing', { pricing }));
+}
+
 /** Varredura atual da raiz, feita pelo servidor no momento do pedido. */
 export function fetchProjects(): Promise<Scan> {
   return getJson<Scan>('/api/projects');
