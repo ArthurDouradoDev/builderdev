@@ -11822,16 +11822,7 @@ var SKILLS_FILE = ".dev/skills.yml";
 var skillKey = (origin, id) => `${origin}:${id}`;
 function keyedSkills(root, configDir) {
   const skills = discoverSkills(root, configDir);
-  const counts = /* @__PURE__ */ new Map();
-  for (const skill of skills) {
-    const key2 = skillKey(skill.origin, skill.id);
-    counts.set(key2, (counts.get(key2) ?? 0) + 1);
-  }
-  return skills.map((skill) => {
-    const base = skillKey(skill.origin, skill.id);
-    const key2 = counts.get(base) > 1 ? `${base}#${createHash2("sha256").update(skill.path).digest("hex")}` : base;
-    return { ...skill, key: key2 };
-  });
+  return skills.map((skill) => ({ ...skill, key: `${skillKey(skill.origin, skill.id)}#${createHash2("sha256").update(skill.path).digest("hex")}` }));
 }
 function readCatalog(root, configDir) {
   let meta = {};
@@ -11848,9 +11839,12 @@ function readCatalog(root, configDir) {
   } catch {
   }
   const roles = readRoles(root).roles;
-  return keyedSkills(root, configDir).map(({ path, ...skill }) => {
+  const indexed = keyedSkills(root, configDir);
+  return indexed.map(({ path, ...skill }) => {
     const key2 = skill.key;
-    const saved = meta[key2];
+    const legacy = skillKey(skill.origin, skill.id);
+    const unique = indexed.filter((item) => skillKey(item.origin, item.id) === legacy).length === 1;
+    const saved = meta[key2] ?? (unique ? meta[legacy] : void 0);
     const type = typeof saved === "string" && SKILL_TYPES.includes(saved) ? saved : "sem";
     const role = [...roles].find(([, assignment]) => assignment.skill === skill.id)?.[0] ?? null;
     const suggestion = role ? "portao" : /plan|workflow|fluxo/i.test(`${skill.name} ${skill.description}`) ? "fluxo" : "especialidade";
@@ -11859,16 +11853,17 @@ function readCatalog(root, configDir) {
       bytes = statSync7(path).size;
     } catch {
     }
-    return { ...skill, key: key2, type, suggestion, role, bytes, active: !disabled.includes(key2) };
+    return { ...skill, key: key2, type, suggestion, role, bytes, active: !disabled.includes(key2) && !(unique && disabled.includes(legacy)) };
   });
 }
-function disabledSkillsDocument(root, key2, active) {
+function disabledSkillsDocument(root, key2, active, legacy) {
   const file = join25(root, SKILLS_FILE);
   const doc = (0, import_yaml6.parseDocument)(existsSync21(file) ? readFileSync19(file, "utf8") : "{}\n");
   if (doc.errors.length || doc.contents && !(0, import_yaml6.isMap)(doc.contents)) throw new Error("skills.yml inv\xE1lido");
   const current = doc.toJS()?.disabled;
   if (current !== void 0 && (!Array.isArray(current) || current.some((x) => typeof x !== "string"))) throw new Error("lista disabled inv\xE1lida");
   const next = new Set(current);
+  if (legacy) next.delete(legacy);
   if (active) next.delete(key2);
   else next.add(key2);
   doc.set("disabled", [...next].sort());
@@ -12094,7 +12089,15 @@ async function writeRoute(pathname, body, ctx) {
       if (!project) throw new HttpError(404, "projeto n\xE3o encontrado");
       assertContained(ctx.root, project.path);
       const config = ctx.env.CLAUDE_CONFIG_DIR || join28(homedir6(), ".claude");
-      if (skillAction[1] !== "add" && !readCatalog(project.path, config).some((skill) => skill.key === raw.key)) throw new HttpError(404, "skill n\xE3o encontrada");
+      const resolveSkill = (dir, key2) => {
+        const skills = keyedSkills(dir, config);
+        const exact = skills.find((skill) => skill.key === key2);
+        if (exact) return exact;
+        const aliases = skills.filter((skill) => skillKey(skill.origin, skill.id) === key2);
+        return aliases.length === 1 ? aliases[0] : void 0;
+      };
+      const chosen = skillAction[1] === "add" ? void 0 : resolveSkill(project.path, raw.key);
+      if (skillAction[1] !== "add" && !chosen) throw new HttpError(404, "skill n\xE3o encontrada");
       if (skillAction[1] === "type") {
         if (typeof raw.type !== "string" || !SKILL_TYPES.includes(raw.type)) throw new HttpError(422, "tipo inv\xE1lido");
         const target = join28(project.path, META_FILE);
@@ -12107,7 +12110,7 @@ async function writeRoute(pathname, body, ctx) {
             throw new HttpError(422, "\xEDndice de skills inv\xE1lido");
           }
         }
-        meta[raw.key] = raw.type;
+        meta[chosen.key] = raw.type;
         mkdirSync11(join28(project.path, ".dev", ".local"), { recursive: true });
         writeFileSync13(target, `${JSON.stringify(meta, null, 2)}
 `);
@@ -12117,7 +12120,7 @@ async function writeRoute(pathname, body, ctx) {
         assertContained(project.path, target);
         let content;
         try {
-          content = disabledSkillsDocument(project.path, raw.key, raw.active);
+          content = disabledSkillsDocument(project.path, chosen.key, raw.active, resolveSkill(project.path, skillKey(chosen.origin, chosen.id)) ? skillKey(chosen.origin, chosen.id) : void 0);
         } catch {
           throw new HttpError(422, "skills.yml inv\xE1lido");
         }
@@ -12130,8 +12133,8 @@ async function writeRoute(pathname, body, ctx) {
         const origin = adding ? await findProject(ctx.root, raw.sourceProject) : project;
         if (!origin) throw new HttpError(404, "projeto de origem n\xE3o encontrado");
         assertContained(ctx.root, origin.path);
-        const skill = keyedSkills(origin.path, config).find((item) => item.key === raw.key && item.origin === "projeto");
-        if (!skill || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === "." || skill.name === "..") throw new HttpError(422, "somente skills locais do projeto podem ser promovidas");
+        const skill = resolveSkill(origin.path, raw.key);
+        if (!skill || skill.origin !== "projeto" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === "." || skill.name === "..") throw new HttpError(422, "somente skills locais do projeto podem ser promovidas");
         const source = dirname11(skill.path);
         assertContained(origin.path, source);
         const visit = (path) => {

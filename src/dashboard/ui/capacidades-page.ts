@@ -28,7 +28,22 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
       const b = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String(tab === id) }, label); b.addEventListener('click', () => change({ cap: id })); tabs.append(b);
     }
     const projects = data.projects;
-    const skills = projects.flatMap(project => project.skills.map(skill => ({ ...skill, project: project.name, selection: JSON.stringify([project.name, skill.key]) })));
+    const allSkills = projects.flatMap(project => project.skills.map(skill => ({ ...skill, project: project.name, selection: JSON.stringify([project.name, skill.key]) })));
+    let requested = allSkills.find(s => s.selection === p.get('skill'));
+    if (!requested && p.get('skill')) {
+      try {
+        const [project, key]: unknown[] = JSON.parse(p.get('skill')!);
+        const matches = allSkills.filter(s => s.project === project && `${s.origin}:${s.id}` === key);
+        if (matches.length === 1) requested = matches[0];
+      } catch { /* rota antiga inválida */ }
+      if (!requested) {
+        const matches = allSkills.filter(s => s.key === p.get('skill') || `${s.origin}:${s.id}` === p.get('skill'));
+        if (matches.length === 1) requested = matches[0];
+      }
+    }
+    const skillGroups = new Map<string, typeof allSkills>();
+    for (const skill of allSkills) { const group = skillGroups.get(skill.key) ?? []; group.push(skill); skillGroups.set(skill.key, group); }
+    const skills = [...skillGroups.values()].map(group => group.find(skill => skill === requested) ?? group[0]!);
     const mcps = projects.flatMap(project => project.mcps.map(mcp => ({ ...mcp, project: project.name })))
       .filter((mcp, index, all) => mcp.origin !== 'usuario' || all.findIndex(other => other.origin === 'usuario' && other.name === mcp.name) === index);
     const knownTools = mcps.filter(m => m.tools !== undefined);
@@ -57,7 +72,7 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
       host.replaceChildren(head, kpis, tabs, picker, ...(error ? [h('p', { role: 'alert' }, error)] : []), section);
       return;
     }
-    const selected = skills.find(s => s.selection === p.get('skill')) ?? skills.find(s => s.key === p.get('skill')) ?? skills.at(-1);
+    const selected = (requested && skills.find(s => s.key === requested!.key)) ?? skills.at(-1);
     const groups = [['sem', 'Sem tipo'], ['fluxo', 'Fluxo BuilderDev'], ['portao', 'Portões de auditoria'], ['especialidade', 'Especialidades']] as const;
     const byOrigin = p.get('group') === 'origem';
     const grouping: ReadonlyArray<readonly [string, string]> = byOrigin ? [['projeto', 'Projeto'], ['usuario', 'Usuário'], ['plugin', 'Plugin']] : groups;
@@ -79,7 +94,10 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
     if (select && selected && project) select.addEventListener('change', () => void changeSkill('type', { project: project.name, key: selected.key, type: select.value }));
     const apply = selected && project && selected.type === 'sem' ? h('button', { type: 'button', class: 'btn sec sm' }, `Aplicar sugestão: ${selected.suggestion}`) : null;
     if (apply && selected && project) apply.addEventListener('click', () => void changeSkill('type', { project: project.name, key: selected.key, type: selected.suggestion }));
-    const detail = h('article', { class: 'card memory-reader' }, selected ? h('div', {}, h('h2', {}, selected.name), h('p', {}, selected.description), h('p', {}, `Vem de: ${selected.origin} · Projeto: ${selected.project} · Papel: ${selected.role ?? 'não informado'}`), h('label', {}, 'Tipo ', select), apply, h('p', {}, h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'chega na Fase 2' }, 'Permitir escolha autônoma'))) : 'Nenhuma skill encontrada.');
+    const contexts = selected ? skillGroups.get(selected.key) ?? [] : [];
+    const contextPicker = contexts.length > 1 ? h('select', { class: 'f7-select', 'aria-label': 'Projeto da skill' }, ...contexts.map(context => h('option', { value: context.project, selected: context.project === selected?.project }, context.project))) : null;
+    contextPicker?.addEventListener('change', () => { const context = contexts.find(item => item.project === contextPicker.value); if (context) change({ skill: context.selection }); });
+    const detail = h('article', { class: 'card memory-reader' }, selected ? h('div', {}, h('h2', {}, selected.name), h('p', {}, selected.description), h('p', {}, `Vem de: ${selected.origin} · Projeto: ${selected.project} · Papel: ${selected.role ?? 'não informado'}`), contextPicker ? h('label', {}, 'Editar no projeto ', contextPicker) : null, h('label', {}, 'Tipo ', select), apply, h('p', {}, h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'chega na Fase 2' }, 'Permitir escolha autônoma'))) : 'Nenhuma skill encontrada.');
     host.replaceChildren(head, kpis, tabs, ...(error ? [h('p', { role: 'alert' }, error)] : []), h('div', { class: 'memory-layout' }, list, detail));
   }
   async function reload() { const n = ++generation, currentRoot = root(); error = ''; try { const res = await fetch('/api/capabilities', { headers: { 'x-builderdev-token': writeToken() }, cache: 'no-store' }); if (!res.ok) throw new Error(`Erro ${res.status}`); const next = await res.json() as Data; if (n === generation && currentRoot === root()) data = next; } catch (err) { if (n === generation && currentRoot === root()) error = (err as Error).message; } finally { if (n === generation && active()) render(); } }

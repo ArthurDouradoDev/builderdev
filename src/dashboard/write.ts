@@ -50,7 +50,7 @@ import {
   updateUserConfig,
 } from '../user-config';
 import { findProject } from './scan';
-import { disabledSkillsDocument, keyedSkills, META_FILE, readCatalog, SKILLS_FILE, SKILL_TYPES, type SkillType } from '../skills/catalog';
+import { disabledSkillsDocument, keyedSkills, skillKey, META_FILE, SKILLS_FILE, SKILL_TYPES, type SkillType } from '../skills/catalog';
 
 export interface WriteReply {
   status: number;
@@ -173,7 +173,15 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
       if (!project) throw new HttpError(404, 'projeto não encontrado');
       assertContained(ctx.root, project.path);
       const config = ctx.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-      if (skillAction[1] !== 'add' && !readCatalog(project.path, config).some(skill => skill.key === raw.key)) throw new HttpError(404, 'skill não encontrada');
+      const resolveSkill = (dir: string, key: string) => {
+        const skills = keyedSkills(dir, config);
+        const exact = skills.find(skill => skill.key === key);
+        if (exact) return exact;
+        const aliases = skills.filter(skill => skillKey(skill.origin, skill.id) === key);
+        return aliases.length === 1 ? aliases[0] : undefined;
+      };
+      const chosen = skillAction[1] === 'add' ? undefined : resolveSkill(project.path, raw.key);
+      if (skillAction[1] !== 'add' && !chosen) throw new HttpError(404, 'skill não encontrada');
       if (skillAction[1] === 'type') {
         if (typeof raw.type !== 'string' || !SKILL_TYPES.includes(raw.type as SkillType)) throw new HttpError(422, 'tipo inválido');
         const target = join(project.path, META_FILE);
@@ -182,7 +190,7 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
         if (existsSync(target)) {
           try { meta = requireObject(JSON.parse(readFileSync(target, 'utf8')) as unknown); } catch { throw new HttpError(422, 'índice de skills inválido'); }
         }
-        meta[raw.key] = raw.type;
+        meta[chosen!.key] = raw.type;
         mkdirSync(join(project.path, '.dev', '.local'), { recursive: true });
         writeFileSync(target, `${JSON.stringify(meta, null, 2)}\n`);
       } else if (skillAction[1] === 'active') {
@@ -190,7 +198,7 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
         const target = join(project.path, SKILLS_FILE);
         assertContained(project.path, target);
         let content: string;
-        try { content = disabledSkillsDocument(project.path, raw.key, raw.active); } catch { throw new HttpError(422, 'skills.yml inválido'); }
+        try { content = disabledSkillsDocument(project.path, chosen!.key, raw.active, resolveSkill(project.path, skillKey(chosen!.origin, chosen!.id)) ? skillKey(chosen!.origin, chosen!.id) : undefined); } catch { throw new HttpError(422, 'skills.yml inválido'); }
         mkdirSync(join(project.path, '.dev'), { recursive: true });
         writeFileSync(target, content);
       } else {
@@ -200,8 +208,8 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
         const origin = adding ? await findProject(ctx.root, raw.sourceProject as string) : project;
         if (!origin) throw new HttpError(404, 'projeto de origem não encontrado');
         assertContained(ctx.root, origin.path);
-        const skill = keyedSkills(origin.path, config).find(item => item.key === raw.key && item.origin === 'projeto');
-        if (!skill || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === '.' || skill.name === '..') throw new HttpError(422, 'somente skills locais do projeto podem ser promovidas');
+        const skill = resolveSkill(origin.path, raw.key);
+        if (!skill || skill.origin !== 'projeto' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === '.' || skill.name === '..') throw new HttpError(422, 'somente skills locais do projeto podem ser promovidas');
         const source = dirname(skill.path);
         assertContained(origin.path, source);
         const visit = (path: string): void => {
