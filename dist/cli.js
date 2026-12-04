@@ -11526,8 +11526,9 @@ async function writeRoute(pathname, body, ctx) {
       if (!m) return null;
       reply = await writePlanRoute(m, body, ctx);
     }
-    if (reply.status >= 200 && reply.status < 300) {
-      ctx.onWrite?.({ pathname });
+    if (reply.status >= 200 && reply.status < 300 && ctx.onWrite) {
+      const notify = ctx.onWrite;
+      setImmediate(() => notify({ pathname }));
     }
     return reply;
   } catch (err) {

@@ -146,10 +146,12 @@ async function applyTaskMove(
   nextOwner: TaskOwner,
   cellTasksForReorder?: TaskRecord[],
   beforeKey?: string | null,
+  onAbort?: () => void,
 ): Promise<void> {
   const chk = moveCheck(task, nextStatus, nextOwner);
   if (!chk.ok) {
     showToast(chk.msg ?? 'Movimento não permitido');
+    onAbort?.();
     return;
   }
 
@@ -159,11 +161,27 @@ async function applyTaskMove(
       if (sameCell && cellTasksForReorder) {
         const updates = computeReorderUpdates(cellTasksForReorder, task, beforeKey ?? null);
         if (!updates.length) return;
-        for (const u of updates) {
-          await updateTaskApi(u.task.project, u.task.id, { order: u.order });
+        const previousOrders = updates.map((u) => u.task.order);
+        updates.forEach((u) => {
+          u.task.order = u.order;
+        });
+        ctx.onStateChange();
+        try {
+          const results = await Promise.all(
+            updates.map((u) => updateTaskApi(u.task.project, u.task.id, { order: u.order })),
+          );
+          results.forEach((res, idx) => {
+            Object.assign(updates[idx]!.task, res.task);
+          });
+          ctx.onStateChange();
+          showToast(`Prioridade ajustada em ${TASK_STATUS_LABELS[nextStatus]}`);
+        } catch (err) {
+          updates.forEach((u, idx) => {
+            u.task.order = previousOrders[idx];
+          });
+          ctx.onStateChange();
+          throw err;
         }
-        await ctx.onMutated();
-        showToast(`Prioridade ajustada em ${TASK_STATUS_LABELS[nextStatus]}`);
         return;
       }
 
@@ -192,6 +210,7 @@ async function applyTaskMove(
         showToast(`Dono agora: ${nextOwner === 'agente' ? 'agente' : 'você'}`);
       }
     } catch (err) {
+      onAbort?.();
       showToast((err as Error).message || 'Não foi possível mover a tarefa');
     }
   };
@@ -202,6 +221,7 @@ async function applyTaskMove(
       body: `"${task.title}" vai para Em andamento para o agente em .dev/tasks/${task.id}.md. A execução automática via ACP chega na Fase 2.`,
       okLabel: 'Iniciar agente',
       onConfirm: () => runMove(true),
+      onCancel: () => onAbort?.(),
     });
     return;
   }
@@ -661,9 +681,16 @@ function renderKanbanView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEl
           targetCard?.dataset.project && targetCard.dataset.card
             ? `${targetCard.dataset.project}\0${targetCard.dataset.card}`
             : null;
-        const beforeKey = overKey && overKey !== taskKey(moving) ? overKey : null;
+        const movingKey = taskKey(moving);
+        const beforeKey = overKey && overKey !== movingKey ? overKey : null;
 
-        if (col.id === moving.status && lane.owner === moving.owner && !beforeKey) return;
+        if (col.id === moving.status && lane.owner === moving.owner) {
+          if (overKey === movingKey) return;
+          if (!beforeKey) {
+            const lastItem = cellItems[cellItems.length - 1];
+            if (!lastItem || taskKey(lastItem) === movingKey) return;
+          }
+        }
         void applyTaskMove(ctx, moving, col.id, lane.owner, cellItems, beforeKey);
       });
 
@@ -1084,7 +1111,9 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
       ) as HTMLSelectElement;
       ownerSel.addEventListener('change', () => {
         const nextOwner = ownerSel.value as TaskOwner;
-        void applyTaskMove(ctx, t, t.status, nextOwner);
+        void applyTaskMove(ctx, t, t.status, nextOwner, undefined, undefined, () => {
+          ownerSel.value = t.owner;
+        });
       });
 
       const quadSel = h(
@@ -1100,7 +1129,10 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
             await ctx.onMutated();
             showToast(`Quadrante Q${nextQ} · .dev/tasks/${t.id}.md`);
           })
-          .catch((err: Error) => showToast(err.message || 'Não foi possível alterar quadrante'));
+          .catch((err: Error) => {
+            quadSel.value = String(q);
+            showToast(err.message || 'Não foi possível alterar quadrante');
+          });
       });
 
       const skillsCell = h('td');
