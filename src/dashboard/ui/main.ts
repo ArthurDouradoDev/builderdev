@@ -15,20 +15,23 @@ import {
   fetchProjects,
   fetchTasks,
   saveConfig,
+  desktopBridge,
 } from './api';
 import { renderAwaiting } from './awaiting';
 import { initCaptureModal, openCaptureModal } from './capture-modal';
 import { deadlineLine, hasAttention, hasChanges, isIdle, renderBar, renderCard, renderSkeletons } from './cards';
 import { renderConfigPage } from './config-page';
-import { formatDate, h, plural } from './dom';
+import { formatDate, h, markdown, plural } from './dom';
+import type { MemoryEntry, MemoryKind } from '../memory-view';
+import { writeToken } from './api';
 import { createIcon } from './icons';
-import { renderNext } from './next';
 import { openOnboarding, shouldShowOnboarding } from './onboarding';
 import { closeOverlays, initOverlays, showToast } from './overlays';
 import { type PaletteContext, initPalette, openPalette } from './palette';
 import { renderPlanPage } from './plan-page';
 import { renderProjectPage } from './project-page';
-import { DEFAULT_WIP_LIMIT } from './projects-model';
+import { DEFAULT_WIP_LIMIT, pickCurrentPlan, priorityOf } from './projects-model';
+import { openProjectCardMenu } from './quadro-projects';
 import { createQuadroState, readQuadroHash, renderQuadroView } from './quadro-tasks';
 import {
   type Route,
@@ -265,9 +268,11 @@ function renderAgoraView(): void {
   const scan = state.scan;
   const awaitingCount = scan?.awaiting.length ?? 0;
   const projects = scan?.projects ?? [];
+  const awaitingTasks = state.tasks.filter(t => t.status === 'aguardando-validacao').length;
+  const totalAwaiting = awaitingCount + awaitingTasks;
 
-  const headline = awaitingCount
-    ? `${greetingLabel(nowDate)} ${plural(awaitingCount, 'entrega espera', 'entregas esperam')} você.`
+  const headline = totalAwaiting
+    ? `${greetingLabel(nowDate)} ${plural(totalAwaiting, 'entrega espera', 'entregas esperam')} você.`
     : `${greetingLabel(nowDate)} Nada espera você agora.`;
 
   const summary = scan
@@ -290,15 +295,81 @@ function renderAgoraView(): void {
     statCard('Parados', scan ? String(projects.filter(isIdle).length) : '–'),
   );
 
-  const lanes = h(
-    'div',
-    { class: 'lanes' },
-    h('section', { class: 'now', id: 'now', 'aria-labelledby': 'now-title' }, ...(scan ? renderNext(scan.next, nowMs) : [h('h2', { class: 'now__title', id: 'now-title' }, 'Agora'), h('p', { class: 'now__empty' }, 'Carregando…')])),
-    h('section', { class: 'now now--awaiting', id: 'awaiting', 'aria-labelledby': 'awaiting-title' }, ...(scan ? renderAwaiting(scan.awaiting, nowMs) : [h('h2', { class: 'now__title', id: 'awaiting-title' }, 'Aguardando validação'), h('p', { class: 'now__empty' }, 'Carregando…')])),
+  const agentTasks = state.tasks.filter(t => t.owner === 'agente' && !['concluida', 'descartada'].includes(t.status));
+  const humanTasks = state.tasks.filter(t => (t.owner === 'humano' || t.status === 'aguardando-validacao') && !['concluida', 'descartada'].includes(t.status));
+  const taskRows = (tasks: TaskRecord[]) => tasks.map(t => {
+    const button = h('button', { class: 'link-button', type: 'button' }, `${t.project} · ${t.title} · ${t.status}`);
+    button.addEventListener('click', () => openTaskDetail(t));
+    return h('li', {}, button);
+  });
+  const columns = h('div', { class: 'agora-columns' },
+    h('section', { class: 'card' }, h('h2', {}, `Para você · ${humanTasks.length + awaitingCount}`),
+      scan ? h('div', {}, ...renderAwaiting(scan.awaiting, nowMs)) : null,
+      humanTasks.length ? h('ul', {}, ...taskRows(humanTasks)) : h('p', {}, 'Nenhuma tarefa sua em aberto.')),
+    h('section', { class: 'card' }, h('h2', {}, `Com agentes · ${agentTasks.length}`),
+      h('p', {}, 'Tarefas atribuídas a agentes; execução ao vivo chega na Fase 2.'),
+      agentTasks.length ? h('ul', {}, ...taskRows(agentTasks)) : h('p', {}, 'Nenhuma tarefa atribuída a agentes.')),
+    h('section', { class: 'card' }, h('h2', {}, `Projetos · ${projects.length}`),
+      projects.length ? h('ul', {}, ...projects.map(p => h('li', {}, h('a', { href: routeHash({ view: 'project', name: p.name }) }, p.name)))) : h('p', {}, 'Nenhum projeto encontrado.')),
   );
+  host.replaceChildren(brief, columns);
+}
 
-  const { card } = buildFilterableProjectsCard('agora-q', () => void refreshHome());
-  host.replaceChildren(brief, lanes, instr, card);
+let memoryEntries: MemoryEntry[] | null = null;
+let memoryLoading = false;
+let memoryError = '';
+let memoryKind: MemoryKind | 'all' = 'all';
+let memoryProject = '';
+let memoryQuery = '';
+let memorySelected = '';
+
+function renderMemoryView(): void {
+  const host = el('v-memoria');
+  if (!host) return;
+  if (!memoryEntries && !memoryLoading && !memoryError) {
+    memoryLoading = true;
+    void fetch('/api/memory', { headers: { 'x-builderdev-token': writeToken() }, cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new Error(`Erro ${response.status} ao ler memória`);
+        return response.json() as Promise<{ entries: MemoryEntry[] }>;
+      }).then(data => { memoryEntries = data.entries; })
+      .catch((err: Error) => { memoryError = err.message; })
+      .finally(() => { memoryLoading = false; if (route.view === 'memoria') renderMemoryView(); });
+  }
+  const head = h('div', { class: 'pagehead' }, h('div', {}, h('h1', {}, 'Memória e erros'), h('p', {}, 'Conhecimento, erros e referências dos projetos.')));
+  if (!memoryEntries) {
+    host.replaceChildren(head, h('p', { class: 'empty' }, memoryError || 'Carregando memória…'));
+    return;
+  }
+  const tabs = h('div', { class: 'memory-tabs' });
+  for (const [kind, label] of [['all', 'Tudo'], ['memory', 'Conhecimento'], ['errors', 'Erros'], ['refs', 'Referências']] as const) {
+    const button = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String(memoryKind === kind) }, label);
+    button.addEventListener('click', () => { memoryKind = kind; renderMemoryView(); });
+    tabs.append(button);
+  }
+  const project = h('select', { 'aria-label': 'Filtrar por projeto' }, h('option', { value: '' }, 'Todos os projetos'),
+    ...Array.from(new Set(memoryEntries.map(e => e.project))).sort().map(name => h('option', { value: name, selected: memoryProject === name }, name)));
+  project.addEventListener('change', () => { memoryProject = project.value; renderMemoryView(); });
+  const search = h('input', { id: 'memory-q', type: 'search', placeholder: 'Buscar na memória', 'aria-label': 'Buscar na memória', value: memoryQuery });
+  const list = h('div', { class: 'memory-list' });
+  const reader = h('article', { class: 'card memory-reader' });
+  const update = () => {
+    const term = fold(memoryQuery.trim());
+    const items = memoryEntries!.filter(e => (memoryKind === 'all' || e.kind === memoryKind) && (!memoryProject || e.project === memoryProject) && (!term || fold(`${e.project} ${e.name} ${e.content}`).includes(term)));
+    list.replaceChildren(...items.map(e => {
+      const key = `${e.project}/${e.kind}/${e.name}`;
+      const b = h('button', { type: 'button', class: 'memory-item', 'aria-pressed': String(memorySelected === key) }, h('strong', {}, e.name), h('span', {}, `${e.project} · ${e.kind} · ${e.size} bytes`));
+      b.addEventListener('click', () => { memorySelected = key; update(); });
+      return b;
+    }));
+    if (!items.length) list.append(h('p', { class: 'empty' }, 'Nenhum documento encontrado.'));
+    const selected = items.find(e => `${e.project}/${e.kind}/${e.name}` === memorySelected) ?? items[0];
+    reader.replaceChildren(...(selected ? [h('h2', {}, selected.name), h('p', {}, `${selected.project} · ${selected.size} bytes`), markdown(selected.content)] : [h('p', {}, 'Selecione um documento.')]));
+  };
+  search.addEventListener('input', () => { memoryQuery = search.value; update(); });
+  update();
+  const indexBytes = memoryEntries.filter(e => e.kind === 'memory' && e.name === 'index.md').reduce((sum, e) => sum + e.size, 0);
+  host.replaceChildren(head, h('div', { class: 'memory-filters' }, h('span', { class: 'memory-index' }, `index.md · ${indexBytes} bytes`), project), tabs, h('div', { class: 'memory-layout' }, h('div', { class: 'memory-list-wrap' }, search, list), reader));
 }
 
 function statCard(label: string, value: string, valueClass = ''): HTMLElement {
@@ -333,8 +404,45 @@ function renderCarteiraView(): void {
     ),
   );
 
-  const { card } = buildFilterableProjectsCard('cart-q', () => void refreshHome());
-  host.replaceChildren(head, card);
+  const search = h('input', { id: 'cart-q', type: 'search', placeholder: 'Buscar por projeto ou plano', 'aria-label': 'Buscar projeto ou plano', value: state.query });
+  const result = h('div', { class: 'inventory' });
+  const bridge = desktopBridge();
+  const openAction = (label: string, p: Project, action: 'showInExplorer' | 'openInEditor' | 'openInTerminal') => {
+    const button = h('button', { type: 'button', class: 'btn sec sm', title: bridge ? label : 'Disponível no aplicativo desktop', disabled: !bridge }, label);
+    button.addEventListener('click', () => { if (bridge) void bridge[action](p.path).then(r => { if (!r.ok) showToast(r.error || 'Não foi possível abrir'); }); });
+    return button;
+  };
+  const draw = () => {
+    const term = fold(search.value.trim());
+    const projects = scan?.projects ?? [];
+    const matches = (p: Project) => !term || fold(`${p.name} ${(p.builderdev?.plans ?? []).map(x => `${x.id} ${x.title}`).join(' ')}`).includes(term);
+    const rows = projects.filter(p => p.kind === 'builderdev' && matches(p)).map(p => {
+      const plan = pickCurrentPlan(p);
+      const priority = h('button', { type: 'button', class: 'btn sec sm' }, priorityOf(p));
+      priority.addEventListener('click', (event) => { event.stopPropagation(); openProjectCardMenu(priority, p, {
+        host, projMode: 'port', search: '', reviewedProjects: new Set(), scan: state.scan, tasks: state.tasks,
+        wipLimit: state.config?.wipLimit ?? DEFAULT_WIP_LIMIT, now: Date.now(), onSelectMode: () => {},
+        onOpenProjectTasks: () => navigateRoute({ view: 'quadro' }), onStateChange: () => {},
+        onProjectsMutated: () => refreshHome(true), onNavigate: navigateRoute,
+      }); });
+      const phases = h('span', { class: 'track', 'aria-label': plan ? `${plan.done} de ${plan.total} fases concluídas` : 'Sem plano' },
+        ...(plan?.phases ?? []).map(ph => h('i', { class: ({ concluida: 'c', entregue: 'e', ativa: 'a', bloqueada: 'b', pendente: 'p' } as const)[ph.status] })));
+      return h('tr', {}, h('td', {}, h('a', { href: routeHash({ view: 'project', name: p.name }) }, p.name)), h('td', {}, priority),
+        h('td', {}, plan ? h('a', { href: routeHash({ view: 'plan', name: p.name, plan: plan.id, phase: null }) }, plan.title || plan.id) : 'Sem plano', phases),
+        h('td', {}, plural(p.git?.commitsLast7Days ?? 0, 'commit', 'commits')), h('td', {}, plan?.forecast ? formatDate(plan.forecast) : 'Sem previsão'),
+        h('td', {}, p.alerts.map(a => a.message).join(' · ') || 'Sem sinais'),
+        h('td', {}, openAction('Explorer', p, 'showInExplorer'), openAction('Editor', p, 'openInEditor'), openAction('Terminal', p, 'openInTerminal')));
+    });
+    const table = h('table', { class: 'inventory-table' }, h('thead', {}, h('tr', {}, ...['Projeto', 'Prioridade', 'Plano', 'Uso 7d', 'Previsão', 'Sinais', 'Abrir'].map(x => h('th', { scope: 'col' }, x)))), h('tbody', {}, ...rows));
+    const other = (kind: 'git' | 'sem-git', label: string) => {
+      const list = projects.filter(p => p.kind === kind && matches(p));
+      return h('details', {}, h('summary', {}, `${label} · ${list.length}`), list.length ? h('ul', {}, ...list.map(p => h('li', {}, p.name, ' ', openAction('Explorer', p, 'showInExplorer'), openAction('Editor', p, 'openInEditor'), openAction('Terminal', p, 'openInTerminal')))) : h('p', {}, 'Nenhuma pasta encontrada.'));
+    };
+    result.replaceChildren(rows.length ? table : h('p', { class: 'empty' }, scan ? 'Nenhum projeto BuilderDev encontrado.' : 'Carregando projetos…'), other('git', 'Só git'), other('sem-git', 'Sem git'));
+  };
+  search.addEventListener('input', () => { state.query = search.value; draw(); });
+  draw();
+  host.replaceChildren(head, search, result);
 }
 
 function renderPlanosIndexView(): void {
@@ -678,8 +786,10 @@ function renderCurrentView(): void {
       break;
     case 'agentes':
     case 'capacidades':
-    case 'memoria':
       renderPlaceholderView(route.view);
+      break;
+    case 'memoria':
+      renderMemoryView();
       break;
   }
 }
@@ -694,6 +804,7 @@ async function refreshHome(force = false): Promise<void> {
       fetchTasks().catch(() => ({ tasks: state.tasks })),
     ]);
     if (gen !== scanGen) return;
+    if (state.scan?.root !== nextScan.root) { memoryEntries = null; memoryError = ''; memorySelected = ''; }
     state.scan = nextScan;
     state.tasks = tasksRes.tasks;
     state.receivedAt = Date.now();
@@ -1050,6 +1161,8 @@ function wireEvents(): void {
             ? el('agora-q')
             : route.view === 'carteira'
               ? el('cart-q')
+              : route.view === 'memoria'
+                ? el('memory-q')
               : null;
       if (targetInput) {
         targetInput.focus();

@@ -40,6 +40,12 @@ beforeAll(async () => {
   git(bd, 'init', '-q', '-b', 'main');
   writePlan(bd, 'antigo', planSource('antigo', [{ id: 'f1' }]).replace('title: Plano antigo', 'title: Plano antigo\ncreated: 2026-01-01'));
   writePlan(bd, 'novo', planSource('novo', [{ id: 'f1' }, { id: 'f2' }]).replace('title: Plano novo', 'title: Plano novo\ncreated: 2026-09-01'));
+  mkdirSync(join(bd, '.dev', 'memory'), { recursive: true });
+  mkdirSync(join(bd, '.dev', 'errors'), { recursive: true });
+  mkdirSync(join(bd, '.dev', 'refs'), { recursive: true });
+  writeFileSync(join(bd, '.dev', 'memory', 'index.md'), '# índice\r\n');
+  writeFileSync(join(bd, '.dev', 'errors', 'erro.md'), '---\ntitle: teste\n---\n<script>alert(1)</script>');
+  writeFileSync(join(bd, '.dev', 'refs', 'ref.md'), '# Referência\n');
   git(bd, 'add', '.');
   git(bd, 'commit', '-q', '-m', 'docs: planos');
   commit(bd, 'feat: entrega da f1', 'novo/f1');
@@ -96,6 +102,16 @@ function post(path: string, { origin, token, host, body = {} }: { origin?: strin
 }
 
 describe('servidor do painel', { timeout: 30_000 }, () => {
+  it('protege memória com token e Origin e agrega apenas Markdown das pastas esperadas', async () => {
+    expect((await get('/api/memory')).status).toBe(403);
+    expect((await get('/api/memory', { headers: { 'x-builderdev-token': dashboard.token, origin: 'http://evil.example' } })).status).toBe(403);
+    const response = await get('/api/memory', { headers: { 'x-builderdev-token': dashboard.token } });
+    expect(response.status).toBe(200);
+    const entries = JSON.parse(response.body).entries as Array<{ project: string; kind: string; name: string; content: string; size: number }>;
+    expect(entries.map(e => e.kind).sort()).toEqual(['errors', 'memory', 'refs']);
+    expect(entries.find(e => e.name === 'index.md')).toMatchObject({ project: 'com bd', size: Buffer.byteLength('# índice\r\n') });
+    expect(entries.find(e => e.kind === 'errors')?.content).toContain('<script>');
+  });
   it('escuta só em 127.0.0.1, na porta escolhida pelo sistema', () => {
     expect(dashboard.port).toBeGreaterThan(0);
     expect(dashboard.url).toBe(`http://127.0.0.1:${dashboard.port}`);

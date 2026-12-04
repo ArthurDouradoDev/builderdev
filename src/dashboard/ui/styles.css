@@ -5107,3 +5107,35 @@ label.filter input::placeholder {
     transition: none !important;
   }
 }
+.agora-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.agora-columns .card { padding: 20px; }
+.agora-columns h2 { font-size: 16px; }
+.agora-columns ul { padding-left: 20px; }
+.agora-columns li { margin: 10px 0; }
+.memory-tabs, .memory-filters { display: flex; gap: 10px; margin-bottom: 16px; }
+.memory-tabs [aria-pressed="true"] { border-color: var(--ink); }
+.memory-layout { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 16px; }
+.memory-item { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 14px; text-align: left; background: transparent; color: inherit; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.memory-reader { padding: 20px; min-width: 0; overflow-wrap: anywhere; }
+.memory-list-wrap, .inventory { background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--sh1); overflow: hidden; }
+.memory-list-wrap input { width: calc(100% - 28px); margin: 14px; }
+.memory-filters select, #memory-q, #cart-q { color: var(--ink); background: var(--sunken); border: 1px solid var(--line2); border-radius: var(--r-sm); padding: 9px 12px; font: inherit; }
+.memory-index { color: var(--ok); background: var(--sunken); border-radius: var(--r-xs); padding: 8px; font: 12px var(--font-mono); }
+.memory-tabs { width: fit-content; padding: 3px; background: var(--sunken); border-radius: var(--r-sm); gap: 2px; }
+.memory-tabs .btn { border: 0; box-shadow: none; background: transparent; }
+.memory-tabs [aria-pressed="true"] { background: var(--panel); }
+#v-agora a, #v-carteira a { color: var(--ink); text-decoration: none; }
+#v-agora a:hover, #v-carteira a:hover { text-decoration: underline; }
+#cart-q { max-width: 320px; }
+.inventory { overflow-x: auto; margin-top: 16px; }
+.inventory-table { width: 100%; border-collapse: collapse; text-align: left; }
+.inventory-table th, .inventory-table td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.inventory-table td .track { display: flex; margin-top: 8px; }
+.inventory details { padding: 14px; border-bottom: 1px solid var(--line); }
+.page--plan .flow__graph { background: var(--panel); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--sh1); margin: 16px 0; }
+.plan-detail-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.plan-phase-list { align-self: start; padding: 18px; }
+.plan-phase-list h2 { font-size: 14px; }
+.plan-phase-row { display: flex; gap: 12px; align-items: center; width: 100%; padding: 14px 0; text-align: left; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); background: transparent; cursor: pointer; }
+.plan-phase-row span:last-child { margin-left: auto; color: var(--ink3); }
+@media (max-width: 800px) { .agora-columns, .memory-layout { grid-template-columns: 1fr; } }

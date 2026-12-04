@@ -7366,13 +7366,13 @@ var main_exports = {};
 module.exports = __toCommonJS(main_exports);
 var import_electron2 = require("electron");
 var import_node_fs20 = require("node:fs");
-var import_node_path21 = require("node:path");
+var import_node_path22 = require("node:path");
 
 // src/dashboard/server.ts
 var import_node_crypto3 = require("node:crypto");
-var import_promises3 = require("node:fs/promises");
+var import_promises4 = require("node:fs/promises");
 var import_node_http = require("node:http");
-var import_node_path19 = require("node:path");
+var import_node_path20 = require("node:path");
 
 // src/plan/find.ts
 var import_node_fs2 = require("node:fs");
@@ -8526,7 +8526,7 @@ function clearState(root) {
 }
 
 // src/plan/approve.ts
-var AGENT_ENV = ["CLAUDECODE", "ANTIGRAVITY_AGENT"];
+var AGENT_ENV = ["CLAUDECODE", "ANTIGRAVITY_AGENT", "CODEX_THREAD_ID"];
 function assertHuman(action, env = process.env) {
   const name = AGENT_ENV.find((key2) => env[key2]);
   if (name) {
@@ -10237,6 +10237,10 @@ function dateField(value) {
   return stringField(value);
 }
 
+// src/dashboard/memory-view.ts
+var import_promises3 = require("node:fs/promises");
+var import_node_path18 = require("node:path");
+
 // src/dashboard/scan.ts
 var import_node_fs16 = require("node:fs");
 var import_promises2 = require("node:fs/promises");
@@ -10551,11 +10555,53 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
+// src/dashboard/memory-view.ts
+async function memoryView(root) {
+  const projects = await listBuilderdevProjects(root);
+  const entries = [];
+  for (const project of projects) {
+    const dev = (0, import_node_path18.join)(project.path, ".dev");
+    try {
+      if (!(await (0, import_promises3.lstat)(dev)).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    for (const kind of ["memory", "errors", "refs"]) {
+      const dir = (0, import_node_path18.join)(dev, kind);
+      async function visit(path, prefix) {
+        let names;
+        try {
+          if (!(await (0, import_promises3.lstat)(path)).isDirectory()) return;
+          names = await (0, import_promises3.readdir)(path, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const item of names) {
+          if (item.isSymbolicLink()) continue;
+          const name = prefix ? `${prefix}/${item.name}` : item.name;
+          const file = (0, import_node_path18.join)(path, item.name);
+          if (item.isDirectory()) await visit(file, name);
+          else if (item.isFile() && /\.md$/i.test(item.name)) {
+            try {
+              const info = await (0, import_promises3.lstat)(file);
+              if (!info.isFile()) continue;
+              entries.push({ project: project.name, kind, name, content: await (0, import_promises3.readFile)(file, "utf8"), size: info.size });
+            } catch {
+            }
+          }
+        }
+      }
+      await visit(dir, "");
+    }
+  }
+  return entries;
+}
+
 // src/dashboard/write.ts
 var import_node_child_process2 = require("node:child_process");
 var import_node_fs18 = require("node:fs");
 var import_node_os2 = require("node:os");
-var import_node_path18 = require("node:path");
+var import_node_path19 = require("node:path");
 
 // src/plan/edit.ts
 var import_node_fs17 = require("node:fs");
@@ -10722,7 +10768,7 @@ async function writePlanRoute(m, body, ctx) {
   }
   if (!Object.keys(patch).length) throw new HttpError(400, "nada a gravar: envie priority e/ou target");
   try {
-    const result = setPlanMeta((0, import_node_path18.join)(project.path, entry.path), patch);
+    const result = setPlanMeta((0, import_node_path19.join)(project.path, entry.path), patch);
     return { status: 200, body: result };
   } catch (err) {
     if (err instanceof ProjectError) throw new HttpError(422, err.message);
@@ -11020,7 +11066,7 @@ function field(body, key2) {
 }
 function expandHome(raw) {
   if (raw === "~") return (0, import_node_os2.homedir)();
-  if (raw.startsWith("~/") || raw.startsWith("~\\")) return (0, import_node_path18.join)((0, import_node_os2.homedir)(), raw.slice(2));
+  if (raw.startsWith("~/") || raw.startsWith("~\\")) return (0, import_node_path19.join)((0, import_node_os2.homedir)(), raw.slice(2));
   return raw;
 }
 function enumField(raw, key2, allowed) {
@@ -11040,7 +11086,7 @@ function writeConfigRoute(body, ctx) {
     if (typeof raw.rootDir !== "string") throw new HttpError(400, "rootDir deve ser texto");
     const trimmed = raw.rootDir.trim();
     if (!trimmed) throw new HttpError(422, "rootDir n\xE3o pode estar vazio");
-    const resolved = (0, import_node_path18.resolve)(expandHome(trimmed));
+    const resolved = (0, import_node_path19.resolve)(expandHome(trimmed));
     if (!(0, import_node_fs18.existsSync)(resolved) || !(0, import_node_fs18.statSync)(resolved).isDirectory()) {
       throw new HttpError(422, `pasta n\xE3o encontrada: ${raw.rootDir}`);
     }
@@ -11093,7 +11139,7 @@ function writeConfigRoute(body, ctx) {
   }
   if (!touched) throw new HttpError(400, "nada a gravar");
   const updated = updateUserConfig(patch, ctx.configDir, ctx.env);
-  if (patch.rootDir !== void 0 && (0, import_node_path18.resolve)(updated.rootDir) !== (0, import_node_path18.resolve)(ctx.root)) {
+  if (patch.rootDir !== void 0 && (0, import_node_path19.resolve)(updated.rootDir) !== (0, import_node_path19.resolve)(ctx.root)) {
     ctx.setRoot?.(updated.rootDir);
   }
   ctx.onConfigChange?.(updated);
@@ -11115,8 +11161,8 @@ function commitPlanFile(root, path, message) {
   const head = git(["rev-parse", "HEAD"], root).trim();
   const blob = git(["hash-object", "-w", "--", path], root).trim();
   const mode = /^(\d{6}) /.exec(git(["ls-files", "-s", "--", path], root))?.[1] ?? "100644";
-  const index = (0, import_node_path18.join)(gitDir, "BUILDERDEV_INDEX");
-  const msgFile = (0, import_node_path18.join)(gitDir, "BUILDERDEV_MSG");
+  const index = (0, import_node_path19.join)(gitDir, "BUILDERDEV_INDEX");
+  const msgFile = (0, import_node_path19.join)(gitDir, "BUILDERDEV_MSG");
   try {
     const withIndex = (args) => (0, import_node_child_process2.execFileSync)("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_INDEX_FILE: index } });
     withIndex(["read-tree", head]);
@@ -11158,9 +11204,9 @@ async function startServer({
   onConfigChange,
   onWrite
 }) {
-  const ui = (0, import_node_path19.resolve)(uiDir);
+  const ui = (0, import_node_path20.resolve)(uiDir);
   const token = (0, import_node_crypto3.randomBytes)(24).toString("base64url");
-  let currentRoot = (0, import_node_path19.resolve)(root);
+  let currentRoot = (0, import_node_path20.resolve)(root);
   let pending = null;
   let scanGen = 0;
   const invalidateScan = () => {
@@ -11168,7 +11214,7 @@ async function startServer({
     pending = null;
   };
   const setRoot = (newRoot) => {
-    currentRoot = (0, import_node_path19.resolve)(newRoot);
+    currentRoot = (0, import_node_path20.resolve)(newRoot);
     invalidateScan();
   };
   const scan = () => {
@@ -11274,6 +11320,12 @@ async function handle(req, res, ctx) {
   if (pathname === "/api/projects") {
     return send(res, 200, CONTENT_TYPES[".json"], JSON.stringify(await ctx.scan()));
   }
+  if (pathname === "/api/memory" || pathname === "/api/memory/") {
+    if (!sameToken(req.headers[TOKEN_HEADER], ctx.token) || req.headers.origin !== void 0 && req.headers.origin !== `http://${host}`) {
+      return send(res, 403, "text/plain; charset=utf-8", "proibido");
+    }
+    return sendJson(res, 200, { entries: await ctx.serial(() => memoryView(ctx.getRoot())) });
+  }
   if (pathname === "/api/tasks" || pathname === "/api/tasks/") {
     return tasksListRoute(res, ctx.getRoot(), reqUrl.searchParams.get("project"));
   }
@@ -11282,15 +11334,15 @@ async function handle(req, res, ctx) {
   const route = PROJECT_ROUTE.exec(pathname);
   if (route) return projectRoute(res, ctx.getRoot(), route[1], route[2]);
   if (pathname.startsWith("/api/")) return sendJson(res, 404, { error: "rota desconhecida" });
-  const file = await staticFile(ctx.ui, pathname) ?? (0, import_node_path19.join)(ctx.ui, "index.html");
-  const type = CONTENT_TYPES[(0, import_node_path19.extname)(file).toLowerCase()] ?? "application/octet-stream";
+  const file = await staticFile(ctx.ui, pathname) ?? (0, import_node_path20.join)(ctx.ui, "index.html");
+  const type = CONTENT_TYPES[(0, import_node_path20.extname)(file).toLowerCase()] ?? "application/octet-stream";
   let content;
   try {
-    content = await (0, import_promises3.readFile)(file);
+    content = await (0, import_promises4.readFile)(file);
   } catch {
     return send(res, 404, "text/plain; charset=utf-8", "UI n\xE3o encontrada: rode npm run build");
   }
-  send(res, 200, type, (0, import_node_path19.basename)(file) === "index.html" ? withToken(content.toString("utf8"), ctx.token) : content);
+  send(res, 200, type, (0, import_node_path20.basename)(file) === "index.html" ? withToken(content.toString("utf8"), ctx.token) : content);
 }
 function withToken(html, token) {
   const meta = `<meta name="builderdev-token" content="${token}" />`;
@@ -11384,11 +11436,11 @@ async function staticFile(ui, pathname) {
     return null;
   }
   if (decoded.includes("\0")) return null;
-  const file = (0, import_node_path19.resolve)(ui, `.${decoded}`);
-  const rel = (0, import_node_path19.relative)(ui, file);
-  if (!rel || rel.startsWith("..") || (0, import_node_path19.isAbsolute)(rel)) return null;
+  const file = (0, import_node_path20.resolve)(ui, `.${decoded}`);
+  const rel = (0, import_node_path20.relative)(ui, file);
+  if (!rel || rel.startsWith("..") || (0, import_node_path20.isAbsolute)(rel)) return null;
   try {
-    return (await (0, import_promises3.stat)(file)).isFile() ? file : null;
+    return (await (0, import_promises4.stat)(file)).isFile() ? file : null;
   } catch {
     return null;
   }
@@ -11410,24 +11462,24 @@ function send(res, status, type, body) {
 // src/desktop/launch.ts
 var import_node_child_process3 = require("node:child_process");
 var import_node_fs19 = require("node:fs");
-var import_node_path20 = require("node:path");
+var import_node_path21 = require("node:path");
 function validateTargetPath(targetPath) {
   if (typeof targetPath !== "string") throw new Error("caminho inv\xE1lido: esperado texto");
   const trimmed = targetPath.trim();
   if (!trimmed || trimmed.includes("\0")) throw new Error("caminho inv\xE1lido");
-  if (!(0, import_node_path20.isAbsolute)(trimmed)) throw new Error("caminho precisa ser absoluto");
-  const resolved = (0, import_node_path20.resolve)(trimmed);
+  if (!(0, import_node_path21.isAbsolute)(trimmed)) throw new Error("caminho precisa ser absoluto");
+  const resolved = (0, import_node_path21.resolve)(trimmed);
   if (!(0, import_node_fs19.existsSync)(resolved)) throw new Error(`caminho n\xE3o encontrado: ${resolved}`);
   return resolved;
 }
 function pathEntries(env) {
   const key2 = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-  return (env[key2] ?? "").split(import_node_path20.delimiter).filter(Boolean);
+  return (env[key2] ?? "").split(import_node_path21.delimiter).filter(Boolean);
 }
 function findInPath(names, env) {
   for (const dir of pathEntries(env)) {
     for (const name of names) {
-      const candidate = (0, import_node_path20.join)(dir, name);
+      const candidate = (0, import_node_path21.join)(dir, name);
       if ((0, import_node_fs19.existsSync)(candidate)) return candidate;
     }
   }
@@ -11442,7 +11494,7 @@ function findWindowsAppExe(candidates, pathExeNames, cmdLauncherName, guiExeName
   if (cmdLauncherName) {
     const cmd = findInPath([cmdLauncherName], env);
     if (cmd) {
-      const gui = (0, import_node_path20.join)((0, import_node_path20.dirname)((0, import_node_path20.dirname)(cmd)), guiExeName);
+      const gui = (0, import_node_path21.join)((0, import_node_path21.dirname)((0, import_node_path21.dirname)(cmd)), guiExeName);
       if ((0, import_node_fs19.existsSync)(gui)) return gui;
     }
   }
@@ -11456,9 +11508,9 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
   if (editor === "code") {
     return findWindowsAppExe(
       [
-        localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "Microsoft VS Code", "Code.exe") : "",
-        (0, import_node_path20.join)(programFiles, "Microsoft VS Code", "Code.exe"),
-        (0, import_node_path20.join)(programFilesX86, "Microsoft VS Code", "Code.exe")
+        localAppData ? (0, import_node_path21.join)(localAppData, "Programs", "Microsoft VS Code", "Code.exe") : "",
+        (0, import_node_path21.join)(programFiles, "Microsoft VS Code", "Code.exe"),
+        (0, import_node_path21.join)(programFilesX86, "Microsoft VS Code", "Code.exe")
       ],
       ["Code.exe", "code.exe"],
       "code.cmd",
@@ -11469,9 +11521,9 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
   if (editor === "cursor") {
     return findWindowsAppExe(
       [
-        localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "cursor", "Cursor.exe") : "",
-        localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "Cursor", "Cursor.exe") : "",
-        (0, import_node_path20.join)(programFiles, "Cursor", "Cursor.exe")
+        localAppData ? (0, import_node_path21.join)(localAppData, "Programs", "cursor", "Cursor.exe") : "",
+        localAppData ? (0, import_node_path21.join)(localAppData, "Programs", "Cursor", "Cursor.exe") : "",
+        (0, import_node_path21.join)(programFiles, "Cursor", "Cursor.exe")
       ],
       ["Cursor.exe", "cursor.exe"],
       "cursor.cmd",
@@ -11481,9 +11533,9 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
   }
   return findWindowsAppExe(
     [
-      localAppData ? (0, import_node_path20.join)(localAppData, "Programs", "Zed", "Zed.exe") : "",
-      localAppData ? (0, import_node_path20.join)(localAppData, "Zed", "Zed.exe") : "",
-      (0, import_node_path20.join)(programFiles, "Zed", "Zed.exe")
+      localAppData ? (0, import_node_path21.join)(localAppData, "Programs", "Zed", "Zed.exe") : "",
+      localAppData ? (0, import_node_path21.join)(localAppData, "Zed", "Zed.exe") : "",
+      (0, import_node_path21.join)(programFiles, "Zed", "Zed.exe")
     ],
     ["Zed.exe", "zed.exe"],
     null,
@@ -11494,7 +11546,7 @@ function resolveEditorExecutable(editor, env = process.env, platform = process.p
 function buildExplorerSpec(targetPath, platform = process.platform, env = process.env) {
   const resolved = validateTargetPath(targetPath);
   if (platform !== "win32") return null;
-  const explorer = (0, import_node_path20.join)(env.SystemRoot ?? "C:\\Windows", "explorer.exe");
+  const explorer = (0, import_node_path21.join)(env.SystemRoot ?? "C:\\Windows", "explorer.exe");
   const command = (0, import_node_fs19.existsSync)(explorer) ? explorer : "explorer.exe";
   const isDir2 = (0, import_node_fs19.statSync)(resolved).isDirectory();
   return { command, args: isDir2 ? [resolved] : [`/select,${resolved}`] };
@@ -11507,7 +11559,7 @@ function buildEditorSpec(targetPath, editor, env = process.env, platform = proce
 }
 function buildTerminalSpec(targetPath, terminal, env = process.env, platform = process.platform) {
   const resolved = validateTargetPath(targetPath);
-  const folder = (0, import_node_fs19.statSync)(resolved).isDirectory() ? resolved : (0, import_node_path20.dirname)(resolved);
+  const folder = (0, import_node_fs19.statSync)(resolved).isDirectory() ? resolved : (0, import_node_path21.dirname)(resolved);
   if (platform !== "win32") {
     const bin = findInPath(platform === "darwin" ? ["open"] : ["x-terminal-emulator", "gnome-terminal", "konsole", "xterm"], env);
     if (!bin) throw new Error("nenhum terminal encontrado no sistema");
@@ -11515,11 +11567,11 @@ function buildTerminalSpec(targetPath, terminal, env = process.env, platform = p
   }
   if (terminal === "wt") {
     const localAppData = env.LOCALAPPDATA ?? "";
-    const wtCandidate = localAppData ? (0, import_node_path20.join)(localAppData, "Microsoft", "WindowsApps", "wt.exe") : "";
+    const wtCandidate = localAppData ? (0, import_node_path21.join)(localAppData, "Microsoft", "WindowsApps", "wt.exe") : "";
     const wt = (wtCandidate && (0, import_node_fs19.existsSync)(wtCandidate) ? wtCandidate : null) ?? findInPath(["wt.exe"], env);
     if (wt) return { command: wt, args: ["-d", folder], cwd: folder };
   }
-  const psCandidate = (0, import_node_path20.join)(env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const psCandidate = (0, import_node_path21.join)(env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   const ps = ((0, import_node_fs19.existsSync)(psCandidate) ? psCandidate : null) ?? findInPath(["powershell.exe", "pwsh.exe"], env);
   if (!ps) throw new Error("PowerShell n\xE3o encontrado no sistema");
   return { command: ps, args: ["-NoExit"], cwd: folder };
@@ -11627,7 +11679,7 @@ if (process.platform === "win32") {
 if (process.env.BUILDERDEV_CONFIG_DIR?.trim()) {
   const isolatedBase = resolveConfigDir();
   (0, import_node_fs20.mkdirSync)(isolatedBase, { recursive: true });
-  import_electron2.app.setPath("userData", (0, import_node_path21.join)(isolatedBase, ".userdata"));
+  import_electron2.app.setPath("userData", (0, import_node_path22.join)(isolatedBase, ".userdata"));
 }
 var gotSingleInstanceLock = import_electron2.app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -11635,16 +11687,16 @@ if (!gotSingleInstanceLock) {
 }
 function resolveAssetPath(relativeAsset) {
   if (import_electron2.app.isPackaged) {
-    const unpacked = (0, import_node_path21.join)(process.resourcesPath, "app.asar.unpacked", relativeAsset);
+    const unpacked = (0, import_node_path22.join)(process.resourcesPath, "app.asar.unpacked", relativeAsset);
     if ((0, import_node_fs20.existsSync)(unpacked)) return unpacked;
   }
-  return (0, import_node_path21.join)(__dirname, "..", "..", relativeAsset);
+  return (0, import_node_path22.join)(__dirname, "..", "..", relativeAsset);
 }
 function ensureSafeInitialRoot(config, configDir) {
   if ((0, import_node_fs20.existsSync)(config.rootDir) && (0, import_node_fs20.statSync)(config.rootDir).isDirectory()) {
     return config.rootDir;
   }
-  const emptyFallback = (0, import_node_path21.join)(configDir, ".empty-root");
+  const emptyFallback = (0, import_node_path22.join)(configDir, ".empty-root");
   (0, import_node_fs20.mkdirSync)(emptyFallback, { recursive: true });
   return emptyFallback;
 }
@@ -11817,10 +11869,10 @@ if (gotSingleInstanceLock) {
     const configDir = resolveConfigDir(import_electron2.app.getPath("userData"));
     const initialConfig = readUserConfig(configDir);
     if (initialConfig.openAtLogin) applyAutoLaunchSetting(true);
-    const uiDir = (0, import_node_path21.join)(__dirname, "..", "ui");
-    const iconIcoPath = resolveAssetPath((0, import_node_path21.join)("assets", "icons", "icon.ico"));
-    const iconPngPath = resolveAssetPath((0, import_node_path21.join)("assets", "icons", "icon.png"));
-    const trayPngPath = resolveAssetPath((0, import_node_path21.join)("assets", "icons", "tray.png"));
+    const uiDir = (0, import_node_path22.join)(__dirname, "..", "ui");
+    const iconIcoPath = resolveAssetPath((0, import_node_path22.join)("assets", "icons", "icon.ico"));
+    const iconPngPath = resolveAssetPath((0, import_node_path22.join)("assets", "icons", "icon.png"));
+    const trayPngPath = resolveAssetPath((0, import_node_path22.join)("assets", "icons", "tray.png"));
     let seenKeys = /* @__PURE__ */ new Set();
     let seededInitialDeliveries = false;
     let polling = false;
@@ -11898,7 +11950,7 @@ if (gotSingleInstanceLock) {
         sandbox: true,
         nodeIntegration: false,
         webSecurity: true,
-        preload: (0, import_node_path21.join)(__dirname, "preload.cjs")
+        preload: (0, import_node_path22.join)(__dirname, "preload.cjs")
       }
     });
     mainWindow.on("page-title-updated", (event) => {

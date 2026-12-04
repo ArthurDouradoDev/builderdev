@@ -74,6 +74,8 @@ export function renderPlanPage(
       writeToken() ? renderMetaEditor(project, view, now, onChanged) : outlookLine(view, now, 'page__sub plan-head__outlook'),
     ),
   );
+  page.querySelector('.plan-head')!.append(h('div', { class: 'track', 'aria-label': `${view.done} de ${view.total} fases concluídas` },
+    ...view.phases.map(ph => h('i', { class: ({ concluida: 'c', entregue: 'e', ativa: 'a', bloqueada: 'b', pendente: 'p' } as const)[ph.status] }))));
 
   if (view.later.length) page.querySelector('.plan-head')!.append(laterList(project, view));
 
@@ -116,7 +118,12 @@ export function renderPlanPage(
         },
       }
     : undefined;
-  const showPanel = (phase: PhaseView) => panelSlot.replaceChildren(renderPhasePanel(view.id, phase, now, actions));
+  const showPanel = (phase: PhaseView) => {
+    const panel = renderPhasePanel(view.id, phase, now, actions);
+    const released = view.phases.filter(p => p.dependsOn.includes(phase.id)).map(p => p.id);
+    panel.querySelector('.phase__head')?.append(h('p', { class: 'phase__deps' }, `Depende de: ${phase.dependsOn.join(', ') || 'nenhuma'} · Libera: ${released.join(', ') || 'nenhuma'}`));
+    panelSlot.replaceChildren(panel);
+  };
 
   const graph: GraphView = renderGraph(view.phases, selected!, (id) => {
     graph.select(id);
@@ -141,9 +148,17 @@ export function renderPlanPage(
     h('div', { class: 'graph-scroll' }, graph.el),
     legend,
   );
+  const ready = view.phases.filter(p => p.status === 'pendente' && !p.blockedBy.length);
+  graphArea.prepend(h('p', {}, `Pode começar: ${ready.length ? ready.map(p => p.id).join(', ') : 'nenhuma fase'}`));
   if (view.orphans.length) graphArea.append(orphanList(view, now));
 
-  page.append(h('div', { class: 'flow' }, graphArea, panelSlot));
+  const phaseList = h('section', { class: 'card plan-phase-list' }, h('h2', {}, 'Fases'),
+    ...view.phases.map(phase => {
+      const button = h('button', { type: 'button', class: 'plan-phase-row' }, h('strong', {}, phase.id), h('span', {}, phase.title || 'sem título', phase.missingBody ? ' · rascunho' : ''), h('span', {}, STATUS_LABEL[phase.status]));
+      button.addEventListener('click', () => { graph.select(phase.id); showPanel(phase); onSelect(phase.id); });
+      return button;
+    }));
+  page.append(graphArea, h('div', { class: 'flow plan-detail-flow' }, phaseList, panelSlot));
 
   return {
     el: page,

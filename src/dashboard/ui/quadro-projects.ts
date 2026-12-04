@@ -235,7 +235,7 @@ function openArchiveAsk(ctx: ProjectsSideContext, project: Project): void {
   });
 }
 
-function openProjectCardMenu(anchor: HTMLElement, project: Project, ctx: ProjectsSideContext): void {
+export function openProjectCardMenu(anchor: HTMLElement, project: Project, ctx: ProjectsSideContext): void {
   const current = priorityOf(project);
   const plan = pickCurrentPlan(project);
   const items: ContextMenuItem[] = [

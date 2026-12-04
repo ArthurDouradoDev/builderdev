@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { AGENT_ENV, approvePhases, rejectPhase } from '../../src/plan/approve';
+import { AGENT_ENV, approvePhases, assertHuman, rejectPhase } from '../../src/plan/approve';
 import { findPlan } from '../../src/plan/find';
 import { readResumeNote } from '../../src/plan/notes';
 import { planStatus, readPlanLog } from '../../src/plan/status';
@@ -15,6 +15,12 @@ useIsolatedGit();
 let root: string;
 /** Ambiente do humano: sem nenhuma das variáveis de sessão de agente (CLAUDECODE, ANTIGRAVITY_AGENT, ...). */
 const HUMAN = {} as NodeJS.ProcessEnv;
+
+it('reconhece explicitamente sessões Codex sem executar aprovação', () => {
+  expect(AGENT_ENV).toContain('CODEX_THREAD_ID');
+  expect(() => assertHuman('aprovar fase', { CODEX_THREAD_ID: 'fixture' })).toThrow('CODEX_THREAD_ID');
+  expect(() => assertHuman('aprovar fase', HUMAN)).not.toThrow();
+});
 
 function withCleanAgentEnv<T>(fn: () => T): T {
   const saved = new Map(AGENT_ENV.map((key) => [key, process.env[key]]));

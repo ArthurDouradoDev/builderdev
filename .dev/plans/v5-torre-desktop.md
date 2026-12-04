@@ -178,6 +178,7 @@ O painel atual do BuilderDev (`builderdev dashboard`) exibe projetos e planos em
 - A branch `feat/v5-torre-desktop` parte da `feat/v4-autonomia` atual; modificações pré-existentes no working tree (`CONCEPCAO.md`, `.dev/plans/v4-autonomia.md` e arquivos untracked) permanecem intocadas.
 - A identidade visual oficial é **Superfície** (`prototype/design-system/project/tokens.css`, `prototype/torre/`, `prototype/DECISOES-FASE1.md`, `prototype/DESIGN.md` §8), substituindo o visual provisório de `src/dashboard/ui/`.
 - A variável de ambiente definida pelo Antigravity no shell das ferramentas foi medida em execução real: `ANTIGRAVITY_AGENT=1`. Ela entra em `AGENT_ENV` junto com `CLAUDECODE`.
+- No shell de ferramentas do Codex Desktop para Windows, `CODEX_THREAD_ID` está definida e `CLAUDECODE` e `ANTIGRAVITY_AGENT` estão ausentes. A trava humana usa `CODEX_THREAD_ID` para reconhecer esse ambiente.
 - A CSP continua estritamente `'self'` (`default-src 'self'; img-src 'self' data:; frame-ancestors 'none'`). A UI usa pilha tipográfica local (`"Hanken Grotesk", "Segoe UI", system-ui, sans-serif` e `"JetBrains Mono", "Cascadia Mono", ui-monospace, monospace`) sem chamadas externas a Google Fonts.
 - `projectPriority` ausente em `.dev/builderdev.json` equivale a `'ativo'` para retrocompatibilidade. `builderdev sync` preserva `projectPriority`, `goal`, `apetite` e `startedAt` ao gravar `.dev/builderdev.json`.
 - A ordem manual dos cards dentro de uma coluna do KanBan é persistida em campo opcional `order` (inteiro) no frontmatter de `.dev/tasks/<slug>.md`.
@@ -348,6 +349,13 @@ Entregar o lado Projetos do Quadro conforme seção 4.7 de DECISOES-FASE1: Portf
 
 - (auto) Comparação Playwright contra `torre/index.html?view=quadro&side=projetos&pmode=port|tempo|rev` nos dois temas.
 - (humano) Mover projeto para `Foco` cheio testando "quem sai?" e confirmar ordenação de tarefas no Eisenhower.
+
+### Resumo de passagem
+
+- **Estado do código (commits `5f71e8f`, `c319fa3`):** Lado Projetos do Quadro (§4.7) implementado em `src/dashboard/ui/projects-model.ts` e `quadro-projects.ts`, integrado a `quadro-tasks.ts`, `main.ts`, `api.ts` (`saveProjectMeta`), `overlays.ts` e `styles.css`. Subvisões **Portfólio** (grupos Agora/Depois rebaixado sem cantos arredondados, limite WIP com diálogo "quem sai?" e "Entrar mesmo assim" em `--risk`, clique no card abre Tarefas filtrado e limpando `#q-search`), **Linha do tempo** (100% `<svg>` sem inline styles, incluindo estouro vermelho mesmo sem `forecast` quando `hoje > meta`) e **Revisão semanal** (ordenação 1..6 com ações reais em `.dev/builderdev.json` e texto claro sem `(—)`).
+- **Decisões e armadilhas:** `invalidateScan()` adicionado em `server.ts` após escritas 2xx para evitar leitura stale em swaps de 2 POSTs seguidos; `ev.stopPropagation()` em itens de `#cmenu` para abrir sub-diálogos; regra legada `.later` escopada para `.page .later` para não colidir com `.pgrp.depois`; `write.test.ts:141` ajustado para aguardar `setImmediate` de `onWrite`.
+- **Detalhes QA registrados:** pluralização `"2 vaga em foco"`, placeholder de busca ligeiramente longo em Projetos, contraste discreto da mini-barra de apetite na legenda e breadcrumb `Quadro` vs `Quadro / Projetos`.
+- **Arquivos-chave:** `src/dashboard/ui/projects-model.ts`, `src/dashboard/ui/quadro-projects.ts`, `src/dashboard/server.ts`, `tests/dashboard/quadro-projects.test.ts`, `tests/dashboard/quadro-projects-qa.test.ts`.
 
 ## f6 · Agora, Carteira, Planos e Memória com o visual novo
 

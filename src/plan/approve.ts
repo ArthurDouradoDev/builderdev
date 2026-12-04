@@ -12,7 +12,7 @@ import { STATUS_LABEL, planStatus, readPlanLog, type PhaseState } from './status
  * Variáveis que o host do agente define no shell das ferramentas. No Claude Code (`CLAUDECODE=1`) e no Antigravity
  * (`ANTIGRAVITY_AGENT=1`), o ambiente carrega a variável; o terminal do humano não tem nenhuma delas.
  */
-export const AGENT_ENV = ['CLAUDECODE', 'ANTIGRAVITY_AGENT'] as const;
+export const AGENT_ENV = ['CLAUDECODE', 'ANTIGRAVITY_AGENT', 'CODEX_THREAD_ID'] as const;
 
 /** Lança quando `env` é o de uma sessão de agente: aprovar e rejeitar são decisões do humano. */
 export function assertHuman(action: string, env: NodeJS.ProcessEnv = process.env): void {

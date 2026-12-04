@@ -228,7 +228,7 @@ interface BrowserWin {
   };
   DataTransfer: new () => unknown;
   DragEvent: new (type: string, init?: { bubbles?: boolean; cancelable?: boolean; dataTransfer?: unknown }) => unknown;
-  getComputedStyle: (el: unknown) => { backgroundColor: string; color: string };
+  getComputedStyle: (el: unknown) => { backgroundColor: string; color: string; getPropertyValue: (name: string) => string };
   addEventListener: (ev: string, fn: (e: { violatedDirective: string; blockedURI: string }) => void) => void;
   __csp?: string[];
 }
@@ -647,6 +647,20 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 90_000 }, ()
 
           await appPage.click(`[data-qmode="${mode}"]`);
           await appPage.waitForSelector('#v-quadro.on #quadro-stage');
+
+          // O protótipo anima a troca de tema; compare só depois que ambos atingirem o token final.
+          const themeSettled = () => {
+            const w = globalThis as unknown as BrowserWin;
+            const node = w.document.querySelector('#app');
+            if (!node) return false;
+            const hex = w.getComputedStyle(node).getPropertyValue('--bg').trim();
+            const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
+            if (!match) return false;
+            const expected = `rgb(${parseInt(match[1]!, 16)}, ${parseInt(match[2]!, 16)}, ${parseInt(match[3]!, 16)})`;
+            return w.getComputedStyle(node).backgroundColor === expected;
+          };
+          await protoPage.waitForFunction(themeSettled);
+          await appPage.waitForFunction(themeSettled);
 
           const probe = (m: string) => {
             const w = globalThis as unknown as BrowserWin;

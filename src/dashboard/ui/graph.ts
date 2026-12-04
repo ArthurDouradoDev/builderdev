@@ -50,9 +50,9 @@ export function renderGraph(phases: PhaseView[], selected: string, onSelect: (id
     const done = byId.get(edge.from)?.status === 'concluida';
     edges.append(
       svg('path', {
-        class: `graph__edge${edge.pending ? ' graph__edge--pending' : ''}${done ? ' graph__edge--done' : ''}`,
+        class: `graph__edge${!done ? ' graph__edge--pending' : ''}${done ? ' graph__edge--done' : ''}`,
         d: edge.path,
-        'marker-end': `url(#${edge.pending ? 'graph-arrow-pending' : 'graph-arrow'})`,
+        'marker-end': `url(#${done ? 'graph-arrow' : 'graph-arrow-pending'})`,
         'data-from': edge.from,
         'data-to': edge.to,
       }),
