@@ -71,10 +71,14 @@ export async function startServer({
   let pending: Promise<Scan> | null = null;
   let scanGen = 0;
 
-  const setRoot = (newRoot: string) => {
-    currentRoot = resolve(newRoot);
+  const invalidateScan = () => {
     scanGen++;
     pending = null;
+  };
+
+  const setRoot = (newRoot: string) => {
+    currentRoot = resolve(newRoot);
+    invalidateScan();
   };
 
   const scan = () => {
@@ -105,6 +109,7 @@ export async function startServer({
       port: actualPort,
       ui,
       scan,
+      invalidateScan,
       token,
       env,
       serial,
@@ -146,6 +151,7 @@ interface Context {
   port: number;
   ui: string;
   scan: () => Promise<Scan>;
+  invalidateScan: () => void;
   token: string;
   env: NodeJS.ProcessEnv;
   serial: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -189,6 +195,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
       }),
     );
     if (!reply) return sendJson(res, 404, { error: 'rota desconhecida' });
+    if (reply.status >= 200 && reply.status < 300) ctx.invalidateScan();
     return sendJson(res, reply.status, reply.body);
   }
   if (req.method !== 'GET') {

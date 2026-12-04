@@ -4,6 +4,7 @@ import {
   type TaskOwner,
   type TaskRecord,
   type TaskStatus,
+  type WipLimit,
   batchTasksApi,
   createTaskApi,
   promoteTaskApi,
@@ -13,6 +14,14 @@ import {
 import { h } from './dom';
 import { createIcon } from './icons';
 import { openContextMenu, showAsk, showToast } from './overlays';
+import { DEFAULT_WIP_LIMIT, type ProjectViewMode } from './projects-model';
+import {
+  type ProjectsSideContext,
+  countPendingReviews,
+  renderProjectsStage,
+  renderProjectsSub,
+  renderProjectsSummary,
+} from './quadro-projects';
 import {
   BOARD_COLS,
   type ListSort,
@@ -41,11 +50,13 @@ import type { Route } from './router';
 export interface QuadroState {
   side: QuadroSide;
   mode: QuadroMode;
+  projMode: ProjectViewMode;
   project: string;
   quad: QuadFilter;
   search: string;
   listSort: ListSort;
   listSel: Set<string>;
+  reviewedProjects: Set<string>;
 }
 
 export interface QuadroRenderContext {
@@ -53,9 +64,11 @@ export interface QuadroRenderContext {
   state: QuadroState;
   tasks: TaskRecord[];
   scan: Scan | null;
+  wipLimit: WipLimit;
   now: number;
   onStateChange: () => void;
   onMutated: () => Promise<void>;
+  onProjectsMutated: () => Promise<void>;
   onOpenTask: (task: TaskRecord) => void;
   onOpenReviewSequence: () => void;
   onOpenCapture: (defaultProject?: string) => void;
@@ -65,27 +78,32 @@ export interface QuadroRenderContext {
 export function createQuadroState(initialSearch = ''): QuadroState {
   const qs = new URLSearchParams(initialSearch);
   const qmode = qs.get('qmode');
+  const pmode = qs.get('pmode');
   const side = qs.get('side');
   const proj = qs.get('proj');
   const quad = qs.get('quad');
   return {
     side: side === 'projetos' ? 'projetos' : 'tarefas',
     mode: qmode === 'eis' || qmode === 'lista' || qmode === 'raias' ? qmode : 'raias',
+    projMode: pmode === 'tempo' || pmode === 'rev' || pmode === 'port' ? pmode : 'port',
     project: proj || 'todos',
     quad: quad === '1' || quad === '2' || quad === '3' || quad === '4' ? quad : 'todos',
     search: '',
     listSort: null,
     listSel: new Set<string>(),
+    reviewedProjects: new Set<string>(),
   };
 }
 
-/** Lê parâmetros `qmode`, `side`, `proj`, `quad` do hash (`#/quadro?...`). */
+/** Lê parâmetros `qmode`, `pmode`, `side`, `proj`, `quad` do hash (`#/quadro?...`). */
 export function readQuadroHash(st: QuadroState, hash: string): void {
   const query = hash.split('?')[1];
   if (!query) return;
   const params = new URLSearchParams(query);
   const qmode = params.get('qmode');
   if (qmode === 'raias' || qmode === 'eis' || qmode === 'lista') st.mode = qmode;
+  const pmode = params.get('pmode');
+  if (pmode === 'port' || pmode === 'tempo' || pmode === 'rev') st.projMode = pmode;
   const side = params.get('side');
   if (side === 'tarefas' || side === 'projetos') st.side = side;
   const proj = params.get('proj');
@@ -98,9 +116,13 @@ export function readQuadroHash(st: QuadroState, hash: string): void {
 export function writeQuadroHash(st: QuadroState): void {
   const params = new URLSearchParams();
   if (st.side !== 'tarefas') params.set('side', st.side);
-  if (st.mode !== 'raias') params.set('qmode', st.mode);
-  if (st.project !== 'todos') params.set('proj', st.project);
-  if (st.quad !== 'todos') params.set('quad', st.quad);
+  if (st.side === 'projetos') {
+    if (st.projMode !== 'port') params.set('pmode', st.projMode);
+  } else {
+    if (st.mode !== 'raias') params.set('qmode', st.mode);
+    if (st.project !== 'todos') params.set('proj', st.project);
+    if (st.quad !== 'todos') params.set('quad', st.quad);
+  }
   const q = params.toString();
   const next = `#/quadro${q ? `?${q}` : ''}`;
   if (location.hash !== next) history.replaceState(null, '', next);
@@ -1197,11 +1219,37 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
   return out;
 }
 
-/** Renderiza a view `#v-quadro` completa (Lado Tarefas completo + placeholder limpo em Projetos até f5). */
+/** Renderiza a view `#v-quadro` completa (Lado Tarefas + Lado Projetos). */
 export function renderQuadroView(ctx: QuadroRenderContext): void {
   const { host, state } = ctx;
   const isProjectsSide = state.side === 'projetos';
   host.classList.toggle('side-proj', isProjectsSide);
+
+  const wipLimit = ctx.wipLimit ?? DEFAULT_WIP_LIMIT;
+  const projectsCtx: ProjectsSideContext = {
+    host,
+    projMode: state.projMode,
+    search: state.search,
+    reviewedProjects: state.reviewedProjects,
+    scan: ctx.scan,
+    tasks: ctx.tasks,
+    wipLimit,
+    now: ctx.now,
+    onSelectMode: (mode) => {
+      state.projMode = mode;
+      writeQuadroHash(state);
+      ctx.onStateChange();
+    },
+    onOpenProjectTasks: (projectName) => {
+      state.side = 'tarefas';
+      state.project = projectName;
+      writeQuadroHash(state);
+      ctx.onStateChange();
+    },
+    onStateChange: ctx.onStateChange,
+    onProjectsMutated: ctx.onProjectsMutated,
+    onNavigate: ctx.onNavigate,
+  };
 
   const sideTareasBtn = h(
     'button',
@@ -1226,12 +1274,33 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
   });
 
   const modeSeg = h('div', { class: 'segmented', id: 'quadro-mode', role: 'group', 'aria-label': 'Visão' });
-  const modes: ReadonlyArray<[QuadroMode, string]> = [
-    ['raias', 'KanBan'],
-    ['eis', 'Eisenhower'],
-    ['lista', 'Lista'],
-  ];
-  if (!isProjectsSide) {
+  if (isProjectsSide) {
+    const nRev = countPendingReviews(ctx.scan, wipLimit, state.reviewedProjects, ctx.now);
+    const pModes: ReadonlyArray<[ProjectViewMode, string]> = [
+      ['port', 'Portfólio'],
+      ['tempo', 'Linha do tempo'],
+      ['rev', 'Revisão'],
+    ];
+    for (const [id, label] of pModes) {
+      const btn = h(
+        'button',
+        { type: 'button', 'data-pmode': id, 'aria-pressed': String(state.projMode === id) },
+        label,
+        id === 'rev' && nRev > 0 ? h('span', { class: 'n hum' }, ` ${nRev}`) : null,
+      );
+      btn.addEventListener('click', () => {
+        state.projMode = id;
+        writeQuadroHash(state);
+        ctx.onStateChange();
+      });
+      modeSeg.append(btn);
+    }
+  } else {
+    const modes: ReadonlyArray<[QuadroMode, string]> = [
+      ['raias', 'KanBan'],
+      ['eis', 'Eisenhower'],
+      ['lista', 'Lista'],
+    ];
     for (const [id, label] of modes) {
       const btn = h(
         'button',
@@ -1254,6 +1323,15 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     h('span', { class: 'kbd' }, 'N'),
   );
 
+  const newProjectBtn = h(
+    'button',
+    { type: 'button', class: 'btn pri only-p', 'data-new-project': 'true' },
+    'Novo projeto',
+  );
+  newProjectBtn.addEventListener('click', () => {
+    showToast('Novo projeto: rode builderdev init na pasta do repositório; ele entra em Próximo');
+  });
+
   const baseTasks = filterBoardTasks(ctx.tasks, {
     project: state.project,
     quad: state.quad,
@@ -1266,7 +1344,7 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
   ).length;
 
   const subText = isProjectsSide
-    ? h('p', { id: 'q-sub' }, 'Portfólio de projetos, linha do tempo e revisão semanal entram na fase f5.')
+    ? renderProjectsSub(projectsCtx)
     : h(
         'p',
         { id: 'q-sub' },
@@ -1289,28 +1367,42 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
       ),
       subText,
     ),
-    h('div', { class: 'actions' }, !isProjectsSide ? modeSeg : null, newTaskBtn),
+    h('div', { class: 'actions' }, modeSeg, newTaskBtn, newProjectBtn),
   );
 
+  const wasSearchFocused = document.activeElement?.id === 'q-search';
+  const searchSelStart = wasSearchFocused ? (document.activeElement as HTMLInputElement).selectionStart : null;
+  const searchInput = h('input', {
+    id: 'q-search',
+    type: 'search',
+    value: state.search,
+    placeholder: isProjectsSide ? 'Filtrar projetos, planos ou marcos' : 'Filtrar tarefas ou skills',
+    'aria-label': isProjectsSide ? 'Filtrar projetos' : 'Filtrar tarefas',
+    autocomplete: 'off',
+    spellcheck: false,
+  }) as HTMLInputElement;
+  searchInput.addEventListener('input', () => {
+    state.search = searchInput.value;
+    ctx.onStateChange();
+  });
+
   if (isProjectsSide) {
-    const backToTasksBtn = h('button', { type: 'button', class: 'btn pri sm' }, 'Voltar para Tarefas');
-    backToTasksBtn.addEventListener('click', () => {
-      state.side = 'tarefas';
-      writeQuadroHash(state);
-      ctx.onStateChange();
-    });
-    const placeholder = h(
-      'section',
-      { class: 'card placeholder-card' },
-      h('h2', {}, 'Lado Projetos chega na fase f5'),
-      h(
-        'p',
-        {},
-        'Colunas Foco · Ativo · Próximo · Pausado com limite de WIP, Linha do tempo e Revisão semanal de portfólio serão conectados na próxima fase.',
-      ),
-      h('div', { class: 'placeholder-actions' }, backToTasksBtn),
+    const toolbar = h(
+      'div',
+      { class: 'toolbar' },
+      h('div', { class: 'right' }, h('label', { class: 'filter' }, createIcon('search'), searchInput, h('span', { class: 'kbd' }, '/'))),
     );
-    host.replaceChildren(pageHead, placeholder);
+    const psum = renderProjectsSummary(projectsCtx);
+    const stage = h('div', { id: 'quadro-stage' }, ...renderProjectsStage(projectsCtx));
+    const card = h('section', { class: 'card quadro-card' }, toolbar, psum, stage);
+    host.replaceChildren(pageHead, card);
+
+    if (wasSearchFocused) {
+      searchInput.focus();
+      if (searchSelStart !== null) {
+        searchInput.setSelectionRange(searchSelStart, searchSelStart);
+      }
+    }
     return;
   }
 
@@ -1366,22 +1458,6 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     });
     quadSeg.append(btn);
   }
-
-  const wasSearchFocused = document.activeElement?.id === 'q-search';
-  const searchSelStart = wasSearchFocused ? (document.activeElement as HTMLInputElement).selectionStart : null;
-  const searchInput = h('input', {
-    id: 'q-search',
-    type: 'search',
-    value: state.search,
-    placeholder: 'Filtrar tarefas ou skills',
-    'aria-label': 'Filtrar tarefas',
-    autocomplete: 'off',
-    spellcheck: false,
-  }) as HTMLInputElement;
-  searchInput.addEventListener('input', () => {
-    state.search = searchInput.value;
-    ctx.onStateChange();
-  });
 
   const toolbar = h(
     'div',

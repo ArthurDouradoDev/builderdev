@@ -320,6 +320,13 @@ Entregar o lado Tarefas do Quadro com a faixa fixa "Aguardando você", as três 
 - (auto) Comparação Playwright das 3 visões (`raias`, `eis`, `lista`) nos 2 temas contra `torre/index.html?view=quadro&qmode=...`.
 - (humano) Arrastar um card no KanBan, reclassificar no Eisenhower, editar em lote na Lista e conferir um item em sequência com `R`.
 
+### Resumo de passagem
+
+- **Estado do código (commits `3ff68bd`, `ed9bb57`):** Lado Tarefas do Quadro implementado em `src/dashboard/ui/quadro-model.ts`, `quadro-tasks.ts`, `capture-modal.ts` e `task-drawer.ts`, integrado à casca (`main.ts`, `shell.ts`, `palette.ts`, `api.ts`, `styles.css`). Faixa fixa **Aguardando você** (Conferir, Rejeitar com motivo, Conferir em sequência `R`), **KanBan** (raias `Você`/`Agentes` × 4 colunas, drag inter/intra-coluna com reordenação ao fim, regras §4.3, confirmação de agente com aviso Fase 2), **Eisenhower** (4 quadrantes, drag de urgência/importância, lotes Q2/Q3/Q4, elo `foco`/`pausado`), **Lista** (edição inline com rollback em cancelamento/erro, ações em lote), captura rápida `N` e gaveta de detalhe com promoção.
+- **Decisões e armadilhas:** `TaskRecord` definido em `shell-model.ts` (sem DOM); `refreshTasks(alsoScan)` evita bloquear mutações do Quadro com scan git completo; `onWrite` em `write.ts` agendado com `setImmediate` para liberar a resposta HTTP antes do polling de bandeja; zero estilos inline para manter CSP `'self'`.
+- **Detalhes QA registrados:** título de Q4 (`Reavaliar` vs `Descartar ou adiar`), promoção pelo menu `⋯` usando `refreshTasks(false)` e checkboxes nativos na Lista sem `color-scheme: dark`.
+- **Arquivos-chave:** `src/dashboard/ui/quadro-model.ts`, `src/dashboard/ui/quadro-tasks.ts`, `src/dashboard/ui/capture-modal.ts`, `src/dashboard/ui/task-drawer.ts`, `tests/dashboard/quadro-tasks.test.ts`, `tests/dashboard/quadro-tasks-qa.test.ts`.
+
 ## f5 · Quadro, lado Projetos
 
 ### Objetivo

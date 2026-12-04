@@ -31,7 +31,14 @@ export type ContextMenuItem =
   | { type: 'label'; text: string }
   | { type: 'sep' }
   | { type: 'quadRow'; current: 1 | 2 | 3 | 4; onSelect: (q: 1 | 2 | 3 | 4) => void }
-  | { type: 'item'; label: string; hint?: string; danger?: boolean; onSelect: () => void };
+  | {
+      type: 'item';
+      label: string;
+      hint?: string;
+      danger?: boolean;
+      attrs?: Record<string, string>;
+      onSelect: () => void;
+    };
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null =>
   typeof document !== 'undefined' ? (document.getElementById(id) as T | null) : null;
@@ -103,7 +110,8 @@ export function openContextMenu(anchor: HTMLElement, items: ContextMenuItem[]): 
               { type: 'button', 'data-cm-q': String(q), 'aria-pressed': String(q === entry.current) },
               `Q${q}`,
             );
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
               closeContextMenu();
               entry.onSelect(q);
             });
@@ -113,11 +121,12 @@ export function openContextMenu(anchor: HTMLElement, items: ContextMenuItem[]): 
       }
       const btn = h(
         'button',
-        { type: 'button', class: entry.danger ? 'danger' : '', role: 'menuitem' },
+        { type: 'button', class: entry.danger ? 'danger' : '', role: 'menuitem', ...(entry.attrs ?? {}) },
         entry.label,
         entry.hint ? h('small', {}, entry.hint) : null,
       );
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         closeContextMenu();
         entry.onSelect();
       });

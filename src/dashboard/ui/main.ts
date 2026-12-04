@@ -28,6 +28,7 @@ import { closeOverlays, initOverlays, showToast } from './overlays';
 import { type PaletteContext, initPalette, openPalette } from './palette';
 import { renderPlanPage } from './plan-page';
 import { renderProjectPage } from './project-page';
+import { DEFAULT_WIP_LIMIT } from './projects-model';
 import { createQuadroState, readQuadroHash, renderQuadroView } from './quadro-tasks';
 import {
   type Route,
@@ -452,9 +453,11 @@ function renderQuadro(): void {
     state: state.quadro,
     tasks: state.tasks,
     scan: state.scan,
+    wipLimit: state.config?.wipLimit ?? DEFAULT_WIP_LIMIT,
     now: Date.now(),
     onStateChange: () => renderQuadro(),
     onMutated: () => refreshTasks(false),
+    onProjectsMutated: () => refreshHome(true),
     onOpenTask: (task) => openTaskDetail(task),
     onOpenReviewSequence: () => openReviewSequence(),
     onOpenCapture: (defaultProj) =>
@@ -830,6 +833,7 @@ async function loadInitialConfig(): Promise<void> {
 
     renderShell();
     if (route.view === 'config') renderConfigView();
+    if (route.view === 'quadro') renderQuadro();
 
     if (shouldShowOnboarding(res.config, location.search)) {
       openOnboarding({

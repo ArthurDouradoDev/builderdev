@@ -1,4 +1,4 @@
-import type { ProjectMeta, ProjectPriority } from '../../project-meta';
+import type { ProjectMeta, ProjectMetaPatch, ProjectPriority } from '../../project-meta';
 import type { TaskLevel, TaskOwner, TaskStatus } from '../../tasks/schema';
 import type { EditorKind, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit } from '../../user-config';
 import type { PlanView } from '../plan-view';
@@ -16,7 +16,7 @@ export type { PhaseStatus } from '../../plan/status';
 export type { AwaitingItem, NextItem, Project, Scan } from '../scan';
 export type { NextPhase } from '../../plan/next';
 export type { ProjectPage } from '../server';
-export type { EditorKind, ProjectMeta, ProjectPriority, TaskLevel, TaskOwner, TaskRecord, TaskStatus, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit };
+export type { EditorKind, ProjectMeta, ProjectMetaPatch, ProjectPriority, TaskLevel, TaskOwner, TaskRecord, TaskStatus, TerminalKind, ThemeMode, UserConfig, UserConfigPatch, WipLimit };
 
 export interface CreateTaskPayload {
   title: string;
@@ -265,6 +265,11 @@ export function promoteTaskApi(
     `${projectTasksPath(project)}/${encodeURIComponent(id)}/promote`,
     opts,
   );
+}
+
+/** Grava metadados de portfólio (`projectPriority`, `goal`, `apetite`, `startedAt`) em `.dev/builderdev.json`. */
+export function saveProjectMeta(name: string, patch: ProjectMetaPatch): Promise<ProjectMeta> {
+  return postJson<ProjectMeta>(`/api/projects/${encodeURIComponent(name)}/meta`, patch);
 }
 
 /** Aplica alterações em lote sobre uma lista de tarefas de um projeto. */

@@ -12019,10 +12019,13 @@ async function startServer({
   let currentRoot = resolve9(root);
   let pending = null;
   let scanGen = 0;
-  const setRoot = (newRoot) => {
-    currentRoot = resolve9(newRoot);
+  const invalidateScan = () => {
     scanGen++;
     pending = null;
+  };
+  const setRoot = (newRoot) => {
+    currentRoot = resolve9(newRoot);
+    invalidateScan();
   };
   const scan = () => {
     if (!pending) {
@@ -12050,6 +12053,7 @@ async function startServer({
       port: actualPort,
       ui,
       scan,
+      invalidateScan,
       token,
       env,
       serial
@@ -12109,6 +12113,7 @@ async function handle(req, res, ctx) {
       })
     );
     if (!reply) return sendJson(res, 404, { error: "rota desconhecida" });
+    if (reply.status >= 200 && reply.status < 300) ctx.invalidateScan();
     return sendJson(res, reply.status, reply.body);
   }
   if (req.method !== "GET") {
