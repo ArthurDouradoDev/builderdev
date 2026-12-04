@@ -7369,7 +7369,7 @@ var import_node_fs25 = require("node:fs");
 var import_node_path29 = require("node:path");
 
 // src/dashboard/server.ts
-var import_node_crypto3 = require("node:crypto");
+var import_node_crypto4 = require("node:crypto");
 var import_promises6 = require("node:fs/promises");
 var import_node_http = require("node:http");
 var import_node_path27 = require("node:path");
@@ -10909,6 +10909,7 @@ var import_node_path25 = require("node:path");
 var import_node_os5 = require("node:os");
 
 // src/skills/catalog.ts
+var import_node_crypto3 = require("node:crypto");
 var import_node_fs20 = require("node:fs");
 var import_node_path23 = require("node:path");
 var import_yaml6 = __toESM(require_dist(), 1);
@@ -11008,6 +11009,19 @@ var SKILL_TYPES = ["sem", "fluxo", "portao", "especialidade"];
 var META_FILE = ".dev/.local/skills-meta.json";
 var SKILLS_FILE = ".dev/skills.yml";
 var skillKey = (origin, id) => `${origin}:${id}`;
+function keyedSkills(root, configDir) {
+  const skills = discoverSkills(root, configDir);
+  const counts = /* @__PURE__ */ new Map();
+  for (const skill of skills) {
+    const key2 = skillKey(skill.origin, skill.id);
+    counts.set(key2, (counts.get(key2) ?? 0) + 1);
+  }
+  return skills.map((skill) => {
+    const base = skillKey(skill.origin, skill.id);
+    const key2 = counts.get(base) > 1 ? `${base}#${(0, import_node_crypto3.createHash)("sha256").update(skill.path).digest("hex")}` : base;
+    return { ...skill, key: key2 };
+  });
+}
 function readCatalog(root, configDir) {
   let meta = {};
   try {
@@ -11023,8 +11037,8 @@ function readCatalog(root, configDir) {
   } catch {
   }
   const roles = readRoles(root).roles;
-  return discoverSkills(root, configDir).map(({ path, ...skill }) => {
-    const key2 = skillKey(skill.origin, skill.id);
+  return keyedSkills(root, configDir).map(({ path, ...skill }) => {
+    const key2 = skill.key;
     const saved = meta[key2];
     const type = typeof saved === "string" && SKILL_TYPES.includes(saved) ? saved : "sem";
     const role = [...roles].find(([, assignment]) => assignment.skill === skill.id)?.[0] ?? null;
@@ -11305,7 +11319,7 @@ async function writeRoute(pathname, body, ctx) {
         const origin = adding ? await findProject(ctx.root, raw.sourceProject) : project;
         if (!origin) throw new HttpError(404, "projeto de origem n\xE3o encontrado");
         assertContained(ctx.root, origin.path);
-        const skill = discoverSkills(origin.path, config).find((item) => `projeto:${item.id}` === raw.key && item.origin === "projeto");
+        const skill = keyedSkills(origin.path, config).find((item) => item.key === raw.key && item.origin === "projeto");
         if (!skill || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === "." || skill.name === "..") throw new HttpError(422, "somente skills locais do projeto podem ser promovidas");
         const source = (0, import_node_path26.dirname)(skill.path);
         assertContained(origin.path, source);
@@ -11322,7 +11336,18 @@ async function writeRoute(pathname, body, ctx) {
         assertContained(targetBase, target);
         if ((0, import_node_fs23.existsSync)(target)) throw new HttpError(409, "skill de destino j\xE1 existe");
         (0, import_node_fs23.mkdirSync)((0, import_node_path26.dirname)(target), { recursive: true });
-        (0, import_node_fs23.cpSync)(source, target, { recursive: true, force: false, errorOnExist: true });
+        try {
+          (0, import_node_fs23.mkdirSync)(target);
+        } catch (err) {
+          if (err.code === "EEXIST") throw new HttpError(409, "skill de destino j\xE1 existe");
+          throw err;
+        }
+        try {
+          for (const name of (0, import_node_fs23.readdirSync)(source)) (0, import_node_fs23.cpSync)((0, import_node_path26.join)(source, name), (0, import_node_path26.join)(target, name), { recursive: true, force: false, errorOnExist: true });
+        } catch (err) {
+          (0, import_node_fs23.rmSync)(target, { recursive: true, force: true });
+          throw err;
+        }
       }
       return { status: 200, body: { ok: true } };
     } catch (err) {
@@ -11879,7 +11904,7 @@ async function startServer({
   onWrite
 }) {
   const ui = (0, import_node_path27.resolve)(uiDir);
-  const token = (0, import_node_crypto3.randomBytes)(24).toString("base64url");
+  const token = (0, import_node_crypto4.randomBytes)(24).toString("base64url");
   let currentRoot = (0, import_node_path27.resolve)(root);
   let pending = null;
   let scanGen = 0;
@@ -12042,7 +12067,7 @@ function sameToken(received, token) {
   if (typeof received !== "string") return false;
   const a = Buffer.from(received);
   const b = Buffer.from(token);
-  return a.length === b.length && (0, import_node_crypto3.timingSafeEqual)(a, b);
+  return a.length === b.length && (0, import_node_crypto4.timingSafeEqual)(a, b);
 }
 async function readJson2(req) {
   const chunks = [];

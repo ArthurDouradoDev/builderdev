@@ -11709,6 +11709,7 @@ import { homedir as homedir5 } from "node:os";
 
 // src/skills/catalog.ts
 var import_yaml6 = __toESM(require_dist(), 1);
+import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync21, readFileSync as readFileSync19, statSync as statSync7 } from "node:fs";
 import { join as join25 } from "node:path";
 
@@ -11819,6 +11820,19 @@ var SKILL_TYPES = ["sem", "fluxo", "portao", "especialidade"];
 var META_FILE = ".dev/.local/skills-meta.json";
 var SKILLS_FILE = ".dev/skills.yml";
 var skillKey = (origin, id) => `${origin}:${id}`;
+function keyedSkills(root, configDir) {
+  const skills = discoverSkills(root, configDir);
+  const counts = /* @__PURE__ */ new Map();
+  for (const skill of skills) {
+    const key2 = skillKey(skill.origin, skill.id);
+    counts.set(key2, (counts.get(key2) ?? 0) + 1);
+  }
+  return skills.map((skill) => {
+    const base = skillKey(skill.origin, skill.id);
+    const key2 = counts.get(base) > 1 ? `${base}#${createHash2("sha256").update(skill.path).digest("hex")}` : base;
+    return { ...skill, key: key2 };
+  });
+}
 function readCatalog(root, configDir) {
   let meta = {};
   try {
@@ -11834,8 +11848,8 @@ function readCatalog(root, configDir) {
   } catch {
   }
   const roles = readRoles(root).roles;
-  return discoverSkills(root, configDir).map(({ path, ...skill }) => {
-    const key2 = skillKey(skill.origin, skill.id);
+  return keyedSkills(root, configDir).map(({ path, ...skill }) => {
+    const key2 = skill.key;
     const saved = meta[key2];
     const type = typeof saved === "string" && SKILL_TYPES.includes(saved) ? saved : "sem";
     const role = [...roles].find(([, assignment]) => assignment.skill === skill.id)?.[0] ?? null;
@@ -12116,7 +12130,7 @@ async function writeRoute(pathname, body, ctx) {
         const origin = adding ? await findProject(ctx.root, raw.sourceProject) : project;
         if (!origin) throw new HttpError(404, "projeto de origem n\xE3o encontrado");
         assertContained(ctx.root, origin.path);
-        const skill = discoverSkills(origin.path, config).find((item) => `projeto:${item.id}` === raw.key && item.origin === "projeto");
+        const skill = keyedSkills(origin.path, config).find((item) => item.key === raw.key && item.origin === "projeto");
         if (!skill || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === "." || skill.name === "..") throw new HttpError(422, "somente skills locais do projeto podem ser promovidas");
         const source = dirname11(skill.path);
         assertContained(origin.path, source);
@@ -12133,7 +12147,18 @@ async function writeRoute(pathname, body, ctx) {
         assertContained(targetBase, target);
         if (existsSync22(target)) throw new HttpError(409, "skill de destino j\xE1 existe");
         mkdirSync11(dirname11(target), { recursive: true });
-        cpSync(source, target, { recursive: true, force: false, errorOnExist: true });
+        try {
+          mkdirSync11(target);
+        } catch (err) {
+          if (err.code === "EEXIST") throw new HttpError(409, "skill de destino j\xE1 existe");
+          throw err;
+        }
+        try {
+          for (const name of readdirSync7(source)) cpSync(join28(source, name), join28(target, name), { recursive: true, force: false, errorOnExist: true });
+        } catch (err) {
+          rmSync6(target, { recursive: true, force: true });
+          throw err;
+        }
       }
       return { status: 200, body: { ok: true } };
     } catch (err) {
@@ -13276,7 +13301,7 @@ function gitLines(root, args) {
 
 // src/hooks/stop.ts
 import { spawnSync } from "node:child_process";
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { closeSync as closeSync3, existsSync as existsSync26, mkdirSync as mkdirSync12, openSync as openSync3, readFileSync as readFileSync26, readdirSync as readdirSync8, statSync as statSync11, writeFileSync as writeFileSync15, writeSync } from "node:fs";
 import { dirname as dirname12, join as join34 } from "node:path";
 
@@ -13398,11 +13423,11 @@ function failureLines(output) {
   return { lines: picked.slice(0, FAILURE_LINES_MAX).map(clip2), hidden: Math.max(0, picked.length - FAILURE_LINES_MAX) };
 }
 function phaseFingerprint(root, files, verify) {
-  const hash = createHash2("sha256");
+  const hash = createHash3("sha256");
   hash.update(`${JSON.stringify(verify)}
 `);
   for (const [rel, abs] of expandFiles(root, files)) {
-    hash.update(`${rel}\0${abs ? createHash2("sha256").update(readFileSync26(abs)).digest("hex") : "ausente"}
+    hash.update(`${rel}\0${abs ? createHash3("sha256").update(readFileSync26(abs)).digest("hex") : "ausente"}
 `);
   }
   return hash.digest("hex");

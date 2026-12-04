@@ -50,8 +50,7 @@ import {
   updateUserConfig,
 } from '../user-config';
 import { findProject } from './scan';
-import { disabledSkillsDocument, META_FILE, readCatalog, SKILLS_FILE, SKILL_TYPES, type SkillType } from '../skills/catalog';
-import { discoverSkills } from '../skills/index';
+import { disabledSkillsDocument, keyedSkills, META_FILE, readCatalog, SKILLS_FILE, SKILL_TYPES, type SkillType } from '../skills/catalog';
 
 export interface WriteReply {
   status: number;
@@ -201,7 +200,7 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
         const origin = adding ? await findProject(ctx.root, raw.sourceProject as string) : project;
         if (!origin) throw new HttpError(404, 'projeto de origem não encontrado');
         assertContained(ctx.root, origin.path);
-        const skill = discoverSkills(origin.path, config).find(item => `projeto:${item.id}` === raw.key && item.origin === 'projeto');
+        const skill = keyedSkills(origin.path, config).find(item => item.key === raw.key && item.origin === 'projeto');
         if (!skill || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(skill.name) || skill.name === '.' || skill.name === '..') throw new HttpError(422, 'somente skills locais do projeto podem ser promovidas');
         const source = dirname(skill.path);
         assertContained(origin.path, source);
@@ -218,7 +217,12 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
         assertContained(targetBase, target);
         if (existsSync(target)) throw new HttpError(409, 'skill de destino já existe');
         mkdirSync(dirname(target), { recursive: true });
-        cpSync(source, target, { recursive: true, force: false, errorOnExist: true });
+        try { mkdirSync(target); } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === 'EEXIST') throw new HttpError(409, 'skill de destino já existe');
+          throw err;
+        }
+        try { for (const name of readdirSync(source)) cpSync(join(source, name), join(target, name), { recursive: true, force: false, errorOnExist: true }); }
+        catch (err) { rmSync(target, { recursive: true, force: true }); throw err; }
       }
       return { status: 200, body: { ok: true } };
     } catch (err) { if (err instanceof HttpError) return { status: err.status, body: { error: err.message } }; throw err; }

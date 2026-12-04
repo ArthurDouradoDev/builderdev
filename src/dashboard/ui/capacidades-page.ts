@@ -28,8 +28,9 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
       const b = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String(tab === id) }, label); b.addEventListener('click', () => change({ cap: id })); tabs.append(b);
     }
     const projects = data.projects;
-    const skills = [...new Map(projects.flatMap(project => project.skills).map(s => [`${s.origin}:${s.id}`, s])).values()];
-    const mcps = [...new Map(projects.flatMap(project => project.mcps).map(m => [`${m.origin}:${m.name}`, m])).values()];
+    const skills = projects.flatMap(project => project.skills.map(skill => ({ ...skill, project: project.name, selection: JSON.stringify([project.name, skill.key]) })));
+    const mcps = projects.flatMap(project => project.mcps.map(mcp => ({ ...mcp, project: project.name })))
+      .filter((mcp, index, all) => mcp.origin !== 'usuario' || all.findIndex(other => other.origin === 'usuario' && other.name === mcp.name) === index);
     const knownTools = mcps.filter(m => m.tools !== undefined);
     const openings = projects.map(project => project.openingTokens).filter((value): value is number => value !== null);
     const kpis = h('div', { class: 'f7-kpis' },
@@ -37,42 +38,48 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
       h('div', { class: 'card f7-kpi' }, h('small', {}, 'MCPs encontrados'), h('strong', {}, String(mcps.length)), h('span', {}, knownTools.length ? `${knownTools.reduce((sum, m) => sum + m.tools!, 0)} ferramentas em metadados locais${knownTools.length < mcps.length ? ' · contagem parcial' : ''}` : 'ferramentas indisponíveis')),
       h('div', { class: 'card f7-kpi' }, h('small', {}, 'Abertura por sessão'), h('strong', {}, openings.length ? `${Math.min(...openings).toLocaleString('pt-BR')}–${Math.max(...openings).toLocaleString('pt-BR')}` : 'Indisponível'), h('span', {}, 'última sessão disponível por projeto')));
     if (tab === 'mcps') {
-      host.replaceChildren(head, kpis, tabs, h('section', { class: 'card memory-reader' }, h('h2', {}, 'Servidores MCP descobertos'), h('p', {}, 'Somente leitura. Configurações de conexão não são exibidas.'), ...mcps.map(m => h('div', { class: 'f7-mcp-row' }, h('div', {}, h('strong', {}, m.name), h('p', {}, `${m.origin} · ${m.transport}`)), h('span', {}, m.tools === undefined ? 'ferramentas e peso indisponíveis' : `${m.tools} ferramentas · ~${m.estimatedTokens} tokens estimados`), h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'chega na Fase 2' }, 'Alterar'))), ...(!mcps.length ? [h('p', {}, 'Nenhum MCP encontrado.')] : [])));
+      host.replaceChildren(head, kpis, tabs, h('section', { class: 'card memory-reader' }, h('h2', {}, 'Servidores MCP descobertos'), h('p', {}, 'Somente leitura. Configurações de conexão não são exibidas.'), ...mcps.map(m => h('div', { class: 'f7-mcp-row' }, h('div', {}, h('strong', {}, m.name), h('p', {}, `${m.origin} · ${m.transport}`), m.origin === 'projeto' ? h('span', {}, m.project) : null), h('span', {}, m.tools === undefined ? 'ferramentas e peso indisponíveis' : `${m.tools} ferramentas · ~${m.estimatedTokens} tokens estimados`), h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'chega na Fase 2' }, 'Alterar'))), ...(!mcps.length ? [h('p', {}, 'Nenhum MCP encontrado.')] : [])));
       return;
     }
     if (tab === 'projeto') {
       const project = projects.find(x => x.name === p.get('project')) ?? projects[0];
       const candidates = project ? projects.filter(x => x.name !== project.name).flatMap(source => source.skills.filter(s => s.origin === 'projeto' && !project.skills.some(existing => existing.id === s.id)).map(s => ({ source: source.name, skill: s }))) : [];
-      const picker = h('select', { class: 'f7-select', 'aria-label': 'Projeto' }, ...projects.map(x => h('option', { value: x.name, selected: x === project }, x.name)));
-      picker.addEventListener('change', () => change({ project: picker.value }));
+      const picker = h('div', { class: 'memory-tabs f7-project-tabs', 'aria-label': 'Projeto', role: 'group' }, ...projects.map(x => {
+        const button = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String(x === project) }, x.name);
+        button.addEventListener('click', () => change({ project: x.name }));
+        return button;
+      }));
       const section = project ? h('div', { class: 'f7-project-layout' },
         h('section', { class: 'card memory-reader' }, h('h2', {}, project.name), h('p', {}, `Última abertura: ${project.openingTokens === null ? 'indisponível' : `${project.openingTokens.toLocaleString('pt-BR')} tokens`} · peso estimado das skills ativas: ~${Math.ceil(project.skills.filter(s => s.active).reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens; MCPs não incluídos.`), h('p', {}, 'Ativação registrada no catálogo BuilderDev deste projeto.'),
-          ...(['projeto', 'usuario', 'plugin'] as const).flatMap(origin => [h('h3', {}, origin === 'projeto' ? 'Do projeto' : origin === 'usuario' ? 'Do usuário' : 'Plugins'), ...project.skills.filter(s => s.active && s.origin === origin).map(s => { const disable = h('button', { class: 'btn sec sm', type: 'button' }, 'Desativar'); disable.addEventListener('click', () => void changeSkill('active', { project: project.name, key: s.key, active: false })); const promote = s.origin === 'projeto' ? h('button', { class: 'btn sec sm', type: 'button' }, 'Promover para usuário') : null; promote?.addEventListener('click', () => { if (window.confirm(`Promover ${s.name} para suas skills de usuário? Ela ficará disponível em outros projetos.`)) void changeSkill('promote', { project: project.name, key: s.key, confirmed: true }); }); return h('p', {}, `${s.name} · ${s.type} `, disable, promote); })]),
+          ...(['projeto', 'usuario', 'plugin'] as const).flatMap(origin => [h('h3', {}, origin === 'projeto' ? 'Do projeto' : origin === 'usuario' ? 'Do usuário' : 'Plugins'), ...project.skills.filter(s => s.active && s.origin === origin).map(s => { const disable = h('button', { class: 'btn sec sm', type: 'button' }, 'Desativar'); disable.addEventListener('click', () => void changeSkill('active', { project: project.name, key: s.key, active: false })); const promote = s.origin === 'projeto' ? h('button', { class: 'btn sec sm', type: 'button' }, 'Promover para usuário') : null; promote?.addEventListener('click', () => { if (window.confirm(`Promover ${s.name} para suas skills de usuário? Ela ficará disponível em outros projetos.`)) void changeSkill('promote', { project: project.name, key: s.key, confirmed: true }); }); return h('div', { class: 'f7-skill-actions' }, h('span', {}, `${s.name} · ${s.type}`), h('details', {}, h('summary', { 'aria-label': `Ações de ${s.name}` }, '⋮'), h('div', { class: 'f7-skill-menu' }, disable, promote))); })]),
           h('h3', {}, 'MCPs'), ...project.mcps.map(m => h('p', {}, `${m.name} · ${m.transport} · ${m.tools === undefined ? 'peso indisponível' : `~${m.estimatedTokens} tokens estimados`}`))),
         h('aside', { class: 'card memory-reader' }, h('h2', {}, `Adicionar ao ${project.name}`), h('p', {}, 'Skills desativadas ou disponíveis em outros projetos.'), ...project.skills.filter(s => !s.active).map(s => { const add = h('button', { class: 'btn sec sm', type: 'button' }, 'Adicionar'); add.addEventListener('click', () => void changeSkill('active', { project: project.name, key: s.key, active: true })); return h('p', {}, `${s.name} · ${s.origin} `, add); }), ...candidates.map(({ source, skill }) => { const add = h('button', { class: 'btn sec sm', type: 'button' }, 'Adicionar'); add.addEventListener('click', () => void changeSkill('add', { project: project.name, sourceProject: source, key: skill.key })); return h('p', {}, `${skill.name} · ${source} `, add); }), ...(!project.skills.some(s => !s.active) && !candidates.length ? [h('p', {}, 'Nenhuma skill disponível para adicionar.')] : []))) : h('p', {}, 'Nenhum projeto encontrado.');
       host.replaceChildren(head, kpis, tabs, picker, ...(error ? [h('p', { role: 'alert' }, error)] : []), section);
       return;
     }
-    const selected = skills.find(s => `${s.origin}:${s.id}` === p.get('skill')) ?? skills[0];
+    const selected = skills.find(s => s.selection === p.get('skill')) ?? skills.find(s => s.key === p.get('skill')) ?? skills.at(-1);
     const groups = [['sem', 'Sem tipo'], ['fluxo', 'Fluxo BuilderDev'], ['portao', 'Portões de auditoria'], ['especialidade', 'Especialidades']] as const;
     const byOrigin = p.get('group') === 'origem';
     const grouping: ReadonlyArray<readonly [string, string]> = byOrigin ? [['projeto', 'Projeto'], ['usuario', 'Usuário'], ['plugin', 'Plugin']] : groups;
     const search = h('input', { class: 'f7-select', type: 'search', placeholder: 'Buscar skill, papel ou origem', 'aria-label': 'Buscar skills', value: query });
     search.addEventListener('input', () => { const pos = search.selectionStart; query = search.value; render(); const next = host.querySelector<HTMLInputElement>('[aria-label="Buscar skills"]'); next?.focus(); if (pos !== null) next?.setSelectionRange(pos, pos); });
     const term = query.trim().toLocaleLowerCase();
-    const toggle = h('button', { type: 'button', class: 'btn sec sm' }, byOrigin ? 'Agrupar por tipo' : 'Agrupar por origem');
-    toggle.addEventListener('click', () => change({ group: byOrigin ? 'tipo' : 'origem' }));
+    const toggle = h('div', { class: 'memory-tabs f7-group-tabs', role: 'group', 'aria-label': 'Agrupar skills' }, ...[['tipo', 'Tipo'], ['origem', 'Origem']].map(([id, label]) => {
+      const button = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String((byOrigin ? 'origem' : 'tipo') === id) }, label);
+      button.addEventListener('click', () => change({ group: id! }));
+      return button;
+    }));
     const list = h('section', { class: 'card memory-list f7-skill-list' }, search, toggle, ...grouping.flatMap(([type, label]) => {
       const items = skills.filter(s => (byOrigin ? s.origin : s.type) === type && `${s.name} ${s.id} ${s.description} ${s.origin} ${s.role ?? ''}`.toLocaleLowerCase().includes(term));
       const roles = type === 'portao' ? h('p', {}, `Papéis cobertos: ${['design', 'identidade-visual', 'ux', 'seguranca', 'performance', 'testes', 'docs'].map(role => `${role} ${items.some(s => s.role === role) ? '✓' : '· sem skill'}`).join(' · ')}`) : null;
-      return [h('h2', {}, `${label} · ${items.length} · ~${Math.ceil(items.reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens`), roles, ...items.map(s => { const b = h('button', { class: 'memory-item', type: 'button', 'aria-pressed': String(s === selected) }, h('strong', {}, s.name), h('span', {}, `${s.origin} · ${s.bytes} bytes${s.role ? ` · ${s.role}` : ''} · uso recente indisponível`), h('span', {}, s.description)); b.addEventListener('click', () => change({ skill: `${s.origin}:${s.id}` })); return b; })];
+      return [h('h2', {}, `${label} · ${items.length} · ~${Math.ceil(items.reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens`), roles, ...items.map(s => { const b = h('button', { class: 'memory-item', type: 'button', 'aria-pressed': String(s === selected) }, h('strong', {}, s.name), h('span', {}, `${s.origin} · ${s.project} · ${s.bytes} bytes${s.role ? ` · ${s.role}` : ''} · uso recente indisponível`), h('span', {}, s.description)); b.addEventListener('click', () => change({ skill: s.selection })); return b; })];
     }));
-    const project = selected && projects.find(x => x.skills.some(s => s.key === selected.key));
+    const project = selected && projects.find(x => x.name === selected.project);
     const select = selected && project ? h('select', { class: 'f7-select', 'aria-label': 'Tipo da skill' }, ...groups.map(([value, label]) => h('option', { value, selected: selected.type === value }, label))) : null;
     if (select && selected && project) select.addEventListener('change', () => void changeSkill('type', { project: project.name, key: selected.key, type: select.value }));
     const apply = selected && project && selected.type === 'sem' ? h('button', { type: 'button', class: 'btn sec sm' }, `Aplicar sugestão: ${selected.suggestion}`) : null;
     if (apply && selected && project) apply.addEventListener('click', () => void changeSkill('type', { project: project.name, key: selected.key, type: selected.suggestion }));
-    const detail = h('article', { class: 'card memory-reader' }, selected ? h('div', {}, h('h2', {}, selected.name), h('p', {}, selected.description), h('p', {}, `Vem de: ${selected.origin} · Papel: ${selected.role ?? 'não informado'}`), h('label', {}, 'Tipo ', select), apply, h('p', {}, h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'chega na Fase 2' }, 'Permitir escolha autônoma'))) : 'Nenhuma skill encontrada.');
+    const detail = h('article', { class: 'card memory-reader' }, selected ? h('div', {}, h('h2', {}, selected.name), h('p', {}, selected.description), h('p', {}, `Vem de: ${selected.origin} · Projeto: ${selected.project} · Papel: ${selected.role ?? 'não informado'}`), h('label', {}, 'Tipo ', select), apply, h('p', {}, h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'chega na Fase 2' }, 'Permitir escolha autônoma'))) : 'Nenhuma skill encontrada.');
     host.replaceChildren(head, kpis, tabs, ...(error ? [h('p', { role: 'alert' }, error)] : []), h('div', { class: 'memory-layout' }, list, detail));
   }
   async function reload() { const n = ++generation, currentRoot = root(); error = ''; try { const res = await fetch('/api/capabilities', { headers: { 'x-builderdev-token': writeToken() }, cache: 'no-store' }); if (!res.ok) throw new Error(`Erro ${res.status}`); const next = await res.json() as Data; if (n === generation && currentRoot === root()) data = next; } catch (err) { if (n === generation && currentRoot === root()) error = (err as Error).message; } finally { if (n === generation && active()) render(); } }

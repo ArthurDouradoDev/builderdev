@@ -38,7 +38,7 @@ it('abre sessões e abas de capacidades em ambos temas sem divulgar segredos MCP
         const view = page.locator(`${selector}.on`);
         if (label === 'alpha') {
           await view.getByRole('heading', { name: label, exact: true }).waitFor();
-          const selectColors = await view.getByLabel('Projeto').evaluate(el => { const style = (globalThis as unknown as { getComputedStyle: (element: unknown) => { color: string; backgroundColor: string } }).getComputedStyle(el); return [style.color, style.backgroundColor]; });
+          const selectColors = await view.getByRole('button', { name: 'alpha', exact: true }).evaluate(el => { const style = (globalThis as unknown as { getComputedStyle: (element: unknown) => { color: string; backgroundColor: string } }).getComputedStyle(el); return [style.color, style.backgroundColor]; });
           expect(selectColors[0]).not.toEqual(selectColors[1]);
         }
         else await view.getByText(label, { exact: false }).first().waitFor();
@@ -60,15 +60,19 @@ it('abre sessões e abas de capacidades em ambos temas sem divulgar segredos MCP
     expect(colors[0]).not.toEqual(colors[1]);
     await page.evaluate(() => { (globalThis as unknown as { location: { hash: string } }).location.hash = '#/capacidades?cap=projeto'; });
     const projectView = page.locator('#v-capacidades.on');
+    await projectView.getByLabel('Ações de review').click();
     await projectView.getByRole('button', { name: 'Desativar', exact: true }).click();
     await projectView.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    await projectView.getByLabel('Ações de review').click();
     await projectView.getByRole('button', { name: 'Promover para usuário' }).waitFor();
     page.once('dialog', dialog => void dialog.dismiss());
     await projectView.getByRole('button', { name: 'Promover para usuário' }).click();
     expect(existsSync(join(claude, 'skills/review/SKILL.md'))).toBe(false);
     page.once('dialog', dialog => void dialog.accept());
+    const promotion = page.waitForResponse(response => response.url().endsWith('/api/capabilities/skills/promote'));
     await projectView.getByRole('button', { name: 'Promover para usuário' }).click();
-    await page.waitForFunction(path => (globalThis as unknown as { fetch: typeof fetch }).fetch('/api/capabilities', { headers: { 'x-builderdev-token': (globalThis as unknown as { document: { querySelector: (selector: string) => { content: string } } }).document.querySelector('meta[name="builderdev-token"]').content } }).then(r => r.text()).then(body => body.includes(path)), 'usuario');
+    const promotionResponse = await promotion;
+    expect(promotionResponse.status()).toBe(200);
     expect(existsSync(join(claude, 'skills/review/SKILL.md'))).toBe(true);
     const api = await page.evaluate(async () => { const doc = (globalThis as unknown as { document: { querySelector: (selector: string) => { content: string } } }).document; const token = doc.querySelector('meta[name="builderdev-token"]').content; return (await fetch('/api/capabilities', { headers: { 'x-builderdev-token': token } })).text(); });
     expect(api).not.toContain(secret); expect(logs.join('\n')).not.toContain(secret); expect(readFileSync(mcp)).toEqual(original);

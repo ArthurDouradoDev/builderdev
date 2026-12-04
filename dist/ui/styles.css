@@ -5183,3 +5183,11 @@ label.filter input::placeholder {
 .f7-mcp-row { display: flex; align-items: center; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); }
 .f7-mcp-row > div { flex: 1; }
 .f7-mcp-row p { margin: 3px 0 0; color: var(--ink3); }
+
+.f7-project-tabs { max-width: 100%; overflow-x: auto; }
+.f7-project-tabs .btn { flex: 0 0 auto; }
+
+.f7-group-tabs { margin-top: 8px; }
+.f7-skill-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
+.f7-skill-actions summary { cursor: pointer; padding: 4px 12px; }
+.f7-skill-menu { display: flex; flex-wrap: wrap; gap: 4px; }
