@@ -9561,6 +9561,21 @@ function findTitle(lines, startIndex) {
   }
   return null;
 }
+function entryFields(entry) {
+  const fm = entry.frontmatter;
+  const text = (v) => typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim() : "";
+  const list = (v) => Array.isArray(v) ? v.map(text).filter(Boolean) : [];
+  return {
+    track: text(fm.track),
+    type: text(fm.type),
+    module: text(fm.module),
+    summary: text(fm.summary),
+    tags: list(fm.tags),
+    feeds: list(fm.feeds),
+    appliesWhen: list(fm.applies_when),
+    symptoms: list(fm.symptoms)
+  };
+}
 function listEntryFiles(dir) {
   if (!(0, import_node_fs13.existsSync)(dir) || !(0, import_node_fs13.statSync)(dir).isDirectory()) return [];
   return (0, import_node_fs13.readdirSync)(dir).filter((f) => f.endsWith(".md") && f !== INDEX_FILE).sort().map((f) => (0, import_node_path12.join)(dir, f));
@@ -10115,6 +10130,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
     priority: status.priority,
     target: status.target,
     forecast: forecast2,
+    paceDays: pace,
     deadline,
     context: planSection("Contexto"),
     outOfScope: planSection("Fora do escopo"),
@@ -10585,7 +10601,16 @@ async function memoryView(root) {
             try {
               const info = await (0, import_promises3.lstat)(file);
               if (!info.isFile()) continue;
-              entries.push({ project: project.name, kind, name, content: await (0, import_promises3.readFile)(file, "utf8"), size: info.size });
+              const content = await (0, import_promises3.readFile)(file, "utf8");
+              let metadata = {};
+              try {
+                const parsed = parseEntry(content, name);
+                const fields = entryFields(parsed);
+                const date = parsed.frontmatter.updated ?? parsed.frontmatter.created;
+                metadata = { title: parsed.title, summary: fields.summary, tags: fields.tags, date: typeof date === "string" ? date : "", body: parsed.lines.slice(parsed.bodyStartLine - 1).join("\n") };
+              } catch {
+              }
+              entries.push({ project: project.name, kind, name, content, size: info.size, ...metadata });
             } catch {
             }
           }

@@ -89,6 +89,8 @@ export interface PlanView {
   target: string | null;
   /** Quando o plano termina no ritmo do projeto (ISO); `null` sem ritmo ou sem fase por fazer. */
   forecast: string | null;
+  /** Mediana de dias por fase entregue no projeto; null sem histórico suficiente. */
+  paceDays?: number | null;
   deadline: DeadlineStatus;
   /** Markdown cru das seções do plano, com links relativos já resolvidos para a raiz do projeto. */
   context: string | null;
@@ -192,6 +194,7 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     priority: status.priority,
     target: status.target,
     forecast,
+    paceDays: pace,
     deadline,
     context: planSection('Contexto'),
     outOfScope: planSection('Fora do escopo'),

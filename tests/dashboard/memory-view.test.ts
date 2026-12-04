@@ -25,3 +25,14 @@ it('ignora junctions para fora da raiz e preserva texto Markdown como dado', asy
   expect(entries).toHaveLength(1);
   expect(entries[0]).toMatchObject({ project: 'com espaço', kind: 'memory', name: 'index.md', content: '---\r\ntitle: "<img>"\r\n---\r\n# Olá' });
 });
+
+it('extrai metadados do frontmatter sem interpretar conteúdo como HTML', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'builderdev memory meta ')); dirs.push(base);
+  const project = join(base, 'p');
+  mkdirSync(join(project, '.git'), { recursive: true });
+  mkdirSync(join(project, '.dev', 'plans'), { recursive: true });
+  mkdirSync(join(project, '.dev', 'memory'), { recursive: true });
+  writeFileSync(join(project, '.dev', 'memory', 'a.md'), '---\nsummary: "<script>texto</script>"\ntags: [teste]\ncreated: "2026-01-01"\n---\n# Título\n\nCorpo');
+  const [entry] = await memoryView(base);
+  expect(entry).toMatchObject({ title: 'Título', summary: '<script>texto</script>', tags: ['teste'], date: '2026-01-01', body: '# Título\n\nCorpo' });
+});

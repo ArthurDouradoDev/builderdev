@@ -72,19 +72,21 @@ export function renderPlanPage(
         view.type ? h('span', { class: 'badge badge--plan-type' }, view.type) : null,
         h('span', {}, h('span', { class: 'mono' }, view.id), ` · ${meta}`)),
       writeToken() ? renderMetaEditor(project, view, now, onChanged) : outlookLine(view, now, 'page__sub plan-head__outlook'),
+      h('div', { class: 'plan-metrics' },
+        ...[['Progresso', `${view.done}/${view.total}`], ['Meta', view.target ? formatDate(view.target) : '—'], ['Previsão', view.forecast ? formatDate(view.forecast) : '—'], ['Ritmo', view.paceDays != null ? `${view.paceDays.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} d/fase` : 'Sem histórico']].map(([label, value]) => h('div', {}, h('small', {}, label), h('strong', {}, value)))),
     ),
   );
   page.querySelector('.plan-head')!.append(h('div', { class: 'track', 'aria-label': `${view.done} de ${view.total} fases concluídas` },
     ...view.phases.map(ph => h('i', { class: ({ concluida: 'c', entregue: 'e', ativa: 'a', bloqueada: 'b', pendente: 'p' } as const)[ph.status] }))));
 
-  if (view.later.length) page.querySelector('.plan-head')!.append(laterList(project, view));
-
+  const details = h('details', { class: 'plan-context' }, h('summary', {}, 'Contexto, escopo e restrições'));
+  if (view.later.length) details.append(laterList(project, view));
   if (view.context !== null) {
-    page.append(h('section', { class: 'context', 'aria-label': 'Contexto' }, h('h2', { class: 'context__label' }, 'Contexto'), markdown(view.context, '', 3)));
+    details.append(h('section', { class: 'context', 'aria-label': 'Contexto' }, h('h2', { class: 'context__label' }, 'Contexto'), markdown(view.context, '', 3)));
   }
-  if (view.outOfScope !== null) page.append(scopeStrip(view.outOfScope));
+  if (view.outOfScope !== null) details.append(scopeStrip(view.outOfScope));
   if (view.constraints !== null && view.constraints.trim()) {
-    page.append(
+    details.append(
       h(
         'details',
         { class: 'constraints' },
@@ -95,7 +97,7 @@ export function renderPlanPage(
   }
 
   if (!view.phases.length) {
-    page.append(h('p', { class: 'empty' }, 'Este plano não tem fases no YAML.'));
+    page.append(h('p', { class: 'empty' }, 'Este plano não tem fases no YAML.'), details);
     return { el: page, phase: null, focusPhase: () => {} };
   }
 
@@ -158,7 +160,7 @@ export function renderPlanPage(
       button.addEventListener('click', () => { graph.select(phase.id); showPanel(phase); onSelect(phase.id); });
       return button;
     }));
-  page.append(graphArea, h('div', { class: 'flow plan-detail-flow' }, phaseList, panelSlot));
+  page.append(graphArea, details, h('div', { class: 'flow plan-detail-flow' }, phaseList, panelSlot));
 
   return {
     el: page,

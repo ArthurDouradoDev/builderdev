@@ -1,6 +1,7 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { listBuilderdevProjects } from './scan';
+import { entryFields, parseEntry } from '../memory/schema';
 
 export type MemoryKind = 'memory' | 'errors' | 'refs';
 export interface MemoryEntry {
@@ -9,6 +10,11 @@ export interface MemoryEntry {
   name: string;
   content: string;
   size: number;
+  title?: string;
+  summary?: string;
+  tags?: string[];
+  date?: string;
+  body?: string;
 }
 
 /** Apenas Markdown em diretórios reais do projeto; links simbólicos nunca são seguidos. */
@@ -35,7 +41,15 @@ export async function memoryView(root: string): Promise<MemoryEntry[]> {
             try {
               const info = await lstat(file);
               if (!info.isFile()) continue;
-              entries.push({ project: project.name, kind, name, content: await readFile(file, 'utf8'), size: info.size });
+              const content = await readFile(file, 'utf8');
+              let metadata: Pick<MemoryEntry, 'title' | 'summary' | 'tags' | 'date' | 'body'> = {};
+              try {
+                const parsed = parseEntry(content, name);
+                const fields = entryFields(parsed);
+                const date = parsed.frontmatter.updated ?? parsed.frontmatter.created;
+                metadata = { title: parsed.title, summary: fields.summary, tags: fields.tags, date: typeof date === 'string' ? date : '', body: parsed.lines.slice(parsed.bodyStartLine - 1).join('\n') };
+              } catch { /* Índices e arquivos sem frontmatter continuam legíveis. */ }
+              entries.push({ project: project.name, kind, name, content, size: info.size, ...metadata });
             } catch { /* Arquivo removido durante a leitura. */ }
           }
         }

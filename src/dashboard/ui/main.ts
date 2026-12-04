@@ -3,7 +3,6 @@ import {
   type ConfigResponse,
   type PlanSummary,
   type PlanView,
-  type Project,
   type ProjectPage,
   type Scan,
   type TaskRecord,
@@ -15,23 +14,21 @@ import {
   fetchProjects,
   fetchTasks,
   saveConfig,
-  desktopBridge,
 } from './api';
-import { renderAwaiting } from './awaiting';
 import { initCaptureModal, openCaptureModal } from './capture-modal';
-import { deadlineLine, hasAttention, hasChanges, isIdle, renderBar, renderCard, renderSkeletons } from './cards';
+import { deadlineLine, renderBar } from './cards';
 import { renderConfigPage } from './config-page';
-import { formatDate, h, markdown, plural } from './dom';
-import type { MemoryEntry, MemoryKind } from '../memory-view';
-import { writeToken } from './api';
+import { formatDate, h, plural } from './dom';
 import { createIcon } from './icons';
 import { openOnboarding, shouldShowOnboarding } from './onboarding';
 import { closeOverlays, initOverlays, showToast } from './overlays';
 import { type PaletteContext, initPalette, openPalette } from './palette';
 import { renderPlanPage } from './plan-page';
 import { renderProjectPage } from './project-page';
-import { DEFAULT_WIP_LIMIT, pickCurrentPlan, priorityOf } from './projects-model';
-import { openProjectCardMenu } from './quadro-projects';
+import { DEFAULT_WIP_LIMIT } from './projects-model';
+import { renderAgoraView } from './agora-page';
+import { renderCarteiraView } from './carteira-page';
+import { createMemoryPage } from './memoria-page';
 import { createQuadroState, readQuadroHash, renderQuadroView } from './quadro-tasks';
 import {
   type Route,
@@ -53,25 +50,10 @@ import {
 } from './shell';
 import { openReviewSequenceDrawer, openTaskDrawer } from './task-drawer';
 
-type Filter = 'todos' | 'atencao' | 'builderdev' | 'parados';
-
-const FILTERS: ReadonlyArray<{ id: Filter; label: string; test: (p: Project) => boolean }> = [
-  { id: 'todos', label: 'Todos', test: () => true },
-  { id: 'atencao', label: 'Com atenção', test: hasAttention },
-  { id: 'builderdev', label: 'BuilderDev', test: (p) => p.kind === 'builderdev' },
-  { id: 'parados', label: 'Parados', test: isIdle },
-];
-
 const AUTO_REFRESH_MS = 60_000;
 const STALE_ON_FOCUS_MS = 5_000;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
-
-const fold = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
 
 const initialQuery = new URLSearchParams(typeof window !== 'undefined' ? location.search : '');
 
@@ -96,8 +78,6 @@ const state = {
   railCollapsed: false,
   showPaused: false,
   activityFilter: 'voce' as 'voce' | 'tudo',
-  filter: 'todos' as Filter,
-  query: '',
   quadro: createQuadroState(typeof window !== 'undefined' ? location.search : ''),
   gPending: false,
 };
@@ -120,6 +100,9 @@ function currentRootDir(): string {
   return state.config?.rootDir || state.scan?.root || state.defaultRootDir || '';
 }
 
+const memoryPage = createMemoryPage(el('v-memoria')!, () => route.view === 'memoria', currentRootDir);
+let memoryEntered = false;
+
 function activeProjectName(): string | null {
   if (route.view === 'project' || route.view === 'plan') return route.name;
   if (route.view === 'quadro' && state.quadro.project !== 'todos') return state.quadro.project;
@@ -128,321 +111,6 @@ function activeProjectName(): string | null {
 
 function awaitingTasksCount(): number {
   return state.tasks.filter((t) => t.status === 'aguardando-validacao').length;
-}
-
-function readFilterHash(): void {
-  const query = location.hash.split('?')[1] ?? '';
-  const params = new URLSearchParams(query);
-  const f = params.get('filtro');
-  state.filter = f && FILTERS.some((x) => x.id === f) ? (f as Filter) : 'todos';
-  state.query = params.get('busca') ?? '';
-}
-
-function writeFilterHash(): void {
-  const base = route.view === 'carteira' ? '#/carteira' : '#/';
-  const params = new URLSearchParams();
-  if (state.filter !== 'todos') params.set('filtro', state.filter);
-  if (state.query) params.set('busca', state.query);
-  const q = params.toString();
-  history.replaceState(null, '', `${base}${q ? `?${q}` : ''}`);
-}
-
-function greetingLabel(now: Date): string {
-  const h24 = now.getHours();
-  if (h24 < 12) return 'Bom dia.';
-  if (h24 < 18) return 'Boa tarde.';
-  return 'Boa noite.';
-}
-
-function formatTodayMeta(now: Date): { day: string; time: string } {
-  const day = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return { day, time };
-}
-
-function buildFilterableProjectsCard(searchId: string, onRefreshClick: () => void): {
-  card: HTMLElement;
-  updateGrid: () => void;
-} {
-  const searchInput = h('input', {
-    id: searchId,
-    type: 'search',
-    value: state.query,
-    placeholder: 'Filtrar pelo nome',
-    'aria-label': 'Buscar projeto pelo nome',
-    autocomplete: 'off',
-    spellcheck: false,
-  }) as HTMLInputElement;
-
-  const filterBtns = FILTERS.map((f) => {
-    const count = h('span', { class: 'filter__count' });
-    const btn = h(
-      'button',
-      {
-        type: 'button',
-        class: 'filter-btn',
-        'data-filter': f.id,
-        'aria-pressed': String(f.id === state.filter),
-      },
-      f.label,
-      ' ',
-      count,
-    );
-    btn.addEventListener('click', () => {
-      state.filter = f.id;
-      writeFilterHash();
-      updateGrid();
-    });
-    return { id: f.id, test: f.test, btn, count };
-  });
-
-  const refreshBtn = h('button', { type: 'button', class: 'btn sec sm' }, 'Atualizar') as HTMLButtonElement;
-  refreshBtn.addEventListener('click', onRefreshClick);
-
-  const grid = h('div', { class: 'grid', id: searchId === 'agora-q' ? 'grid' : 'cart-grid', 'aria-busy': String(!state.scan) });
-  const empty = h('p', { class: 'empty', hidden: true });
-
-  const toolbar = h(
-    'div',
-    { class: 'toolbar' },
-    h('div', { class: 'filters', role: 'group', 'aria-label': 'Filtrar projetos' }, ...filterBtns.map((f) => f.btn)),
-    h(
-      'div',
-      { class: 'right' },
-      h('label', { class: 'filter' }, createIcon('search'), searchInput, h('span', { class: 'kbd' }, '/')),
-      refreshBtn,
-    ),
-  );
-
-  const card = h('section', { class: 'card' }, toolbar, h('div', { class: 'grid-wrap' }, grid, empty));
-
-  const updateGrid = () => {
-    refreshBtn.disabled = state.loading;
-    if (searchInput.value !== state.query) searchInput.value = state.query;
-
-    for (const f of filterBtns) {
-      f.btn.setAttribute('aria-pressed', String(f.id === state.filter));
-      f.count.textContent = state.scan ? `(${state.scan.projects.filter(f.test).length})` : '';
-    }
-
-    if (!state.scan) {
-      grid.setAttribute('aria-busy', 'true');
-      grid.replaceChildren(renderSkeletons(6));
-      empty.hidden = true;
-      return;
-    }
-
-    const now = Date.now();
-    const projects = state.scan.projects;
-    const activeFilter = FILTERS.find((f) => f.id === state.filter) ?? FILTERS[0]!;
-    const term = fold(state.query.trim());
-    const visible = projects.filter((p) => activeFilter.test(p) && (!term || fold(p.name).includes(term)));
-
-    grid.setAttribute('aria-busy', 'false');
-    grid.replaceChildren(...visible.map((p) => renderCard(p, now)));
-    empty.hidden = visible.length > 0;
-    empty.textContent = !projects.length
-      ? `Nenhuma pasta em ${state.scan.root}.`
-      : term
-        ? `Nenhum projeto com “${state.query.trim()}” neste filtro.`
-        : 'Nenhum projeto neste filtro.';
-  };
-
-  searchInput.addEventListener('input', () => {
-    state.query = searchInput.value;
-    writeFilterHash();
-    updateGrid();
-  });
-
-  updateGrid();
-  return { card, updateGrid };
-}
-
-function renderAgoraView(): void {
-  const host = el('v-agora');
-  if (!host) return;
-
-  const nowMs = Date.now();
-  const nowDate = new Date(nowMs);
-  const { day, time } = formatTodayMeta(nowDate);
-  const scan = state.scan;
-  const awaitingCount = scan?.awaiting.length ?? 0;
-  const projects = scan?.projects ?? [];
-  const awaitingTasks = state.tasks.filter(t => t.status === 'aguardando-validacao').length;
-  const totalAwaiting = awaitingCount + awaitingTasks;
-
-  const headline = totalAwaiting
-    ? `${greetingLabel(nowDate)} ${plural(totalAwaiting, 'entrega espera', 'entregas esperam')} você.`
-    : `${greetingLabel(nowDate)} Nada espera você agora.`;
-
-  const summary = scan
-    ? `${plural(projects.length, 'pasta monitorada', 'pastas monitoradas')} em ${scan.root}.`
-    : 'Lendo repositórios e planos locais…';
-
-  const brief = h(
-    'div',
-    { class: 'brief' },
-    h('div', {}, h('h1', {}, headline), h('p', {}, summary)),
-    h('div', { class: 'today' }, day, h('br'), h('span', { class: 'mono' }, time)),
-  );
-
-  const instr = h(
-    'div',
-    { class: 'instr', 'aria-label': 'Resumo' },
-    statCard('Projetos', scan ? String(projects.length) : '–'),
-    statCard('Com atenção', scan ? String(projects.filter(hasAttention).length) : '–', projects.some(hasAttention) ? 'warn' : ''),
-    statCard('Mudanças sem commit', scan ? String(projects.filter(hasChanges).length) : '–'),
-    statCard('Parados', scan ? String(projects.filter(isIdle).length) : '–'),
-  );
-
-  const agentTasks = state.tasks.filter(t => t.owner === 'agente' && !['concluida', 'descartada'].includes(t.status));
-  const humanTasks = state.tasks.filter(t => (t.owner === 'humano' || t.status === 'aguardando-validacao') && !['concluida', 'descartada'].includes(t.status));
-  const taskRows = (tasks: TaskRecord[]) => tasks.map(t => {
-    const button = h('button', { class: 'link-button', type: 'button' }, `${t.project} · ${t.title} · ${t.status}`);
-    button.addEventListener('click', () => openTaskDetail(t));
-    return h('li', {}, button);
-  });
-  const columns = h('div', { class: 'agora-columns' },
-    h('section', { class: 'card' }, h('h2', {}, `Para você · ${humanTasks.length + awaitingCount}`),
-      scan ? h('div', {}, ...renderAwaiting(scan.awaiting, nowMs)) : null,
-      humanTasks.length ? h('ul', {}, ...taskRows(humanTasks)) : h('p', {}, 'Nenhuma tarefa sua em aberto.')),
-    h('section', { class: 'card' }, h('h2', {}, `Com agentes · ${agentTasks.length}`),
-      h('p', {}, 'Tarefas atribuídas a agentes; execução ao vivo chega na Fase 2.'),
-      agentTasks.length ? h('ul', {}, ...taskRows(agentTasks)) : h('p', {}, 'Nenhuma tarefa atribuída a agentes.')),
-    h('section', { class: 'card' }, h('h2', {}, `Projetos · ${projects.length}`),
-      projects.length ? h('ul', {}, ...projects.map(p => h('li', {}, h('a', { href: routeHash({ view: 'project', name: p.name }) }, p.name)))) : h('p', {}, 'Nenhum projeto encontrado.')),
-  );
-  host.replaceChildren(brief, columns);
-}
-
-let memoryEntries: MemoryEntry[] | null = null;
-let memoryLoading = false;
-let memoryError = '';
-let memoryKind: MemoryKind | 'all' = 'all';
-let memoryProject = '';
-let memoryQuery = '';
-let memorySelected = '';
-
-function renderMemoryView(): void {
-  const host = el('v-memoria');
-  if (!host) return;
-  if (!memoryEntries && !memoryLoading && !memoryError) {
-    memoryLoading = true;
-    void fetch('/api/memory', { headers: { 'x-builderdev-token': writeToken() }, cache: 'no-store' })
-      .then(async response => {
-        if (!response.ok) throw new Error(`Erro ${response.status} ao ler memória`);
-        return response.json() as Promise<{ entries: MemoryEntry[] }>;
-      }).then(data => { memoryEntries = data.entries; })
-      .catch((err: Error) => { memoryError = err.message; })
-      .finally(() => { memoryLoading = false; if (route.view === 'memoria') renderMemoryView(); });
-  }
-  const head = h('div', { class: 'pagehead' }, h('div', {}, h('h1', {}, 'Memória e erros'), h('p', {}, 'Conhecimento, erros e referências dos projetos.')));
-  if (!memoryEntries) {
-    host.replaceChildren(head, h('p', { class: 'empty' }, memoryError || 'Carregando memória…'));
-    return;
-  }
-  const tabs = h('div', { class: 'memory-tabs' });
-  for (const [kind, label] of [['all', 'Tudo'], ['memory', 'Conhecimento'], ['errors', 'Erros'], ['refs', 'Referências']] as const) {
-    const button = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String(memoryKind === kind) }, label);
-    button.addEventListener('click', () => { memoryKind = kind; renderMemoryView(); });
-    tabs.append(button);
-  }
-  const project = h('select', { 'aria-label': 'Filtrar por projeto' }, h('option', { value: '' }, 'Todos os projetos'),
-    ...Array.from(new Set(memoryEntries.map(e => e.project))).sort().map(name => h('option', { value: name, selected: memoryProject === name }, name)));
-  project.addEventListener('change', () => { memoryProject = project.value; renderMemoryView(); });
-  const search = h('input', { id: 'memory-q', type: 'search', placeholder: 'Buscar na memória', 'aria-label': 'Buscar na memória', value: memoryQuery });
-  const list = h('div', { class: 'memory-list' });
-  const reader = h('article', { class: 'card memory-reader' });
-  const update = () => {
-    const term = fold(memoryQuery.trim());
-    const items = memoryEntries!.filter(e => (memoryKind === 'all' || e.kind === memoryKind) && (!memoryProject || e.project === memoryProject) && (!term || fold(`${e.project} ${e.name} ${e.content}`).includes(term)));
-    list.replaceChildren(...items.map(e => {
-      const key = `${e.project}/${e.kind}/${e.name}`;
-      const b = h('button', { type: 'button', class: 'memory-item', 'aria-pressed': String(memorySelected === key) }, h('strong', {}, e.name), h('span', {}, `${e.project} · ${e.kind} · ${e.size} bytes`));
-      b.addEventListener('click', () => { memorySelected = key; update(); });
-      return b;
-    }));
-    if (!items.length) list.append(h('p', { class: 'empty' }, 'Nenhum documento encontrado.'));
-    const selected = items.find(e => `${e.project}/${e.kind}/${e.name}` === memorySelected) ?? items[0];
-    reader.replaceChildren(...(selected ? [h('h2', {}, selected.name), h('p', {}, `${selected.project} · ${selected.size} bytes`), markdown(selected.content)] : [h('p', {}, 'Selecione um documento.')]));
-  };
-  search.addEventListener('input', () => { memoryQuery = search.value; update(); });
-  update();
-  const indexBytes = memoryEntries.filter(e => e.kind === 'memory' && e.name === 'index.md').reduce((sum, e) => sum + e.size, 0);
-  host.replaceChildren(head, h('div', { class: 'memory-filters' }, h('span', { class: 'memory-index' }, `index.md · ${indexBytes} bytes`), project), tabs, h('div', { class: 'memory-layout' }, h('div', { class: 'memory-list-wrap' }, search, list), reader));
-}
-
-function statCard(label: string, value: string, valueClass = ''): HTMLElement {
-  return h('div', {}, h('small', {}, label), h('b', { class: valueClass }, value));
-}
-
-function renderCarteiraView(): void {
-  const host = el('v-carteira');
-  if (!host) return;
-
-  const scan = state.scan;
-  const bdCount = scan ? scan.projects.filter((p) => p.kind === 'builderdev').length : 0;
-  const gitCount = scan ? scan.projects.filter((p) => p.kind === 'git').length : 0;
-  const root = currentRootDir();
-
-  const head = h(
-    'div',
-    { class: 'pagehead' },
-    h(
-      'div',
-      {},
-      h('h1', {}, 'Carteira'),
-      h(
-        'p',
-        {},
-        scan
-          ? `${plural(bdCount, 'projeto BuilderDev', 'projetos BuilderDev')} e ${plural(gitCount, 'repositório só git', 'repositórios só git')} em `
-          : 'Inventário de repositórios em ',
-        h('span', { class: 'mono' }, root || '…'),
-        '.',
-      ),
-    ),
-  );
-
-  const search = h('input', { id: 'cart-q', type: 'search', placeholder: 'Buscar por projeto ou plano', 'aria-label': 'Buscar projeto ou plano', value: state.query });
-  const result = h('div', { class: 'inventory' });
-  const bridge = desktopBridge();
-  const openAction = (label: string, p: Project, action: 'showInExplorer' | 'openInEditor' | 'openInTerminal') => {
-    const button = h('button', { type: 'button', class: 'btn sec sm', title: bridge ? label : 'Disponível no aplicativo desktop', disabled: !bridge }, label);
-    button.addEventListener('click', () => { if (bridge) void bridge[action](p.path).then(r => { if (!r.ok) showToast(r.error || 'Não foi possível abrir'); }); });
-    return button;
-  };
-  const draw = () => {
-    const term = fold(search.value.trim());
-    const projects = scan?.projects ?? [];
-    const matches = (p: Project) => !term || fold(`${p.name} ${(p.builderdev?.plans ?? []).map(x => `${x.id} ${x.title}`).join(' ')}`).includes(term);
-    const rows = projects.filter(p => p.kind === 'builderdev' && matches(p)).map(p => {
-      const plan = pickCurrentPlan(p);
-      const priority = h('button', { type: 'button', class: 'btn sec sm' }, priorityOf(p));
-      priority.addEventListener('click', (event) => { event.stopPropagation(); openProjectCardMenu(priority, p, {
-        host, projMode: 'port', search: '', reviewedProjects: new Set(), scan: state.scan, tasks: state.tasks,
-        wipLimit: state.config?.wipLimit ?? DEFAULT_WIP_LIMIT, now: Date.now(), onSelectMode: () => {},
-        onOpenProjectTasks: () => navigateRoute({ view: 'quadro' }), onStateChange: () => {},
-        onProjectsMutated: () => refreshHome(true), onNavigate: navigateRoute,
-      }); });
-      const phases = h('span', { class: 'track', 'aria-label': plan ? `${plan.done} de ${plan.total} fases concluídas` : 'Sem plano' },
-        ...(plan?.phases ?? []).map(ph => h('i', { class: ({ concluida: 'c', entregue: 'e', ativa: 'a', bloqueada: 'b', pendente: 'p' } as const)[ph.status] })));
-      return h('tr', {}, h('td', {}, h('a', { href: routeHash({ view: 'project', name: p.name }) }, p.name)), h('td', {}, priority),
-        h('td', {}, plan ? h('a', { href: routeHash({ view: 'plan', name: p.name, plan: plan.id, phase: null }) }, plan.title || plan.id) : 'Sem plano', phases),
-        h('td', {}, plural(p.git?.commitsLast7Days ?? 0, 'commit', 'commits')), h('td', {}, plan?.forecast ? formatDate(plan.forecast) : 'Sem previsão'),
-        h('td', {}, p.alerts.map(a => a.message).join(' · ') || 'Sem sinais'),
-        h('td', {}, openAction('Explorer', p, 'showInExplorer'), openAction('Editor', p, 'openInEditor'), openAction('Terminal', p, 'openInTerminal')));
-    });
-    const table = h('table', { class: 'inventory-table' }, h('thead', {}, h('tr', {}, ...['Projeto', 'Prioridade', 'Plano', 'Uso 7d', 'Previsão', 'Sinais', 'Abrir'].map(x => h('th', { scope: 'col' }, x)))), h('tbody', {}, ...rows));
-    const other = (kind: 'git' | 'sem-git', label: string) => {
-      const list = projects.filter(p => p.kind === kind && matches(p));
-      return h('details', {}, h('summary', {}, `${label} · ${list.length}`), list.length ? h('ul', {}, ...list.map(p => h('li', {}, p.name, ' ', openAction('Explorer', p, 'showInExplorer'), openAction('Editor', p, 'openInEditor'), openAction('Terminal', p, 'openInTerminal')))) : h('p', {}, 'Nenhuma pasta encontrada.'));
-    };
-    result.replaceChildren(rows.length ? table : h('p', { class: 'empty' }, scan ? 'Nenhum projeto BuilderDev encontrado.' : 'Carregando projetos…'), other('git', 'Só git'), other('sem-git', 'Sem git'));
-  };
-  search.addEventListener('input', () => { state.query = search.value; draw(); });
-  draw();
-  host.replaceChildren(head, search, result);
 }
 
 function renderPlanosIndexView(): void {
@@ -574,10 +242,9 @@ function renderQuadro(): void {
   });
 }
 
-function renderPlaceholderView(view: 'agentes' | 'capacidades' | 'memoria'): void {
+function renderPlaceholderView(view: 'agentes' | 'capacidades'): void {
   const host = el(`v-${view}`);
   if (!host) return;
-  const scan = state.scan;
 
   const specs: Record<typeof view, { title: string; subtitle: string; body: string; note: string }> = {
     agentes: {
@@ -591,18 +258,6 @@ function renderPlaceholderView(view: 'agentes' | 'capacidades' | 'memoria'): voi
       subtitle: 'Catálogo de skills por tipo e servidores MCP descobertos.',
       body: 'Inspeção de skills, peso de abertura de sessão e MCPs redigidos.',
       note: 'Esta visão entra na fase f7.',
-    },
-    memoria: {
-      title: 'Memória e erros',
-      subtitle: 'Aprendizados e registros de bugs salvos em .dev/memory/ e .dev/errors/.',
-      body: (() => {
-        if (!scan) return 'Aguardando leitura dos projetos.';
-        const knowledge = scan.projects.reduce((acc, p) => acc + (p.builderdev?.memory.knowledge ?? 0), 0);
-        const bugs = scan.projects.reduce((acc, p) => acc + (p.builderdev?.memory.bugs ?? 0), 0);
-        const repeated = scan.projects.reduce((acc, p) => acc + (p.builderdev?.memory.repeated ?? 0), 0);
-        return `${knowledge} entradas de conhecimento · ${bugs} registros de erro${repeated ? ` (${repeated} repetidos)` : ''}.`;
-      })(),
-      note: 'O leitor completo de memória e erros entra na fase f6.',
     },
   };
 
@@ -656,6 +311,7 @@ function renderConfigView(): void {
         }
         renderShell();
         if (rootChanged) {
+          memoryPage.invalidate();
           page.key = '';
           await refreshHome(true);
         }
@@ -770,13 +426,13 @@ function renderCurrentView(): void {
   document.title = `${VIEW_NAME[route.view]} · BuilderDev`;
   switch (route.view) {
     case 'agora':
-      renderAgoraView();
+      { const host = el('v-agora'); if (host) renderAgoraView(host, state.scan, state.tasks, openTaskDetail); }
       break;
     case 'quadro':
       renderQuadro();
       break;
     case 'carteira':
-      renderCarteiraView();
+      { const host = el('v-carteira'); if (host) renderCarteiraView(host, state.scan, state.tasks, state.config, currentRootDir(), () => refreshHome(true), navigateRoute); }
       break;
     case 'plano':
       renderPlanosIndexView();
@@ -789,7 +445,8 @@ function renderCurrentView(): void {
       renderPlaceholderView(route.view);
       break;
     case 'memoria':
-      renderMemoryView();
+      memoryPage.render();
+      if (!memoryEntered) { memoryEntered = true; void memoryPage.reload(); }
       break;
   }
 }
@@ -804,8 +461,9 @@ async function refreshHome(force = false): Promise<void> {
       fetchTasks().catch(() => ({ tasks: state.tasks })),
     ]);
     if (gen !== scanGen) return;
-    if (state.scan?.root !== nextScan.root) { memoryEntries = null; memoryError = ''; memorySelected = ''; }
+    const rootChanged = state.scan?.root !== nextScan.root;
     state.scan = nextScan;
+    if (rootChanged) { memoryPage.invalidate(); if (route.view === 'memoria') void memoryPage.reload(); }
     state.tasks = tasksRes.tasks;
     state.receivedAt = Date.now();
     const off = el('offline');
@@ -863,9 +521,8 @@ function showRoute(): void {
     if (content) content.scrollTop = 0;
   }
 
-  if (route.view === 'agora' || route.view === 'carteira') {
-    readFilterHash();
-  } else if (route.view === 'quadro') {
+  if (previous.view === 'memoria' && route.view !== 'memoria') memoryEntered = false;
+  if (route.view === 'quadro') {
     readQuadroHash(state.quadro, location.hash);
   }
 
@@ -919,6 +576,7 @@ function getPaletteContext(): PaletteContext {
 }
 
 function refresh(): void {
+  if (route.view === 'memoria') void memoryPage.reload();
   void (route.view === 'project' || route.view === 'plan' ? refreshPage() : refreshHome());
 }
 
