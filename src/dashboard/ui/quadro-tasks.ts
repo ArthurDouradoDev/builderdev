@@ -1243,6 +1243,7 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     onOpenProjectTasks: (projectName) => {
       state.side = 'tarefas';
       state.project = projectName;
+      state.search = '';
       writeQuadroHash(state);
       ctx.onStateChange();
     },

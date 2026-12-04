@@ -326,10 +326,15 @@ export function reviewItems(
     if (h.kind === 'atrasado' || (ap && ap.over)) {
       const parts: string[] = [];
       if (h.kind === 'atrasado') {
-        const prev = formatShortDate(plan?.forecast);
         const meta = formatShortDate(plan?.target);
         const delta = h.days ?? forecastDeltaDays(plan, nowMs) ?? 0;
-        parts.push(`a previsão do ritmo (${prev}) passou da meta (${meta}) em ${delta} ${delta === 1 ? 'dia' : 'dias'}`);
+        const unit = delta === 1 ? 'dia' : 'dias';
+        if (plan?.forecast) {
+          const prev = formatShortDate(plan.forecast);
+          parts.push(`a previsão do ritmo (${prev}) passou da meta (${meta}) em ${delta} ${unit}`);
+        } else {
+          parts.push(`a meta (${meta}) já venceu há ${delta} ${unit}`);
+        }
       }
       if (ap && ap.over) {
         parts.push(`já consumiu ${formatWeeks(ap.usedWeeks)} das ${ap.totalWeeks} semanas de apetite`);
@@ -517,7 +522,7 @@ export function buildTimelineModel(projects: readonly Project[], nowMs: number):
       };
     }
 
-    const rawEnd = prevMs ?? metaMs ?? todayMs;
+    const rawEnd = prevMs ?? (metaMs !== null && todayMs > metaMs ? todayMs : metaMs) ?? todayMs;
     const endMs = Math.max(rawEnd, startMs + 2 * DAY_MS);
     const startPct = toPct(startMs);
     const endPct = Math.max(startPct + 1.5, toPct(endMs));
@@ -539,12 +544,13 @@ export function buildTimelineModel(projects: readonly Project[], nowMs: number):
     const appetiteLabel = appetiteEndMs !== null ? formatShortDayUtc(appetiteEndMs) : null;
     const appetiteOver = appetiteEndMs !== null && appetiteEndMs < endMs;
 
+    const overrunEndMs = prevMs ?? (metaMs !== null && todayMs > metaMs ? todayMs : null);
     const overrun =
-      metaMs !== null && prevMs !== null && prevMs > metaMs
+      metaMs !== null && overrunEndMs !== null && overrunEndMs > metaMs
         ? {
             startPct: toPct(metaMs),
-            widthPct: Math.max(1, Number((toPct(prevMs) - toPct(metaMs)).toFixed(2))),
-            deltaDays: diffDaysUtc(metaMs, prevMs),
+            widthPct: Math.max(1, Number((toPct(overrunEndMs) - toPct(metaMs)).toFixed(2))),
+            deltaDays: diffDaysUtc(metaMs, overrunEndMs),
           }
         : null;
 

@@ -405,7 +405,7 @@ function renderPortfolioView(ctx: ProjectsSideContext): HTMLElement[] {
     ),
     h(
       'div',
-      { class: 'pgrp depois later' },
+      { class: 'pgrp depois' },
       h('b', {}, 'Depois'),
       h('span', {}, 'fora da cabeça até abrir vaga'),
     ),

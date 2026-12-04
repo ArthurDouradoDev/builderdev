@@ -138,6 +138,7 @@ describe('rotas de escrita do painel', { timeout: 30_000 }, () => {
       status: 200,
       body: { projectPriority: 'foco', goal: 'Lançar torre', apetite: 4, startedAt: '2026-12-01' },
     });
+    await new Promise((r) => setImmediate(r));
     expect(events).toEqual([metaUrl]);
 
     const raw = JSON.parse(readFileSync(join(project, '.dev/builderdev.json'), 'utf8')) as Record<string, unknown>;
