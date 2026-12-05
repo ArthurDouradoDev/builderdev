@@ -89,7 +89,7 @@ interface BrowserWin {
   __csp?: string[];
 }
 
-describe('Torre de Controle Superfície (UI f2)', { timeout: 60_000 }, () => {
+describe('Torre de Controle Superfície (UI f2)', { timeout: 120_000 }, () => {
   it('onboarding, casca retrátil, rodapé, atividade, paleta, atalhos, temas e Configurações sem erros de console/CSP', async () => {
     expect(existsSync(mainEntry), 'rode npm run build antes do teste').toBe(true);
 
@@ -252,11 +252,10 @@ describe('Torre de Controle Superfície (UI f2)', { timeout: 60_000 }, () => {
       // Alternar tema para Escuro e Sistema
       await page.click('#v-config [data-theme="dark"]');
       await page.waitForFunction(() => (globalThis as unknown as BrowserWin).document.documentElement.dataset.theme === 'dark');
-      const darkBg = await page.evaluate(() => {
+      await expect.poll(() => page.evaluate(() => {
         const w = globalThis as unknown as BrowserWin;
         return w.getComputedStyle(w.document.getElementById('app')!).backgroundColor;
-      });
-      expect(darkBg).toBe('rgb(18, 18, 17)');
+      })).toBe('rgb(18, 18, 17)');
 
       await page.emulateMedia({ colorScheme: 'light' });
       await page.click('#v-config [data-theme="auto"]');

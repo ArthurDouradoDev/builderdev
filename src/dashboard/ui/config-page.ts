@@ -123,8 +123,7 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
       return;
     }
     rootSaveBtn.disabled = true;
-    await persist({ rootDir: val }, 'Pasta de projetos atualizada', rootErr);
-    rootInput.value = current.rootDir;
+    if (await persist({ rootDir: val }, 'Pasta de projetos atualizada', rootErr)) rootInput.value = current.rootDir;
     rootSaveBtn.disabled = false;
   });
 
@@ -197,9 +196,6 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
   };
   const wipBtn = h('button', { type: 'button', class: 'btn sec sm', id: 'cfg-wip-save' }, 'Aplicar');
   wipBtn.addEventListener('click', () => void wipSave());
-  for (const inp of [wipFoco, wipAtivo]) {
-    inp.addEventListener('change', () => void wipSave());
-  }
 
   // Editor e terminal
   const editorSelect = h(

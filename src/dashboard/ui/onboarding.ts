@@ -157,4 +157,5 @@ export function openOnboarding(ctx: OnboardingContext): void {
 export function closeOnboarding(): void {
   const app = document.getElementById('app');
   app?.classList.remove('onb-open');
+  setTimeout(() => document.getElementById('pal-btn')?.focus(), 0);
 }

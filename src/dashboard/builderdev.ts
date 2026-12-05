@@ -1,5 +1,5 @@
-import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { lostTrailers, type LostTrailer } from '../git/log';
 import { METRICS_FILE, textList } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
@@ -11,9 +11,9 @@ import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
 import { noteHeadline, notesFor, readResumeNote, type Confidence } from '../plan/notes';
 import { outlook, type DeadlineStatus } from '../plan/pace';
 import { changedFiles, outOfScope } from '../plan/scope';
-import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
+import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus, type PlanLog } from '../plan/status';
 import { readState } from '../state';
-import { currentPlugin, readSyncRecord } from '../sync';
+import { currentPlugin, readApprovalSince, readSyncRecord } from '../sync';
 import { readProjectMeta, type ProjectMeta } from '../project-meta';
 import { loadTasks, type TaskSummary } from '../tasks/schema';
 import {
@@ -164,12 +164,13 @@ export interface SyncVersions {
  * Plano ilegível vira um item com `error`; lança só quando o próprio git falha (o card já mostra o erro dele).
  * `now` é o instante da previsão de entrega.
  */
-export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevInfo {
-  const log = readPlanLog(dir);
+export function builderdevInfo(dir: string, now: Date = new Date(), head?: string | null): BuilderdevInfo {
+  const cachedHistory = head ? historyFor(dir, head) : null;
+  const log = cachedHistory ? { ...cachedHistory.log, approvalSince: readApprovalSince(dir) } : readPlanLog(dir);
   const { steps, dates } = log;
   const state = readState(dir);
 
-  const entries = listPlans(dir);
+  const entries = cachedPlans(dir);
   const statuses = entries.map((entry) => planStatusSafe(entry, log, state));
   const pacePlans = entries.map((entry, i) => pacePlan(entry, statuses[i]!));
   const { pace } = readPace(dir, pacePlans, dates);
@@ -259,7 +260,7 @@ export function builderdevInfo(dir: string, now: Date = new Date()): BuilderdevI
     pace,
     awaiting,
     auditGaps,
-    lostTrailers: lostTrailers(dir, log),
+    lostTrailers: cachedHistory ? cachedHistory.lost : lostTrailers(dir, log),
     meta,
     health,
     appetite,
@@ -312,10 +313,78 @@ function activePhase(state: { plan: string; phase: string; startedAt: string }, 
   };
 }
 
+const cacheCounters = { plans: 0, lint: 0, history: 0 };
+/** Métricas em memória para diagnóstico do cache de leitura. */
+export function scanCacheStats(): Readonly<typeof cacheCounters> { return { ...cacheCounters }; }
+
+interface CachedHistory { stamp: string; log: PlanLog; lost: LostTrailer[] }
+const historyCache = new Map<string, CachedHistory>();
+/** Recusa cache se não puder identificar as fontes Git de um checkout ou worktree. */
+function historyStamp(root: string, head: string): string | null {
+  if (['GIT_REPLACE_REF_BASE', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_OBJECT_DIRECTORY', 'GIT_GRAFT_FILE', 'GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG'].some((key) => process.env[key])) return null;
+  try {
+    const dotgit = join(root, '.git');
+    const gitdir = statSync(dotgit).isDirectory() ? dotgit : resolve(root, readFileSync(dotgit, 'utf8').trim().replace(/^gitdir:\s*/i, ''));
+    const commonFile = join(gitdir, 'commondir');
+    const common = existsSync(commonFile) ? resolve(gitdir, readFileSync(commonFile, 'utf8').trim()) : gitdir;
+    const stamps: Array<[string, string]> = [];
+    const add = (path: string): void => {
+      if (!existsSync(path)) { stamps.push([path, 'missing']); return; }
+      const st = statSync(path);
+      stamps.push([path, `${st.mtimeMs}:${st.ctimeMs}:${st.size}`]);
+      if (st.isDirectory()) for (const name of readdirSync(path).sort()) add(join(path, name));
+    };
+    for (const path of [join(gitdir, 'HEAD'), join(gitdir, 'shallow'), join(common, 'shallow'), join(common, 'info', 'grafts'), join(common, 'packed-refs'), join(common, 'refs', 'replace')]) add(path);
+    return JSON.stringify([head, gitdir, common, stamps]);
+  } catch { return null; }
+}
+function historyFor(root: string, head: string): CachedHistory | null {
+  const stamp = historyStamp(root, head);
+  if (!stamp) return null;
+  const cached = historyCache.get(root);
+  if (cached?.stamp === stamp) { cacheCounters.history++; return cached; }
+  const log = readPlanLog(root);
+  const lost = lostTrailers(root, log);
+  const value = { stamp, log, lost };
+  if (historyCache.size >= 256) historyCache.delete(historyCache.keys().next().value!);
+  historyCache.set(root, value);
+  return value;
+}
+
+// Apenas arquivos de planos são cacheados. Git, estado, tarefas e cálculos de relógio
+// continuam sendo lidos/calculados em cada varredura.
+const plansCache = new Map<string, { signature: string; entries: PlanEntry[] }>();
+const lintCache = new Map<string, { signature: string; count: number }>();
+function fileSignature(file: string): string {
+  const st = statSync(file);
+  return `${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
+}
+function cachedPlans(root: string): PlanEntry[] {
+  const directory = join(root, '.dev', 'plans');
+  try {
+    const signature = JSON.stringify(readdirSync(directory).filter((name) => name.endsWith('.md')).sort().map((name) => [name, fileSignature(join(directory, name))]));
+    const cached = plansCache.get(root);
+    if (cached?.signature === signature) { cacheCounters.plans++; return cached.entries; }
+    const entries = listPlans(root);
+    if (plansCache.size >= 256) plansCache.delete(plansCache.keys().next().value!);
+    plansCache.set(root, { signature, entries });
+    return entries;
+  } catch {
+    plansCache.delete(root);
+    return listPlans(root);
+  }
+}
 function countLintErrors(file: string): number {
   try {
-    return lintPlanFile(file).filter((p) => p.severity === 'erro').length;
+    const signature = fileSignature(file);
+    const cached = lintCache.get(file);
+    if (cached?.signature === signature) { cacheCounters.lint++; return cached.count; }
+    const count = lintPlanFile(file).filter((p) => p.severity === 'erro').length;
+    if (lintCache.size >= 2048) lintCache.delete(lintCache.keys().next().value!);
+    lintCache.set(file, { signature, count });
+    return count;
   } catch {
+    lintCache.delete(file);
     return 1;
   }
 }

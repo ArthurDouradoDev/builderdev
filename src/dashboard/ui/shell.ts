@@ -1,3 +1,4 @@
+import { positionOverlay } from './position';
 import { type AwaitingItem, type NextItem, type Project, type Scan, type ThemeMode } from './api';
 import { ago } from './cards';
 import { h, plural } from './dom';
@@ -327,8 +328,8 @@ function showRailTooltip(target: HTMLElement): void {
   const tr = target.getBoundingClientRect();
   const ar = app.getBoundingClientRect();
   tip.textContent = text;
-  tip.style.left = `${Math.round(tr.right - ar.left + 8)}px`;
-  tip.style.top = `${Math.round(tr.top - ar.top + tr.height / 2)}px`;
+  const railRight = document.getElementById('rail')?.getBoundingClientRect().right ?? tr.right;
+  positionOverlay('rail-tip', Math.max(tr.right, railRight) - ar.left + 8, tr.top - ar.top + tr.height / 2);
   tip.hidden = false;
 }
 
@@ -395,7 +396,7 @@ function renderDock(scan: Scan | null): void {
     h(
       'div',
       { class: 'r' },
-      h('span', {}, 'hoje $0,00'),
+      h('span', {}, 'hoje US$ 0,00'),
       h('span', {}, h('i', { class: `led ${gitLed}`, 'aria-hidden': 'true' }), `${gitLabel} · MCPs: Fase 2`),
     ),
   );

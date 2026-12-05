@@ -907,7 +907,7 @@ export function renderProjectsSummary(ctx: ProjectsSideContext): HTMLElement {
   const focoStatus =
     foco > wip.foco
       ? h('em', { class: 'r' }, `foco acima do limite (${foco}/${wip.foco})`)
-      : `${wip.foco - foco > 0 ? `${wip.foco - foco} vaga em foco` : 'foco cheio'}`;
+      : `${wip.foco - foco > 0 ? `${wip.foco - foco} ${wip.foco - foco === 1 ? 'vaga' : 'vagas'} em foco` : 'foco cheio'}`;
 
   const ativoStatus =
     ativo > wip.ativo

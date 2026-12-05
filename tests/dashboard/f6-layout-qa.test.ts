@@ -29,5 +29,3 @@ it('Carteira e Plano mantêm a estrutura de navegação e indicadores da referê
   expect.soft(await page.locator('.plan-head').getByText('Ritmo', { exact: true }).count(), 'Cabeçalho deve apresentar ritmo').toBe(1);
  } finally {await app.close(); rmSync(base,{recursive:true,force:true});}
 });
-
-

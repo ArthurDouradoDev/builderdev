@@ -100,11 +100,28 @@ export function sessionFiles(dir: string): string[] {
 /** O que sai do `.jsonl` sozinho; as compactações medidas vêm do `metrics.jsonl` do projeto. */
 export type SessionReading = Omit<SessionStats, 'compactions' | 'compactionsEstimated'> & { estimatedCompactions: number };
 
+const sessionCache = new Map<string, { signature: string; value: SessionReading | null }>();
+const cwdCache = new Map<string, { signature: string; value: string | null }>();
+function fileSignature(file: string): string {
+  const stat = statSync(file);
+  return `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}`;
+}
+
 /**
  * Métricas de uma sessão a partir do seu `.jsonl`, ignorando registros de subagente (`isSidechain`)
  * e as respostas sintéticas de erro da API. `null` quando a sessão não tem nenhuma resposta do modelo.
  */
 export function readSession(file: string): SessionReading | null {
+  const signature = fileSignature(file);
+  const cached = sessionCache.get(file);
+  if (cached?.signature === signature) return structuredClone(cached.value);
+  const value = parseSession(file);
+  if (sessionCache.size >= 2048) sessionCache.delete(sessionCache.keys().next().value!);
+  sessionCache.set(file, { signature, value });
+  return structuredClone(value);
+}
+
+function parseSession(file: string): SessionReading | null {
   const records = parseJsonl(readFileSync(file, 'utf8')).filter((r) => !r.isSidechain);
 
   let start: string | null = null;
@@ -280,6 +297,16 @@ function parseJsonl(text: string): TranscriptRecord[] {
 
 /** `cwd` do primeiro registro que o tem, lendo só o começo do arquivo. */
 function firstCwd(file: string): string | null {
+  const signature = fileSignature(file);
+  const cached = cwdCache.get(file);
+  if (cached?.signature === signature) return cached.value;
+  const value = readFirstCwd(file);
+  if (cwdCache.size >= 2048) cwdCache.delete(cwdCache.keys().next().value!);
+  cwdCache.set(file, { signature, value });
+  return value;
+}
+
+function readFirstCwd(file: string): string | null {
   const fd = openSync(file, 'r');
   try {
     const buffer = Buffer.alloc(64 * 1024);

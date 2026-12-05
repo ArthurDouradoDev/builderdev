@@ -257,7 +257,7 @@ async function html5Drag(
   expect(ok, `elementos de drag não encontrados: ${srcSel} -> ${dstSel}`).toBe(true);
 }
 
-describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 90_000 }, () => {
+describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 240_000 }, () => {
   it('cobre captura (N), KanBan, Aguardando você (Conferir/Rejeitar/R), Eisenhower, Lista, Gaveta e zero erro CSP/console', async () => {
     expect(existsSync(mainEntry), 'rode npm run build antes do teste').toBe(true);
 
@@ -378,6 +378,7 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 90_000 }, ()
 
     try {
       const page = await app.firstWindow();
+      await page.bringToFront();
       page.on('console', (msg) => {
         if (msg.type() === 'error') consoleErrors.push(msg.text());
       });

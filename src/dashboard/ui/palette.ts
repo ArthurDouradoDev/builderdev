@@ -1,6 +1,6 @@
 import { type Scan, type TaskRecord, type ThemeMode, desktopBridge } from './api';
 import { h } from './dom';
-import { closeOverlays, showToast } from './overlays';
+import { closeOverlays, rememberFocus, showToast } from './overlays';
 import type { Route } from './router';
 import { type PaletteEntry, buildPaletteEntries, filterPaletteEntries } from './shell-model';
 
@@ -59,10 +59,11 @@ function renderPaletteList(query: string, ctx: PaletteContext): void {
         type: 'button',
         role: 'option',
         'data-pal-idx': String(idx),
+        class: entry.id === 'act-explorer' ? 'pal-root' : '',
         'aria-selected': idx === selectedIndex ? 'true' : 'false',
       },
       entry.label,
-      entry.sub ? h('small', {}, entry.sub) : null,
+      entry.sub ? h('small', { title: entry.sub }, entry.sub) : null,
     );
     btn.addEventListener('click', () => runEntry(idx));
     nodes.push(btn);
@@ -95,6 +96,7 @@ export function openPalette(ctx: PaletteContext): void {
   if (!app || !input) return;
 
   closeOverlays();
+  rememberFocus();
   selectedIndex = 0;
   input.value = '';
   renderPaletteList('', ctx);

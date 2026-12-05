@@ -21,7 +21,7 @@ import { renderConfigPage } from './config-page';
 import { formatDate, h, plural } from './dom';
 import { createIcon } from './icons';
 import { openOnboarding, shouldShowOnboarding } from './onboarding';
-import { closeOverlays, initOverlays, showToast } from './overlays';
+import { closeAsk, closeContextMenu, closeOverlays, initOverlays, showToast } from './overlays';
 import { type PaletteContext, initPalette, openPalette } from './palette';
 import { renderPlanPage } from './plan-page';
 import { renderProjectPage } from './project-page';
@@ -68,6 +68,7 @@ function resolveInitialRoute(): Route {
 
 let route: Route = resolveInitialRoute();
 let scanGen = 0;
+let scanAbort: AbortController | null = null;
 
 const state = {
   scan: null as Scan | null,
@@ -466,11 +467,14 @@ function renderCurrentView(): void {
 async function refreshHome(force = false): Promise<void> {
   if (state.loading && !force) return;
   const gen = ++scanGen;
+  scanAbort?.abort();
+  const controller = new AbortController();
+  scanAbort = controller;
   state.loading = true;
   try {
     const [nextScan, tasksRes] = await Promise.all([
-      fetchProjects(),
-      fetchTasks().catch(() => ({ tasks: state.tasks })),
+      fetchProjects(controller.signal),
+      fetchTasks(undefined, controller.signal).catch(() => ({ tasks: state.tasks })),
     ]);
     if (gen !== scanGen) return;
     const rootChanged = state.scan?.root !== nextScan.root;
@@ -486,6 +490,7 @@ async function refreshHome(force = false): Promise<void> {
     if (off) off.hidden = false;
   } finally {
     if (gen === scanGen) {
+      scanAbort = null;
       state.loading = false;
       renderShell();
       if (route.view !== 'project' && route.view !== 'plan' && route.view !== 'config') {
@@ -745,6 +750,8 @@ function wireEvents(): void {
 
     if (ev.key === 'Escape') {
       if (app?.classList.contains('onb-open')) return;
+      if (app?.classList.contains('ask-open')) { closeAsk(); return; }
+      if (el('cmenu')?.classList.contains('on')) { closeContextMenu(); return; }
       if (
         app &&
         (app.classList.contains('pal-open') ||

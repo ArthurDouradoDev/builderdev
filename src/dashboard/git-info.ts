@@ -39,6 +39,9 @@ export interface GitInfo {
   lastActivity: string | null;
 }
 
+const headHashes = new WeakMap<GitInfo, string | null>();
+export function gitHeadOf(info: GitInfo): string | null { return headHashes.get(info) ?? null; }
+
 /** Dados do git de `dir`, que precisa ser a raiz do repositório. Lança `GitError` se `dir` não for um. */
 export async function gitInfo(dir: string): Promise<GitInfo> {
   // O teto impede o git de subir para um repositório acima quando o .git de `dir` está quebrado.
@@ -63,7 +66,7 @@ export async function gitInfo(dir: string): Promise<GitInfo> {
 
   const name = branchRef.trim();
   const detached = name === 'HEAD';
-  return {
+  const result: GitInfo = {
     branch: detached ? head!.slice(0, 7) : name,
     detached,
     lastCommit,
@@ -73,6 +76,8 @@ export async function gitInfo(dir: string): Promise<GitInfo> {
     commitsLast7Days: recent,
     lastActivity: latest([lastCommit?.date ?? null, changes.newestMtime]),
   };
+  headHashes.set(result, head);
+  return result;
 }
 
 function parseLastCommit(out: string): LastCommit | null {

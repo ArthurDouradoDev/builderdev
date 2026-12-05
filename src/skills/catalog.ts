@@ -34,7 +34,7 @@ export function readCatalog(root: string, configDir: string) {
     let bytes = 0; try { bytes = statSync(path).size; } catch { /* arquivo removido */ }
     const legacyType = !unique && typeof meta[legacy] === 'string' && SKILL_TYPES.includes(meta[legacy] as SkillType) ? meta[legacy] as SkillType : null;
     const legacyDisabled = !unique && disabled.includes(legacy);
-    return { ...skill, key, type, suggestion, role, bytes, legacyType, legacyDisabled, active: !disabled.includes(key) && !disabled.includes(legacy) };
+    return { ...skill, key, type, suggestion, role, bytes, legacyType, typeExplicit: Object.hasOwn(meta, key), legacyDisabled, active: !disabled.includes(key) && !disabled.includes(legacy) };
   });
 }
 

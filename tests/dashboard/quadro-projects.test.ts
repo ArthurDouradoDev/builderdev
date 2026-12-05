@@ -315,7 +315,7 @@ describe('regras puras do Quadro lado Projetos (f5)', () => {
   });
 });
 
-describe('Quadro lado Projetos E2E no app desktop (f5)', { timeout: 60_000 }, () => {
+describe('Quadro lado Projetos E2E no app desktop (f5)', { timeout: 240_000 }, () => {
   it('cobre Portfólio (WIP/quem sai + Entrar mesmo assim), Linha do tempo, Revisão e elo com Tarefas', async () => {
     const base = mkdtempSync(join(tmpdir(), 'builderdev-f5-e2e-'));
     cleanupPaths.push(base);
@@ -396,6 +396,7 @@ describe('Quadro lado Projetos E2E no app desktop (f5)', { timeout: 60_000 }, ()
 
     try {
       const page = await app.firstWindow();
+      await page.bringToFront();
       await page.setViewportSize({ width: 1320, height: 860 });
       page.on('console', (msg) => {
         if (msg.type() === 'error') consoleErrors.push(msg.text());

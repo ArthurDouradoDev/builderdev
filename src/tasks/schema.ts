@@ -127,13 +127,13 @@ export class TaskValidationError extends ProjectError {
 /** Caminho de tarefa (`.md` dentro de `tasks/`, exceto `index.md`). */
 export function isTaskPath(filePath: string): boolean {
   const resolved = resolve(filePath);
-  return filePath.endsWith('.md') && basename(resolved) !== TASK_INDEX_FILE && basename(dirname(resolved)) === 'tasks';
+  return filePath.endsWith('.md') && basename(resolved) !== TASK_INDEX_FILE && basename(dirname(resolved)) === 'tasks' && basename(dirname(dirname(resolved))) === '.dev';
 }
 
 /** Caminho do índice gerado `.dev/tasks/index.md`. */
 export function isTaskIndexPath(filePath: string): boolean {
   const resolved = resolve(filePath);
-  return basename(resolved) === TASK_INDEX_FILE && basename(dirname(resolved)) === 'tasks';
+  return basename(resolved) === TASK_INDEX_FILE && basename(dirname(resolved)) === 'tasks' && basename(dirname(dirname(resolved))) === '.dev';
 }
 
 /** Gera slug seguro a partir de um título livre. */
@@ -168,7 +168,7 @@ export function isValidTaskUpdated(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
   if (planDate(trimmed) !== null) return true;
-  return ISO_TS_RE.test(trimmed) && !Number.isNaN(Date.parse(trimmed));
+  return ISO_TS_RE.test(trimmed) && planDate(trimmed.slice(0, 10)) !== null && !Number.isNaN(Date.parse(trimmed));
 }
 
 function normalizeUpdated(value: unknown): string | undefined {

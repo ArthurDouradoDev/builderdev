@@ -22,7 +22,7 @@ export function validateTargetPath(targetPath: unknown): string {
   if (typeof targetPath !== 'string') throw new Error('caminho inválido: esperado texto');
   const trimmed = targetPath.trim();
   if (!trimmed || trimmed.includes('\0')) throw new Error('caminho inválido');
-  if (!isAbsolute(trimmed)) throw new Error('caminho precisa ser absoluto');
+  if (!isAbsolute(trimmed) || (process.platform === 'win32' && !/^[A-Za-z]:[\\/]/.test(trimmed))) throw new Error('caminho precisa ser absoluto');
   const resolved = resolve(trimmed);
   if (!existsSync(resolved)) throw new Error(`caminho não encontrado: ${resolved}`);
   return resolved;

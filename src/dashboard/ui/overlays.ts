@@ -1,3 +1,4 @@
+import { positionOverlay } from './position';
 import { h } from './dom';
 import { createIcon } from './icons';
 
@@ -54,17 +55,20 @@ let askState: {
   onCancel?: () => void;
 } | null = null;
 let lastFocusedBeforeOverlay: HTMLElement | null = null;
+let lastFocusedBeforeAsk: HTMLElement | null = null;
 
-function rememberFocus(): void {
+export function rememberFocus(): void {
   const active = document.activeElement;
   if (active instanceof HTMLElement) lastFocusedBeforeOverlay = active;
 }
 
 function restoreFocus(): void {
-  if (lastFocusedBeforeOverlay && lastFocusedBeforeOverlay.isConnected) {
-    lastFocusedBeforeOverlay.focus();
-  }
+  const target = lastFocusedBeforeOverlay;
   lastFocusedBeforeOverlay = null;
+  setTimeout(() => {
+    if (target?.isConnected && target.getClientRects().length && !target.closest('[inert]')) target.focus();
+    else byId('pal-btn')?.focus();
+  }, 0);
 }
 
 /** Exibe mensagem temporária no rodapé da Torre. */
@@ -142,8 +146,7 @@ export function openContextMenu(anchor: HTMLElement, items: ContextMenuItem[]): 
   if (top + menu.offsetHeight > r.height - 8) {
     top = Math.max(8, a.top - r.top - menu.offsetHeight - 4);
   }
-  menu.style.left = `${Math.max(8, left)}px`;
-  menu.style.top = `${Math.max(8, top)}px`;
+  positionOverlay('cmenu', Math.max(8, left), Math.max(8, top));
 }
 
 /** Abre a gaveta lateral unificada. */
@@ -181,7 +184,7 @@ export function openDrawer(opts: DrawerOptions): void {
 
   drawerCloseHook = opts.onClose ?? null;
   app.classList.add('drawer-open');
-  closeBtn.focus();
+  setTimeout(() => closeBtn.focus(), 0);
 }
 
 /** Fecha a gaveta lateral se estiver aberta. */
@@ -206,8 +209,8 @@ export function showAsk(opts: AskOptions): void {
   const cancelBtn = byId<HTMLButtonElement>('ask-cancel');
   if (!app || !box || !title || !body || !input || !okBtn) return;
 
-  closeOverlays();
-  rememberFocus();
+  if (!app.classList.contains('drawer-open')) closeOverlays();
+  lastFocusedBeforeAsk = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   title.textContent = opts.title;
   body.textContent = opts.body;
@@ -227,6 +230,21 @@ export function showAsk(opts: AskOptions): void {
   setTimeout(() => {
     (opts.input ? input : okBtn).focus();
   }, 20);
+}
+
+export function closeAsk(): void {
+  const app = appEl();
+  if (!app?.classList.contains('ask-open')) return;
+  app.classList.remove('ask-open');
+  const cancel = askState?.onCancel;
+  askState = null;
+  const target = lastFocusedBeforeAsk;
+  lastFocusedBeforeAsk = null;
+  setTimeout(() => {
+    if (target?.isConnected) target.focus();
+    else (byId('drawer')?.querySelector<HTMLElement>('button') ?? byId('act-btn'))?.focus();
+  }, 0);
+  cancel?.();
 }
 
 export function closeCaptureModal(): void {
@@ -265,11 +283,28 @@ export function closeOverlays(): void {
     askState = null;
     cancel?.();
   }
+  lastFocusedBeforeAsk = null;
   if (hadAny) restoreFocus();
 }
 
 /** Inicializa listeners compartilhados dos overlays (`scrim`, `ask`, fechamento por clique fora). */
 export function initOverlays(): void {
+  const app = appEl();
+  if (app) {
+    const syncInert = () => {
+      const active = app.classList.contains('onb-open') ? 'onb' : app.classList.contains('ask-open') ? 'ask' : app.classList.contains('cap-open') ? 'capture-modal' : app.classList.contains('pal-open') ? 'palette' : app.classList.contains('drawer-open') ? 'drawer' : null;
+      const overlays = new Set(['onb', 'ask', 'capture-modal', 'palette', 'drawer']);
+      for (const child of Array.from(app.children)) {
+        if (!(child instanceof HTMLElement)) continue;
+        const isOverlay = overlays.has(child.id);
+        if (isOverlay) child.inert = child.id !== active;
+        else if (child.id === 'activity') child.inert = active !== null || !app.classList.contains('act-open');
+        else if (!child.classList.contains('scrim')) child.inert = active !== null;
+      }
+    };
+    new MutationObserver(syncInert).observe(app, { attributes: true, attributeFilter: ['class'] });
+    syncInert();
+  }
   document.addEventListener('click', (ev) => {
     const target = ev.target as HTMLElement | null;
     if (!target) return;
@@ -303,7 +338,12 @@ export function initOverlays(): void {
       const current = askState;
       askState = null;
       app?.classList.remove('ask-open');
-      restoreFocus();
+      const target = lastFocusedBeforeAsk;
+      lastFocusedBeforeAsk = null;
+      setTimeout(() => {
+        if (target?.isConnected) target.focus();
+        else (byId('drawer')?.querySelector<HTMLElement>('button') ?? byId('act-btn'))?.focus();
+      }, 0);
       if (choice === 'yes') {
         void current.onConfirm(reason);
       } else {
@@ -315,6 +355,18 @@ export function initOverlays(): void {
   document.addEventListener('keydown', (ev) => {
     const app = appEl();
     if (!app) return;
+    if (ev.key === 'Tab') {
+      const selector = app.classList.contains('onb-open') ? '#onb' : app.classList.contains('ask-open') ? '#ask' : app.classList.contains('cap-open') ? '#capture-modal' : app.classList.contains('pal-open') ? '#palette' : app.classList.contains('drawer-open') ? '#drawer' : null;
+      const dialog = selector ? byId(selector.slice(1)) : null;
+      if (dialog) {
+        const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter((el) => el.getClientRects().length > 0);
+        const index = items.indexOf(document.activeElement as HTMLElement);
+        if (!items.length) { ev.preventDefault(); dialog.focus(); }
+        else if (index < 0 || (ev.shiftKey && index === 0) || (!ev.shiftKey && index === items.length - 1)) {
+          ev.preventDefault(); (ev.shiftKey ? items[items.length - 1] : items[0])!.focus();
+        }
+      }
+    }
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter' && app.classList.contains('ask-open')) {
       ev.preventDefault();
       byId<HTMLButtonElement>('ask-ok')?.click();

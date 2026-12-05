@@ -163,7 +163,7 @@ function findHeadings(lines: string[], startIndex: number): Heading[] {
       continue;
     }
     const m = HEADING.exec(line);
-    if (m?.[1]) headings.push({ level: m[1].length, text: (m[2] ?? '').trim(), line: i + 1 });
+    if (m?.[1]) headings.push({ level: m[1].length, text: (m[2] ?? '').trim().replace(/\\#/g, '#'), line: i + 1 });
   }
   return headings;
 }

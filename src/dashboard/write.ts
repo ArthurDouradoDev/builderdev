@@ -584,7 +584,7 @@ async function writeTasksBatchRoute(rawName: string, body: unknown, ctx: WriteCo
     patch.status = 'descartada';
     touched = true;
   }
-  if (raw.archive === true || raw.discard === true) {
+  if (raw.archive === true || raw.discard === true || src.archive === true || src.discard === true) {
     patch.status = 'descartada';
     touched = true;
   }

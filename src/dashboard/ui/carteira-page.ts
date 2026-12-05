@@ -34,7 +34,7 @@ export function renderCarteiraView(host: HTMLElement, scan: Scan | null, tasks: 
     ),
   );
 
-  const search = h('input', { id: 'cart-q', type: 'search', placeholder: 'Buscar por projeto ou plano', 'aria-label': 'Buscar projeto ou plano', value: query });
+  const search = h('input', { id: 'cart-q', type: 'search', placeholder: 'Buscar projetos ou planos', 'aria-label': 'Buscar projeto ou plano', value: query });
   const result = h('div', { class: 'inventory' });
   const filters = h('div', { class: 'inventory-filters', role: 'group', 'aria-label': 'Filtrar projetos' });
   const bridge = desktopBridge();

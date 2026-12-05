@@ -157,7 +157,14 @@ if (gotSingleInstanceLock) {
   };
 
   const registerIpcHandlers = (configDir: string): void => {
-    ipcMain.handle('desktop:pick-folder', async () => {
+    const assertSender = (event: Electron.IpcMainInvokeEvent): void => {
+      if (!mainWindow || mainWindow.isDestroyed() || !server || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error('origem IPC não autorizada');
+      try {
+        if (new URL(event.senderFrame.url).origin !== new URL(server.url).origin) throw new Error('origem IPC não autorizada');
+      } catch { throw new Error('origem IPC não autorizada'); }
+    };
+    ipcMain.handle('desktop:pick-folder', async (event) => {
+      assertSender(event);
       const current = readUserConfig(configDir);
       const defaultPath = existsSync(current.rootDir) ? current.rootDir : undefined;
       const options: Electron.OpenDialogOptions = {
@@ -171,7 +178,8 @@ if (gotSingleInstanceLock) {
       return result.canceled || !result.filePaths.length ? null : result.filePaths[0]!;
     });
 
-    ipcMain.handle('desktop:show-in-explorer', async (_event, targetPath: unknown) => {
+    ipcMain.handle('desktop:show-in-explorer', async (event, targetPath: unknown) => {
+      assertSender(event);
       try {
         const resolved = validateTargetPath(targetPath);
         const spec = buildExplorerSpec(resolved);
@@ -185,7 +193,8 @@ if (gotSingleInstanceLock) {
       }
     });
 
-    ipcMain.handle('desktop:open-in-editor', async (_event, targetPath: unknown, editor?: unknown) => {
+    ipcMain.handle('desktop:open-in-editor', async (event, targetPath: unknown, editor?: unknown) => {
+      assertSender(event);
       try {
         const resolved = validateTargetPath(targetPath);
         let chosen: EditorKind;
@@ -203,7 +212,8 @@ if (gotSingleInstanceLock) {
       }
     });
 
-    ipcMain.handle('desktop:open-in-terminal', async (_event, targetPath: unknown, terminal?: unknown) => {
+    ipcMain.handle('desktop:open-in-terminal', async (event, targetPath: unknown, terminal?: unknown) => {
+      assertSender(event);
       try {
         const resolved = validateTargetPath(targetPath);
         let chosen: TerminalKind;
@@ -221,16 +231,20 @@ if (gotSingleInstanceLock) {
       }
     });
 
-    ipcMain.handle('desktop:app-info', () => ({
+    ipcMain.handle('desktop:app-info', (event) => {
+      assertSender(event);
+      return ({
       name: app.getName(),
       version: app.getVersion(),
       electron: process.versions.electron,
       platform: process.platform,
       isPackaged: app.isPackaged,
       configDir,
-    }));
+      });
+    });
 
-    ipcMain.handle('desktop:set-auto-launch', (_event, enabled: unknown) => {
+    ipcMain.handle('desktop:set-auto-launch', (event, enabled: unknown) => {
+      assertSender(event);
       if (typeof enabled !== 'boolean') throw new Error('enabled deve ser booleano');
       const updated = updateUserConfig({ openAtLogin: enabled }, configDir);
       applyAutoLaunchSetting(updated.openAtLogin);
@@ -277,9 +291,18 @@ if (gotSingleInstanceLock) {
     let seenKeys = new Set<string>();
     let seededInitialDeliveries = false;
     let polling = false;
+    let pollAgain = false;
+    let pollScheduled = false;
+    let closeAfterPoll = false;
+    const schedulePoll = (): void => {
+      if (pollScheduled || isQuitting) return;
+      pollScheduled = true;
+      setTimeout(() => { pollScheduled = false; void pollStatus(false); }, 0);
+    };
 
     const pollStatus = async (notifyNew: boolean): Promise<void> => {
-      if (!server || polling || isQuitting) return;
+      if (!server || isQuitting) return;
+      if (polling) { pollAgain = true; return; }
       polling = true;
       try {
         const scan = await server.scan();
@@ -311,6 +334,13 @@ if (gotSingleInstanceLock) {
         // Falha pontual de varredura não derruba o polling nem o app.
       } finally {
         polling = false;
+        if (pollAgain && !isQuitting) {
+          pollAgain = false;
+          schedulePoll();
+        } else if (closeAfterPoll && !isQuitting) {
+          closeAfterPoll = false;
+          if (!shouldHideOnClose()) mainWindow?.close();
+        }
       }
     };
 
@@ -322,10 +352,10 @@ if (gotSingleInstanceLock) {
       onConfigChange(updated) {
         applyAutoLaunchSetting(updated.openAtLogin);
         tray?.update(awaitingCount, updated.openAtLogin);
-        void pollStatus(false);
+        schedulePoll();
       },
       onWrite() {
-        void pollStatus(false);
+        schedulePoll();
       },
     });
 
@@ -373,7 +403,15 @@ if (gotSingleInstanceLock) {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
     });
 
+    mainWindow.on('show', () => { closeAfterPoll = false; });
+
     mainWindow.on('close', (event) => {
+      if (!isQuitting && (polling || pollAgain || pollScheduled)) {
+        event.preventDefault();
+        closeAfterPoll = true;
+        mainWindow?.hide();
+        return;
+      }
       if (!isQuitting && shouldHideOnClose()) {
         event.preventDefault();
         mainWindow?.hide();

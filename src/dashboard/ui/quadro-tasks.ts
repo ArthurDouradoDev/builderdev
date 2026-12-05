@@ -291,6 +291,7 @@ function openTaskCardMenu(anchor: HTMLElement, task: TaskRecord, ctx: QuadroRend
         void promoteTaskApi(task.project, task.id)
           .then(async (res) => {
             await ctx.onMutated();
+            await ctx.onProjectsMutated();
             showToast(`Tarefa promovida para .dev/plans/${res.planId}.md`);
             ctx.onNavigate({ view: 'plan', name: task.project, plan: res.planId, phase: null });
           })
@@ -534,6 +535,8 @@ function renderTaskCard(t: TaskRecord, ctx: QuadroRenderContext): HTMLElement {
     {
       class: `tc${paused ? ' dim' : ''}`,
       draggable: 'true',
+      tabindex: '0',
+      'aria-label': `Abrir tarefa ${t.title}`,
       'data-card': t.id,
       'data-project': t.project,
     },
@@ -554,6 +557,9 @@ function renderTaskCard(t: TaskRecord, ctx: QuadroRenderContext): HTMLElement {
 }
 
 function attachCardInteractions(card: HTMLElement, t: TaskRecord, ctx: QuadroRenderContext): void {
+  card.addEventListener('keydown', (ev) => {
+    if (ev.target === card && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ctx.onOpenTask(t); }
+  });
   card.addEventListener('click', (ev) => {
     if ((ev.target as HTMLElement | null)?.closest('button, input, select, form')) return;
     ctx.onOpenTask(t);
@@ -743,7 +749,7 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
     { q: 1, name: 'Fazer agora', sub: 'urgente e importante', cls: 'q1 b-r b-b' },
     { q: 2, name: 'Agendar', sub: 'importante, sem pressa', cls: 'b-b' },
     { q: 3, name: 'Delegar', sub: 'urgente, pouco importante', cls: 'b-r' },
-    { q: 4, name: 'Reavaliar', sub: 'nem urgente nem importante', cls: '' },
+    { q: 4, name: 'Descartar ou adiar', sub: 'nem urgente nem importante', cls: '' },
   ];
 
   const makeQuadrant = (spec: (typeof quads)[number]): HTMLElement => {
@@ -1119,11 +1125,14 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
 
       const titleCell = h(
         'td',
-        { class: 't', 'data-card': t.id, 'data-project': t.project },
+        { class: 't', tabindex: '0', role: 'button', 'aria-label': `Abrir tarefa ${t.title}`, 'data-card': t.id, 'data-project': t.project },
         h('b', {}, t.title),
         h('small', {}, `${t.project}${t.plan ? ` · plano ${t.plan}` : ''}`),
       );
       titleCell.addEventListener('click', () => ctx.onOpenTask(t));
+      titleCell.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ctx.onOpenTask(t); }
+      });
 
       const ownerSel = h(
         'select',
@@ -1224,6 +1233,9 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
   const { host, state } = ctx;
   const isProjectsSide = state.side === 'projetos';
   host.classList.toggle('side-proj', isProjectsSide);
+  const breadcrumb = document.getElementById('crumb');
+  if (breadcrumb && isProjectsSide) breadcrumb.replaceChildren(h('span', {}, 'Quadro'), h('span', { 'aria-hidden': 'true' }, '/'), h('b', { 'aria-current': 'page' }, 'Projetos'));
+  else if (breadcrumb) breadcrumb.replaceChildren(h('b', { 'aria-current': 'page' }, 'Quadro'));
 
   const wipLimit = ctx.wipLimit ?? DEFAULT_WIP_LIMIT;
   const projectsCtx: ProjectsSideContext = {
@@ -1377,7 +1389,7 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     id: 'q-search',
     type: 'search',
     value: state.search,
-    placeholder: isProjectsSide ? 'Filtrar projetos, planos ou marcos' : 'Filtrar tarefas ou skills',
+    placeholder: isProjectsSide ? 'Filtrar projetos ou planos' : 'Filtrar tarefas ou skills',
     'aria-label': isProjectsSide ? 'Filtrar projetos' : 'Filtrar tarefas',
     autocomplete: 'off',
     spellcheck: false,

@@ -46,5 +46,3 @@ it('atualiza a memória ao voltar à visão depois de uma alteração externa', 
     rmSync(base, { recursive: true, force: true });
   }
 });
-
-

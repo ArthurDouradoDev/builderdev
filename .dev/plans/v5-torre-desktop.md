@@ -186,6 +186,8 @@ O painel atual do BuilderDev (`builderdev dashboard`) exibe projetos e planos em
 - O servidor HTTP do painel expõe as novas rotas (`/api/tasks`, `/api/projects/<p>/tasks/...`, `/api/projects/<p>/meta`, `/api/config`, `/api/memory`, `/api/agents`, `/api/capabilities`) sob a mesma proteção (`127.0.0.1`, `Host`, `Origin`, `x-builderdev-token`, fila serial e `assertHuman`).
 - Tipo de skill (`fluxo | portao | especialidade | sem`) e flag `autoAllowed` ficam em índice local do BuilderDev (`.dev/.local/skills-meta.json` ou config do usuário), nunca alterando `SKILL.md`.
 - Descoberta de MCPs lê `.mcp.json` dos projetos e `~/.claude.json` apenas em leitura, redigindo valores de variáveis de ambiente (`env`) para não vazar segredos.
+- A estimativa de custos usa preços padrão da Claude API com override local, distinguindo preço indisponível de zero. Criação de cache sem duração registrada usa a tarifa de cinco minutos.
+- O catálogo usa identificadores estáveis de instalação. Um identificador legado de desativação ambíguo mantém as candidatas desativadas até que o usuário confirme a associação. A associação de tipo também é explícita e preserva classificações próprias.
 - A versão sobe para `0.4.0` uma única vez, na `f8` (`package.json` e `.claude-plugin/plugin.json`).
 
 ## Restrições herdadas
@@ -414,6 +416,13 @@ Entregar as telas Agentes (opção B + subpágina Tokens e custos) com dados rea
 
 - (auto) Comparação Playwright de `agentes`, `agentes&ag=costs`, `capacidades`, `capacidades&cap=mcps` e `capacidades&cap=projeto` nos dois temas.
 - (humano) Verificar ausência de segredos na aba MCPs e dica "chega na Fase 2" nos botões de delegação.
+
+### Resumo de passagem
+
+- **Estado do código (commits `92ab0b1`, `8f125bd`, `e8882ea`, `59f1030`, `0dc4e50`):** Agentes mostra sessões registradas e consumos por modelo, com Tokens e custos e preços locais editáveis em Configurações. Capacidades reúne Skills por tipo/origem, MCPs redigidos e ações por projeto, com promoção confirmada. O catálogo identifica instalações por chave estável e separa escopo compartilhado de seleção e edição por projeto.
+- **Decisões e armadilhas:** Custos usam tarifa padrão da Claude API e assumem cache de cinco minutos quando não há duração registrada. Preço indisponível e zero são distintos. A abertura vem de um histórico real, e o peso das ferramentas MCP depende de metadados locais. O catálogo preserva desativação quando uma chave legada coincide com múltiplas instalações e oferece associação explícita por projeto. Tipo e desativação são resolvidos separadamente em seus arquivos, sem alterar `SKILL.md`.
+- **Detalhes QA registrados:** Última integral do Construtor com 858 aprovados e um pulado em 88 arquivos, seguida pelo smoke isolado do QA com oito aprovados. Ausência de segredo fictício confirmada na API, no DOM e nos logs. QA liberou a fase após uma rodada adicional autorizada pelo humano. Ficaram para polimento a ação de associação de tipo já classificado (409 genérico), o placeholder cortado na busca de Skills e os controles de período e agrupamento da subpágina de custos.
+- **Arquivos-chave:** `src/stats/transcripts.ts`, `src/stats/costs.ts`, `src/skills/mcps.ts`, `src/skills/catalog.ts`, `src/dashboard/server.ts`, `src/dashboard/write.ts`, `src/dashboard/ui/agentes-page.ts`, `src/dashboard/ui/capacidades-page.ts`, `tests/dashboard/f7-*.test.ts`.
 
 ## f8 · Fechamento de acessibilidade, desempenho, README e versão 0.4.0
 

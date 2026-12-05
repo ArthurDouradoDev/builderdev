@@ -7,7 +7,7 @@ import {
   createTaskApi,
 } from './api';
 import { h } from './dom';
-import { closeCaptureModal, closeOverlays, showToast } from './overlays';
+import { closeCaptureModal, closeOverlays, rememberFocus, showToast } from './overlays';
 
 export interface CaptureContext {
   projects: Project[];
@@ -33,6 +33,7 @@ export function openCaptureModal(projects: Project[], defaultProject?: string): 
   if (!app || !title || !desc || !proj) return;
 
   closeOverlays();
+  rememberFocus();
 
   const bdProjects = projects.filter((p) => p.kind === 'builderdev');
   if (bdProjects.length) {

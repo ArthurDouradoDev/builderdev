@@ -116,11 +116,17 @@ export class ApiError extends Error {
 }
 
 const TIMEOUT_MS = 30_000;
+const SCAN_TIMEOUT_MS = 180_000;
 
-async function getJson<T>(path: string): Promise<T> {
+function scanSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(SCAN_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetch(path, { cache: 'no-store', signal: signal ?? AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
     throw new ApiError(`sem resposta do servidor: ${(err as Error).message}`);
   }
@@ -161,8 +167,8 @@ export async function savePricing(pricing: UserConfig['pricing']): Promise<Confi
 }
 
 /** Varredura atual da raiz, feita pelo servidor no momento do pedido. */
-export function fetchProjects(): Promise<Scan> {
-  return getJson<Scan>('/api/projects');
+export function fetchProjects(signal?: AbortSignal): Promise<Scan> {
+  return getJson<Scan>('/api/projects', scanSignal(signal));
 }
 
 /** Card do projeto e os planos dele, do mais recente ao mais antigo. */
@@ -233,9 +239,9 @@ export function commitMeta(name: string, plan: string): Promise<{ hash: string }
 const projectTasksPath = (project: string) => `/api/projects/${encodeURIComponent(project)}/tasks`;
 
 /** Lista tarefas de todos os projetos BuilderDev ou de um projeto específico. */
-export function fetchTasks(project?: string): Promise<{ tasks: TaskRecord[] }> {
+export function fetchTasks(project?: string, signal?: AbortSignal): Promise<{ tasks: TaskRecord[] }> {
   const query = project ? `?project=${encodeURIComponent(project)}` : '';
-  return getJson<{ tasks: TaskRecord[] }>(`/api/tasks${query}`);
+  return getJson<{ tasks: TaskRecord[] }>(`/api/tasks${query}`, signal ? scanSignal(signal) : undefined);
 }
 
 /** Cria uma nova tarefa em `.dev/tasks/<slug>.md`. */

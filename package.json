@@ -1,6 +1,6 @@
 {
   "name": "builderdev",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Planos por fases com status derivado do git, memória com índice gerado e hooks para o Claude Code.",
   "private": true,
   "type": "module",

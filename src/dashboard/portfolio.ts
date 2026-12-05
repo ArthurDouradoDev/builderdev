@@ -15,7 +15,8 @@ export type ProjectHealthKind =
   | 'parado'
   | 'limite'
   | 'prazo'
-  | 'semmeta';
+  | 'semmeta'
+  | 'semhistorico';
 
 export type ProjectHealthTone = 'ok' | 'r' | 'w' | '';
 
@@ -134,6 +135,9 @@ export function deriveProjectHealth({
   }
   if (delta !== null && delta < 0) {
     return { kind: 'prazo', label: 'No prazo', tone: 'ok', days: delta };
+  }
+  if (plan && !plan.error && plan.target && planDate(plan.target)) {
+    return { kind: 'semhistorico', label: 'Meta definida · sem histórico', tone: '', days: null };
   }
   return { kind: 'semmeta', label: 'Sem meta', tone: '', days: null };
 }

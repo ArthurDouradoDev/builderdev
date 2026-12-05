@@ -80,6 +80,27 @@ describe('findTranscriptDirs', () => {
   });
 });
 
+describe('cache de transcrições', () => {
+  it('rele arquivo alterado e não devolve objetos mutáveis do cache', () => {
+    const file = join(tmp, 'sessao.jsonl');
+    cpSync(fixture('sessao-basica'), file);
+    const first = readSession(file)!;
+    const opening = first.openingTokens;
+    first.openingTokens = -1;
+    expect(readSession(file)!.openingTokens).toBe(opening);
+    writeFileSync(file, '');
+    expect(readSession(file)).toBeNull();
+  });
+  it('atualiza a associação por cwd quando o histórico sem slug muda', () => {
+    const dir = join(projectsDir, 'renomeado'); mkdirSync(dir);
+    const file = join(dir, 'a.jsonl');
+    writeFileSync(file, sessionRecord(project));
+    expect(findTranscriptDirs(project, projectsDir)).toEqual([dir]);
+    writeFileSync(file, sessionRecord(join(tmp, 'outra-pasta')));
+    expect(findTranscriptDirs(project, projectsDir)).toEqual([]);
+  });
+});
+
 describe('readSession', () => {
   it('soma input, cache lido e cache criado da primeira resposta e conta as tool calls até a primeira edição', () => {
     const s = readSession(fixture('sessao-basica'));

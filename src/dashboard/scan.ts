@@ -5,7 +5,7 @@ import { type NextPhase, compareNext } from '../plan/next';
 import type { ProjectMeta } from '../project-meta';
 import { type Alert, alertsFor } from './alerts';
 import { type AwaitingPhase, type BuilderdevInfo, builderdevInfo } from './builderdev';
-import { type GitInfo, gitInfo, latest, mtimeOf } from './git-info';
+import { type GitInfo, gitHeadOf, gitInfo, latest, mtimeOf } from './git-info';
 import { deriveProjectHealth, type ProjectAppetite, type ProjectHealth } from './portfolio';
 
 /** Projetos lidos ao mesmo tempo: cada um dispara ~5 processos git. */
@@ -133,10 +133,8 @@ async function readProject(path: string, name: string, now: Date): Promise<Proje
   const kind = classify(path);
   const base = { name, path, kind };
   try {
-    const [git, builderdev] = await Promise.all([
-      kind === 'sem-git' ? null : gitInfo(path),
-      kind === 'builderdev' ? Promise.resolve().then(() => builderdevInfo(path, now)) : null,
-    ]);
+    const git = kind === 'sem-git' ? null : await gitInfo(path);
+    const builderdev = kind === 'builderdev' ? builderdevInfo(path, now, git ? gitHeadOf(git) : null) : null;
     const lastActivity = git ? git.lastActivity : await newestEntry(path);
     const enrichedBd =
       builderdev && builderdev.meta

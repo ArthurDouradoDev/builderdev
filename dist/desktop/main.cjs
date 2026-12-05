@@ -7456,7 +7456,7 @@ function findHeadings(lines, startIndex) {
       continue;
     }
     const m = HEADING.exec(line);
-    if (m?.[1]) headings.push({ level: m[1].length, text: (m[2] ?? "").trim(), line: i + 1 });
+    if (m?.[1]) headings.push({ level: m[1].length, text: (m[2] ?? "").trim().replace(/\\#/g, "#"), line: i + 1 });
   }
   return headings;
 }
@@ -7588,7 +7588,7 @@ function git(args, cwd) {
   }
 }
 function gitAsync(args, cwd, env) {
-  return new Promise((resolve12, reject) => {
+  return new Promise((resolve13, reject) => {
     (0, import_node_child_process.execFile)(
       "git",
       args,
@@ -7601,7 +7601,7 @@ function gitAsync(args, cwd, env) {
         env: env && { ...process.env, ...env }
       },
       (err, stdout, stderr) => {
-        if (!err) return resolve12(stdout);
+        if (!err) return resolve13(stdout);
         const reason = err.killed ? `tempo esgotado (${GIT_ASYNC_TIMEOUT_MS / 1e3} s)` : gitReason({ stderr, message: err.message });
         reject(new GitError(`git ${args[0]}: ${reason}`, args));
       }
@@ -7769,7 +7769,7 @@ var init_package = __esm({
   "package.json"() {
     package_default = {
       name: "builderdev",
-      version: "0.2.0",
+      version: "0.4.0",
       description: "Planos por fases com status derivado do git, mem\xF3ria com \xEDndice gerado e hooks para o Claude Code.",
       private: true,
       type: "module",
@@ -8294,7 +8294,7 @@ function readCatalog(root, configDir) {
     }
     const legacyType = !unique && typeof meta[legacy] === "string" && SKILL_TYPES.includes(meta[legacy]) ? meta[legacy] : null;
     const legacyDisabled = !unique && disabled.includes(legacy);
-    return { ...skill, key: key2, type, suggestion, role, bytes, legacyType, legacyDisabled, active: !disabled.includes(key2) && !disabled.includes(legacy) };
+    return { ...skill, key: key2, type, suggestion, role, bytes, legacyType, typeExplicit: Object.hasOwn(meta, key2), legacyDisabled, active: !disabled.includes(key2) && !disabled.includes(legacy) };
   });
 }
 function disabledSkillsDocument(root, key2, active, legacy) {
@@ -9094,7 +9094,7 @@ function isValidTaskUpdated(value) {
   if (typeof value !== "string") return false;
   const trimmed = value.trim();
   if (planDate(trimmed) !== null) return true;
-  return ISO_TS_RE.test(trimmed) && !Number.isNaN(Date.parse(trimmed));
+  return ISO_TS_RE.test(trimmed) && planDate(trimmed.slice(0, 10)) !== null && !Number.isNaN(Date.parse(trimmed));
 }
 function normalizeUpdated(value) {
   if (value === void 0 || value === null) return void 0;
@@ -9664,6 +9664,7 @@ function promoteTask(root, id, opts = {}) {
     throw new TaskValidationError("phaseTitle n\xE3o pode estar vazio");
   }
   const phaseTitle = (opts.phaseTitle ?? task.title).replace(/\s+/g, " ").trim();
+  if (task.module === "." || task.module === "..") throw new TaskValidationError("m\xF3dulo inv\xE1lido para promo\xE7\xE3o");
   const modulePath = task.module && /^[a-z0-9_.-]+$/i.test(task.module) ? `src/${task.module}/` : "src/";
   let files;
   if (opts.files !== void 0) {
@@ -9712,18 +9713,19 @@ function promoteTask(root, id, opts = {}) {
   const scopeBullets = bodyLines.filter((l) => l.trim() !== "").slice(0, 5);
   const scopeText = scopeBullets.length ? scopeBullets.map((l) => l.trim().startsWith("-") ? l.trim() : `- ${l.trim()}`).join("\n") : `- Implementar ${shortTitle} nos arquivos declarados em \`files\`.`;
   const yamlBlock = (0, import_yaml4.stringify)(frontmatterObj, { lineWidth: 0 }).replace(/\r?\n+$/, "");
+  const headingTitle = (title) => title.replace(/(^|\s)(#+)$/, (_match, space, hashes) => `${space}${hashes.replace(/#/g, "\\#")}`);
   const planSourceText = [
     "---",
     yamlBlock,
     "---",
     "",
-    `# ${shortTitle}`,
+    `# ${headingTitle(shortTitle)}`,
     "",
     "## Contexto",
     "",
     contextText,
     "",
-    `## f1 \xB7 ${phaseTitle}`,
+    `## f1 \xB7 ${headingTitle(phaseTitle)}`,
     "",
     "### Objetivo",
     "",
@@ -10208,6 +10210,9 @@ function deriveProjectHealth({
   if (delta !== null && delta < 0) {
     return { kind: "prazo", label: "No prazo", tone: "ok", days: delta };
   }
+  if (plan && !plan.error && plan.target && planDate(plan.target)) {
+    return { kind: "semhistorico", label: "Meta definida \xB7 sem hist\xF3rico", tone: "", days: null };
+  }
   return { kind: "semmeta", label: "Sem meta", tone: "", days: null };
 }
 function deriveProjectAppetite({
@@ -10233,11 +10238,12 @@ function deriveProjectAppetite({
 // src/dashboard/builderdev.ts
 var METRICS_TAIL_BYTES = 64 * 1024;
 var NEXT_PER_PROJECT = 3;
-function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
-  const log = readPlanLog(dir);
+function builderdevInfo(dir, now = /* @__PURE__ */ new Date(), head) {
+  const cachedHistory = head ? historyFor(dir, head) : null;
+  const log = cachedHistory ? { ...cachedHistory.log, approvalSince: readApprovalSince(dir) } : readPlanLog(dir);
   const { steps, dates } = log;
   const state = readState(dir);
-  const entries = listPlans(dir);
+  const entries = cachedPlans(dir);
   const statuses = entries.map((entry) => planStatusSafe(entry, log, state));
   const pacePlans = entries.map((entry, i) => pacePlan(entry, statuses[i]));
   const { pace } = readPace(dir, pacePlans, dates);
@@ -10309,7 +10315,7 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date()) {
     pace,
     awaiting,
     auditGaps,
-    lostTrailers: lostTrailers(dir, log),
+    lostTrailers: cachedHistory ? cachedHistory.lost : lostTrailers(dir, log),
     meta,
     health,
     appetite,
@@ -10348,10 +10354,84 @@ function activePhase(state, plans) {
     blockedBy: phase && phase.status !== "concluida" && phase.status !== "entregue" ? phase.blockedBy : []
   };
 }
+var cacheCounters = { plans: 0, lint: 0, history: 0 };
+var historyCache = /* @__PURE__ */ new Map();
+function historyStamp(root, head) {
+  if (["GIT_REPLACE_REF_BASE", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_OBJECT_DIRECTORY", "GIT_GRAFT_FILE", "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_CONFIG"].some((key2) => process.env[key2])) return null;
+  try {
+    const dotgit = (0, import_node_path15.join)(root, ".git");
+    const gitdir = (0, import_node_fs16.statSync)(dotgit).isDirectory() ? dotgit : (0, import_node_path15.resolve)(root, (0, import_node_fs16.readFileSync)(dotgit, "utf8").trim().replace(/^gitdir:\s*/i, ""));
+    const commonFile = (0, import_node_path15.join)(gitdir, "commondir");
+    const common = (0, import_node_fs16.existsSync)(commonFile) ? (0, import_node_path15.resolve)(gitdir, (0, import_node_fs16.readFileSync)(commonFile, "utf8").trim()) : gitdir;
+    const stamps = [];
+    const add = (path) => {
+      if (!(0, import_node_fs16.existsSync)(path)) {
+        stamps.push([path, "missing"]);
+        return;
+      }
+      const st = (0, import_node_fs16.statSync)(path);
+      stamps.push([path, `${st.mtimeMs}:${st.ctimeMs}:${st.size}`]);
+      if (st.isDirectory()) for (const name of (0, import_node_fs16.readdirSync)(path).sort()) add((0, import_node_path15.join)(path, name));
+    };
+    for (const path of [(0, import_node_path15.join)(gitdir, "HEAD"), (0, import_node_path15.join)(gitdir, "shallow"), (0, import_node_path15.join)(common, "shallow"), (0, import_node_path15.join)(common, "info", "grafts"), (0, import_node_path15.join)(common, "packed-refs"), (0, import_node_path15.join)(common, "refs", "replace")]) add(path);
+    return JSON.stringify([head, gitdir, common, stamps]);
+  } catch {
+    return null;
+  }
+}
+function historyFor(root, head) {
+  const stamp = historyStamp(root, head);
+  if (!stamp) return null;
+  const cached = historyCache.get(root);
+  if (cached?.stamp === stamp) {
+    cacheCounters.history++;
+    return cached;
+  }
+  const log = readPlanLog(root);
+  const lost = lostTrailers(root, log);
+  const value = { stamp, log, lost };
+  if (historyCache.size >= 256) historyCache.delete(historyCache.keys().next().value);
+  historyCache.set(root, value);
+  return value;
+}
+var plansCache = /* @__PURE__ */ new Map();
+var lintCache = /* @__PURE__ */ new Map();
+function fileSignature(file) {
+  const st = (0, import_node_fs16.statSync)(file);
+  return `${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
+}
+function cachedPlans(root) {
+  const directory = (0, import_node_path15.join)(root, ".dev", "plans");
+  try {
+    const signature = JSON.stringify((0, import_node_fs16.readdirSync)(directory).filter((name) => name.endsWith(".md")).sort().map((name) => [name, fileSignature((0, import_node_path15.join)(directory, name))]));
+    const cached = plansCache.get(root);
+    if (cached?.signature === signature) {
+      cacheCounters.plans++;
+      return cached.entries;
+    }
+    const entries = listPlans(root);
+    if (plansCache.size >= 256) plansCache.delete(plansCache.keys().next().value);
+    plansCache.set(root, { signature, entries });
+    return entries;
+  } catch {
+    plansCache.delete(root);
+    return listPlans(root);
+  }
+}
 function countLintErrors(file) {
   try {
-    return lintPlanFile(file).filter((p) => p.severity === "erro").length;
+    const signature = fileSignature(file);
+    const cached = lintCache.get(file);
+    if (cached?.signature === signature) {
+      cacheCounters.lint++;
+      return cached.count;
+    }
+    const count = lintPlanFile(file).filter((p) => p.severity === "erro").length;
+    if (lintCache.size >= 2048) lintCache.delete(lintCache.keys().next().value);
+    lintCache.set(file, { signature, count });
+    return count;
   } catch {
+    lintCache.delete(file);
     return 1;
   }
 }
@@ -10428,7 +10508,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
   const { forecast: forecast2, deadline } = outlook(pacePlans[plans.indexOf(entry)], pace, state, now);
   const durationOf = new Map(durations.filter((d) => d.plan === entry.id).map((d) => [d.phase, d.days]));
   const yaml = new Map(planPhases(plan).map((p) => [p.id, p.yaml.data]));
-  const resolve12 = (md) => md === null ? null : resolveLinks(md, import_node_path16.posix.dirname(entry.path));
+  const resolve13 = (md) => md === null ? null : resolveLinks(md, import_node_path16.posix.dirname(entry.path));
   const known = new Set(status.phases.map((p) => p.id));
   const orphanRefs = [...steps.keys()].filter((ref) => ref.startsWith(`${entry.id}/`) && !known.has(ref.slice(entry.id.length + 1))).sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
   const hashes = [...status.phases.flatMap((p) => [...p.commits, ...p.approvals]), ...orphanRefs.flatMap((ref) => steps.get(ref))];
@@ -10436,7 +10516,7 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
   const refs = (list) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: "", date: "" });
   const notes = notesFor(dir, status.phases.filter(isDelivered).flatMap((p) => p.commits));
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
-  const planSection = (name) => resolve12(sectionText(plan, level2.find((s) => sameTitle2(s.title, name))));
+  const planSection = (name) => resolve13(sectionText(plan, level2.find((s) => sameTitle2(s.title, name))));
   const phases = status.phases.map((p) => {
     const data = yaml.get(p.id) ?? {};
     const body = plan.bodyPhases.find((b) => b.id === p.id);
@@ -10455,13 +10535,13 @@ function planView(dir, planId, now = /* @__PURE__ */ new Date()) {
       verify: textList(data.verify),
       commitMsg: typeof data.commit_msg === "string" && data.commit_msg.trim() ? data.commit_msg.trim() : null,
       sections: {
-        objective: resolve12(sections.objective),
-        code: resolve12(sections.code),
-        interface: resolve12(sections.interface),
-        tests: resolve12(sections.tests),
-        visualValidation: resolve12(sections.visualValidation)
+        objective: resolve13(sections.objective),
+        code: resolve13(sections.code),
+        interface: resolve13(sections.interface),
+        tests: resolve13(sections.tests),
+        visualValidation: resolve13(sections.visualValidation)
       },
-      extraSections: extras.map((x) => ({ title: x.title, markdown: resolve12(x.markdown) })),
+      extraSections: extras.map((x) => ({ title: x.title, markdown: resolve13(x.markdown) })),
       missingBody: !body,
       lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
       durationDays: isDelivered(p) ? durationOf.get(p.id) ?? null : null,
@@ -10746,6 +10826,10 @@ var import_promises = require("node:fs/promises");
 var import_node_path17 = require("node:path");
 init_log();
 var MAX_STAT_PATHS = 200;
+var headHashes = /* @__PURE__ */ new WeakMap();
+function gitHeadOf(info) {
+  return headHashes.get(info) ?? null;
+}
 async function gitInfo(dir) {
   const run = (args) => gitAsync(args, dir, { GIT_CEILING_DIRECTORIES: (0, import_node_path17.dirname)(dir) });
   const head = await run(["rev-parse", "--verify", "-q", "HEAD"]).then(
@@ -10764,7 +10848,7 @@ async function gitInfo(dir) {
   ]);
   const name = branchRef.trim();
   const detached = name === "HEAD";
-  return {
+  const result = {
     branch: detached ? head.slice(0, 7) : name,
     detached,
     lastCommit,
@@ -10774,6 +10858,8 @@ async function gitInfo(dir) {
     commitsLast7Days: recent,
     lastActivity: latest([lastCommit?.date ?? null, changes.newestMtime])
   };
+  headHashes.set(result, head);
+  return result;
 }
 function parseLastCommit(out) {
   const [hash, subject, date, author] = out.trim().split("");
@@ -10872,10 +10958,8 @@ async function readProject(path, name, now) {
   const kind = classify(path);
   const base = { name, path, kind };
   try {
-    const [git2, builderdev] = await Promise.all([
-      kind === "sem-git" ? null : gitInfo(path),
-      kind === "builderdev" ? Promise.resolve().then(() => builderdevInfo(path, now)) : null
-    ]);
+    const git2 = kind === "sem-git" ? null : await gitInfo(path);
+    const builderdev = kind === "builderdev" ? builderdevInfo(path, now, git2 ? gitHeadOf(git2) : null) : null;
     const lastActivity = git2 ? git2.lastActivity : await newestEntry(path);
     const enrichedBd = builderdev && builderdev.meta ? {
       ...builderdev,
@@ -11008,7 +11092,22 @@ function findTranscriptDirs(projectPath, projectsDir = defaultProjectsDir()) {
 function sessionFiles(dir) {
   return (0, import_node_fs18.readdirSync)(dir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => (0, import_node_path20.join)(dir, f));
 }
+var sessionCache = /* @__PURE__ */ new Map();
+var cwdCache = /* @__PURE__ */ new Map();
+function fileSignature2(file) {
+  const stat3 = (0, import_node_fs18.statSync)(file);
+  return `${stat3.mtimeMs}:${stat3.ctimeMs}:${stat3.size}`;
+}
 function readSession(file) {
+  const signature = fileSignature2(file);
+  const cached = sessionCache.get(file);
+  if (cached?.signature === signature) return structuredClone(cached.value);
+  const value = parseSession(file);
+  if (sessionCache.size >= 2048) sessionCache.delete(sessionCache.keys().next().value);
+  sessionCache.set(file, { signature, value });
+  return structuredClone(value);
+}
+function parseSession(file) {
   const records = parseJsonl((0, import_node_fs18.readFileSync)(file, "utf8")).filter((r) => !r.isSidechain);
   let start = null;
   let end = null;
@@ -11157,6 +11256,15 @@ function parseJsonl(text) {
   return out;
 }
 function firstCwd(file) {
+  const signature = fileSignature2(file);
+  const cached = cwdCache.get(file);
+  if (cached?.signature === signature) return cached.value;
+  const value = readFirstCwd(file);
+  if (cwdCache.size >= 2048) cwdCache.delete(cwdCache.keys().next().value);
+  cwdCache.set(file, { signature, value });
+  return value;
+}
+function readFirstCwd(file) {
   const fd = (0, import_node_fs18.openSync)(file, "r");
   try {
     const buffer = Buffer.alloc(64 * 1024);
@@ -11832,7 +11940,7 @@ async function writeTasksBatchRoute(rawName, body, ctx) {
     patch.status = "descartada";
     touched = true;
   }
-  if (raw.archive === true || raw.discard === true) {
+  if (raw.archive === true || raw.discard === true || src.archive === true || src.discard === true) {
     patch.status = "descartada";
     touched = true;
   }
@@ -12353,7 +12461,7 @@ function validateTargetPath(targetPath) {
   if (typeof targetPath !== "string") throw new Error("caminho inv\xE1lido: esperado texto");
   const trimmed = targetPath.trim();
   if (!trimmed || trimmed.includes("\0")) throw new Error("caminho inv\xE1lido");
-  if (!(0, import_node_path28.isAbsolute)(trimmed)) throw new Error("caminho precisa ser absoluto");
+  if (!(0, import_node_path28.isAbsolute)(trimmed) || process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(trimmed)) throw new Error("caminho precisa ser absoluto");
   const resolved = (0, import_node_path28.resolve)(trimmed);
   if (!(0, import_node_fs24.existsSync)(resolved)) throw new Error(`caminho n\xE3o encontrado: ${resolved}`);
   return resolved;
@@ -12655,7 +12763,16 @@ if (gotSingleInstanceLock) {
     return awaitingCount > 0 || (statusHooks.getRunningAgentsCount?.() ?? 0) > 0;
   };
   const registerIpcHandlers = (configDir) => {
-    import_electron2.ipcMain.handle("desktop:pick-folder", async () => {
+    const assertSender = (event) => {
+      if (!mainWindow || mainWindow.isDestroyed() || !server || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error("origem IPC n\xE3o autorizada");
+      try {
+        if (new URL(event.senderFrame.url).origin !== new URL(server.url).origin) throw new Error("origem IPC n\xE3o autorizada");
+      } catch {
+        throw new Error("origem IPC n\xE3o autorizada");
+      }
+    };
+    import_electron2.ipcMain.handle("desktop:pick-folder", async (event) => {
+      assertSender(event);
       const current = readUserConfig(configDir);
       const defaultPath = (0, import_node_fs25.existsSync)(current.rootDir) ? current.rootDir : void 0;
       const options = {
@@ -12666,7 +12783,8 @@ if (gotSingleInstanceLock) {
       const result = mainWindow && !mainWindow.isDestroyed() ? await import_electron2.dialog.showOpenDialog(mainWindow, options) : await import_electron2.dialog.showOpenDialog(options);
       return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
     });
-    import_electron2.ipcMain.handle("desktop:show-in-explorer", async (_event, targetPath) => {
+    import_electron2.ipcMain.handle("desktop:show-in-explorer", async (event, targetPath) => {
+      assertSender(event);
       try {
         const resolved = validateTargetPath(targetPath);
         const spec = buildExplorerSpec(resolved);
@@ -12679,7 +12797,8 @@ if (gotSingleInstanceLock) {
         return { ok: false, error: err.message };
       }
     });
-    import_electron2.ipcMain.handle("desktop:open-in-editor", async (_event, targetPath, editor) => {
+    import_electron2.ipcMain.handle("desktop:open-in-editor", async (event, targetPath, editor) => {
+      assertSender(event);
       try {
         const resolved = validateTargetPath(targetPath);
         let chosen;
@@ -12696,7 +12815,8 @@ if (gotSingleInstanceLock) {
         return { ok: false, error: err.message };
       }
     });
-    import_electron2.ipcMain.handle("desktop:open-in-terminal", async (_event, targetPath, terminal) => {
+    import_electron2.ipcMain.handle("desktop:open-in-terminal", async (event, targetPath, terminal) => {
+      assertSender(event);
       try {
         const resolved = validateTargetPath(targetPath);
         let chosen;
@@ -12713,15 +12833,19 @@ if (gotSingleInstanceLock) {
         return { ok: false, error: err.message };
       }
     });
-    import_electron2.ipcMain.handle("desktop:app-info", () => ({
-      name: import_electron2.app.getName(),
-      version: import_electron2.app.getVersion(),
-      electron: process.versions.electron,
-      platform: process.platform,
-      isPackaged: import_electron2.app.isPackaged,
-      configDir
-    }));
-    import_electron2.ipcMain.handle("desktop:set-auto-launch", (_event, enabled) => {
+    import_electron2.ipcMain.handle("desktop:app-info", (event) => {
+      assertSender(event);
+      return {
+        name: import_electron2.app.getName(),
+        version: import_electron2.app.getVersion(),
+        electron: process.versions.electron,
+        platform: process.platform,
+        isPackaged: import_electron2.app.isPackaged,
+        configDir
+      };
+    });
+    import_electron2.ipcMain.handle("desktop:set-auto-launch", (event, enabled) => {
+      assertSender(event);
       if (typeof enabled !== "boolean") throw new Error("enabled deve ser booleano");
       const updated = updateUserConfig({ openAtLogin: enabled }, configDir);
       applyAutoLaunchSetting(updated.openAtLogin);
@@ -12762,8 +12886,23 @@ if (gotSingleInstanceLock) {
     let seenKeys = /* @__PURE__ */ new Set();
     let seededInitialDeliveries = false;
     let polling = false;
+    let pollAgain = false;
+    let pollScheduled = false;
+    let closeAfterPoll = false;
+    const schedulePoll = () => {
+      if (pollScheduled || isQuitting) return;
+      pollScheduled = true;
+      setTimeout(() => {
+        pollScheduled = false;
+        void pollStatus(false);
+      }, 0);
+    };
     const pollStatus = async (notifyNew) => {
-      if (!server || polling || isQuitting) return;
+      if (!server || isQuitting) return;
+      if (polling) {
+        pollAgain = true;
+        return;
+      }
       polling = true;
       try {
         const scan = await server.scan();
@@ -12790,6 +12929,13 @@ if (gotSingleInstanceLock) {
       } catch {
       } finally {
         polling = false;
+        if (pollAgain && !isQuitting) {
+          pollAgain = false;
+          schedulePoll();
+        } else if (closeAfterPoll && !isQuitting) {
+          closeAfterPoll = false;
+          if (!shouldHideOnClose()) mainWindow?.close();
+        }
       }
     };
     server = await startServer({
@@ -12800,10 +12946,10 @@ if (gotSingleInstanceLock) {
       onConfigChange(updated) {
         applyAutoLaunchSetting(updated.openAtLogin);
         tray?.update(awaitingCount, updated.openAtLogin);
-        void pollStatus(false);
+        schedulePoll();
       },
       onWrite() {
-        void pollStatus(false);
+        schedulePoll();
       }
     });
     registerIpcHandlers(configDir);
@@ -12845,7 +12991,16 @@ if (gotSingleInstanceLock) {
     mainWindow.once("ready-to-show", () => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
     });
+    mainWindow.on("show", () => {
+      closeAfterPoll = false;
+    });
     mainWindow.on("close", (event) => {
+      if (!isQuitting && (polling || pollAgain || pollScheduled)) {
+        event.preventDefault();
+        closeAfterPoll = true;
+        mainWindow?.hide();
+        return;
+      }
       if (!isQuitting && shouldHideOnClose()) {
         event.preventDefault();
         mainWindow?.hide();

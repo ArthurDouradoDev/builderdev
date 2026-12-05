@@ -402,6 +402,7 @@ export function promoteTask(root: string, id: string, opts: PromoteTaskOptions =
     throw new TaskValidationError('phaseTitle não pode estar vazio');
   }
   const phaseTitle = (opts.phaseTitle ?? task.title).replace(/\s+/g, ' ').trim();
+  if (task.module === '.' || task.module === '..') throw new TaskValidationError('módulo inválido para promoção');
   const modulePath = task.module && /^[a-z0-9_.-]+$/i.test(task.module) ? `src/${task.module}/` : 'src/';
 
   let files: string[];
@@ -466,18 +467,19 @@ export function promoteTask(root: string, id: string, opts: PromoteTaskOptions =
     : `- Implementar ${shortTitle} nos arquivos declarados em \`files\`.`;
 
   const yamlBlock = stringify(frontmatterObj, { lineWidth: 0 }).replace(/\r?\n+$/, '');
+  const headingTitle = (title: string) => title.replace(/(^|\s)(#+)$/, (_match, space: string, hashes: string) => `${space}${hashes.replace(/#/g, '\\#')}`);
   const planSourceText = [
     '---',
     yamlBlock,
     '---',
     '',
-    `# ${shortTitle}`,
+    `# ${headingTitle(shortTitle)}`,
     '',
     '## Contexto',
     '',
     contextText,
     '',
-    `## f1 · ${phaseTitle}`,
+    `## f1 · ${headingTitle(phaseTitle)}`,
     '',
     '### Objetivo',
     '',
