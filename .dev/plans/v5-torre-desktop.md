@@ -188,6 +188,7 @@ O painel atual do BuilderDev (`builderdev dashboard`) exibe projetos e planos em
 - Descoberta de MCPs lê `.mcp.json` dos projetos e `~/.claude.json` apenas em leitura, redigindo valores de variáveis de ambiente (`env`) para não vazar segredos.
 - A estimativa de custos usa preços padrão da Claude API com override local, distinguindo preço indisponível de zero. Criação de cache sem duração registrada usa a tarifa de cinco minutos.
 - O catálogo usa identificadores estáveis de instalação. Um identificador legado de desativação ambíguo mantém as candidatas desativadas até que o usuário confirme a associação. A associação de tipo também é explícita e preserva classificações próprias.
+- O cache de varredura guarda em memória leituras de planos, histórico Git e transcripts, com invalidação pelas fontes. A revarredura preserva alterações no Git e valores derivados do tempo. O timeout da leitura inicial da raiz é de 180 s e a solicitação é cancelada ao ser substituída.
 - A versão sobe para `0.4.0` uma única vez, na `f8` (`package.json` e `.claude-plugin/plugin.json`).
 
 ## Restrições herdadas
@@ -449,3 +450,10 @@ Polir acessibilidade e desempenho para 20+ projetos, documentar instalação e S
 
 - (auto) `npm run typecheck`, `npm test`, `node dist/cli.js lint`, `npm run build`, `npm run desktop:dist` e suíte E2E passando contra `~/Desktop/Projetos` e fixtures.
 - (humano) Instalar `release/BuilderDev-Setup-0.4.0.exe` sem admin, abrir pelo menu Iniciar e aprovar as fases entregues quando validar o app.
+
+### Resumo de passagem
+
+- **Estado do código (commits `3af637d`, `26ba2de`, `2758491`):** Fechamento da Torre com foco visível, contenção e retorno de foco, comparação nos dois temas, ajustes nos 17 detalhes herdados, cache e benchmark com 25 projetos, README, E2E e versão `0.4.0`. O botão do cartão no Kanban preserva o arraste e tem anel interno intacto mesmo com título truncado. O NSIS gera `release/BuilderDev-Setup-0.4.0.exe`.
+- **Decisões e armadilhas:** O cache usa metadados de arquivo e HEAD para dados caros. Git dirty, estado atual e previsões permanecem derivados. A primeira varredura usa limite de 180 s com cancelamento quando substituída. O onboarding segue obrigatório. O drag do Kanban e as ações internas continuam independentes do botão que abre a tarefa.
+- **Detalhes QA registrados:** A integral em série passou em 97 arquivos, com 876 testes aprovados e um pulado. O QA independente liberou a f8 após E2E de seis testes, anel medido nos dois temas, recusas de agente e de origem/token, e smoke instalado por usuário padrão. O benchmark do QA com 25 projetos mediu 14,41 s a frio, 6,22 s com cache e 6,75 s após alteração. A integral paralela do QA teve três falhas. Os arquivos afetados passaram isoladamente, com um timeout de Projetos recorrente antes do sucesso. A última tentativa paralela teve 872 aprovados, quatro falhas e um pulado. A causa da instabilidade ficou em aberto. O atalho do menu Iniciar abriu o pacote final e mostrou 20 projetos reais sob configuração isolada.
+- **Arquivos-chave:** `src/dashboard/scan.ts`, `src/dashboard/builderdev.ts`, `src/stats/transcripts.ts`, `src/dashboard/ui/overlays.ts`, `src/dashboard/ui/quadro-tasks.ts`, `src/desktop/main.ts`, `tests/dashboard/f8-benchmark.test.ts`, `tests/e2e/`, `README.md`, `electron-builder.yml`.
