@@ -530,13 +530,13 @@ function renderTaskCard(t: TaskRecord, ctx: QuadroRenderContext): HTMLElement {
     quickButtons.push(delBtn);
   }
 
+  const openButton = h('button', { type: 'button', class: 'task-open', 'aria-label': `Abrir tarefa ${t.title}` }, t.title);
+  openButton.addEventListener('click', () => ctx.onOpenTask(t));
   const card = h(
     'article',
     {
       class: `tc${paused ? ' dim' : ''}`,
       draggable: 'true',
-      tabindex: '0',
-      'aria-label': `Abrir tarefa ${t.title}`,
       'data-card': t.id,
       'data-project': t.project,
     },
@@ -548,7 +548,7 @@ function renderTaskCard(t: TaskRecord, ctx: QuadroRenderContext): HTMLElement {
       t.project,
       h('span', { class: `qb${q === 1 ? ' q1' : ''}` }, `Q${q}`),
     ),
-    h('h4', {}, t.title),
+    h('h4', {}, openButton),
     foot,
     quickButtons.length ? h('div', { class: 'quick' }, ...quickButtons) : null,
   );
@@ -557,11 +557,9 @@ function renderTaskCard(t: TaskRecord, ctx: QuadroRenderContext): HTMLElement {
 }
 
 function attachCardInteractions(card: HTMLElement, t: TaskRecord, ctx: QuadroRenderContext): void {
-  card.addEventListener('keydown', (ev) => {
-    if (ev.target === card && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ctx.onOpenTask(t); }
-  });
   card.addEventListener('click', (ev) => {
     if ((ev.target as HTMLElement | null)?.closest('button, input, select, form')) return;
+    card.querySelector<HTMLButtonElement>('.task-open')?.focus();
     ctx.onOpenTask(t);
   });
   card.addEventListener('dragstart', (ev) => {

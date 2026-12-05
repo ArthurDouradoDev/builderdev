@@ -4006,6 +4006,16 @@ label.filter input::placeholder {
   overflow: hidden;
 }
 
+#v-quadro .tc .task-open {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 #v-quadro .tc .ft {
   display: flex;
   align-items: center;
@@ -4217,7 +4227,7 @@ label.filter input::placeholder {
 #v-quadro .er .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #v-quadro .er .t small { font: 11px var(--font-mono); color: var(--ink2); margin-left: 6px; }
 #v-quadro .er .st { font: 11px var(--font-mono); color: var(--ink2); white-space: nowrap; }
-#v-quadro .er.none { color: var(--ink2); cursor: default; }
+#v-quadro .er.none { color: var(--ink2); cursor: default; white-space: nowrap; }
 
 #v-quadro .bulk {
   display: flex;
