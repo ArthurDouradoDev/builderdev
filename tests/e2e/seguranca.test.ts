@@ -11,7 +11,7 @@ useIsolatedGit();
 const executablePath = createRequire(import.meta.url)('electron') as string;
 
 describe('negativos Electron', { timeout: 120_000 }, () => {
-  it('protege escritas, recusa validação pelo agente e redige segredos', async () => {
+  it.each(['ANTIGRAVITY_AGENT', 'CODEX_THREAD_ID'])('protege escritas e redige segredos para %s', async (agentVariable) => {
     const base = mkdtempSync(join(tmpdir(), 'builderdev-f8-seguranca-'));
     const config = join(base, 'config'), root = join(base, 'projetos'), project = join(root, 'demo');
     mkdirSync(config); mkdirSync(root);
@@ -23,7 +23,8 @@ describe('negativos Electron', { timeout: 120_000 }, () => {
     writeFileSync(join(config, 'config.json'), JSON.stringify({ rootDir: root, onboardingDone: true }));
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
-    delete env.ELECTRON_RUN_AS_NODE; env.BUILDERDEV_CONFIG_DIR = config; env.ANTIGRAVITY_AGENT = '1';
+    delete env.ELECTRON_RUN_AS_NODE; env.BUILDERDEV_CONFIG_DIR = config;
+    delete env.ANTIGRAVITY_AGENT; delete env.CODEX_THREAD_ID; env[agentVariable] = 'qa-fixture';
     const app = await electron.launch({ executablePath, args: [join(process.cwd(), 'dist/desktop/main.cjs')], env });
     let logs = '';
     app.process().stdout?.on('data', (data: Buffer) => { logs += data.toString(); });
@@ -38,6 +39,8 @@ describe('negativos Electron', { timeout: 120_000 }, () => {
       const post = (path: string, headers: Record<string, string>, body: object = {}) => fetch(origin + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
       const path = '/api/projects/demo/plans/importacao/phases/f1/approve';
       expect((await post(path, { origin, 'x-builderdev-token': token })).status).toBe(403);
+      expect((await post(path.replace('/approve', '/reject'), { origin, 'x-builderdev-token': token }, { motivo: 'fixture' })).status).toBe(403);
+      expect((await post('/api/config', { 'x-builderdev-token': token }, { theme: 'dark' })).status).toBe(403);
       expect(git(project, 'rev-parse', 'HEAD').trim()).toBe(before);
       expect((await post('/api/config', { origin }, { theme: 'dark' })).status).toBe(403);
       expect((await post('/api/config', { origin: 'http://evil.example', 'x-builderdev-token': token }, { theme: 'dark' })).status).toBe(403);

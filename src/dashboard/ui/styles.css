@@ -4000,20 +4000,25 @@ label.filter input::placeholder {
   font-weight: 500;
   line-height: 1.35;
   color: var(--ink);
+}
+
+#v-quadro .tc .task-open {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-#v-quadro .tc .task-open {
+  max-width: 100%;
   border: 0;
-  padding: 0;
+  padding: 3px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+#v-quadro .tc .task-open:focus-visible {
+  outline-offset: -2px;
 }
 
 #v-quadro .tc .ft {

@@ -1,10 +1,12 @@
 /// <reference lib="dom" />
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { describe, expect, it } from 'vitest';
+import { createTask } from '../../src/tasks/store';
 
 const executablePath = createRequire(import.meta.url)('electron') as string;
 
@@ -13,7 +15,7 @@ describe('Torre empacotada em desenvolvimento', { timeout: 120_000 }, () => {
     const base = mkdtempSync(join(tmpdir(), 'builderdev-f8-e2e-'));
     const config = join(base, 'config');
     const root = join(base, 'projetos');
-    mkdirSync(config); mkdirSync(root);
+    mkdirSync(config); mkdirSync(root); cpSync(join(process.cwd(), 'tests/fixtures/dashboard/projeto'), join(root, 'demo'), { recursive: true }); execFileSync('git', ['init', '-q', '-b', 'main', join(root, 'demo')]); execFileSync('git', ['-C', join(root, 'demo'), 'add', '.dev/plans']); execFileSync('git', ['-C', join(root, 'demo'), '-c', 'user.name=QA', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'fixture']); createTask(join(root, 'demo'), { title: 'Tarefa QA contraste' });
     writeFileSync(join(config, 'config.json'), JSON.stringify({ rootDir: root, onboardingDone: true }));
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
@@ -23,6 +25,11 @@ describe('Torre empacotada em desenvolvimento', { timeout: 120_000 }, () => {
     try {
       const page = await app.firstWindow();
       await page.waitForLoadState('domcontentloaded');
+      await page.waitForFunction(() => document.body.textContent?.includes('demo'), { timeout: 30000 });
+      await page.evaluate(() => { location.hash = '#/quadro?side=tarefas&qmode=raias'; });
+      const qaCard = page.locator('[data-card="tarefa-qa-contraste"]');
+      await qaCard.first().waitFor({ state: 'visible' });
+      expect(await qaCard.first().isVisible()).toBe(true);
       expect(await page.locator('#activity').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
       const contrastIssues: string[] = [];
       for (const theme of ['light', 'dark']) {
@@ -92,6 +99,7 @@ describe('Torre empacotada em desenvolvimento', { timeout: 120_000 }, () => {
           const ratio = (a: string, b: string) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
           return { text: ratio(style.color, style.backgroundColor), focus: ratio(style.outlineColor, style.backgroundColor) };
         });
+        process.stdout.write(`Contraste #pal-btn ${theme}: texto=${contrast.text.toFixed(2)} foco=${contrast.focus.toFixed(2)}\n`);
         expect(contrast.text).toBeGreaterThanOrEqual(4.5);
         expect(contrast.focus).toBeGreaterThanOrEqual(3);
         await page.keyboard.press('Control+k');
@@ -122,6 +130,9 @@ describe('Torre empacotada em desenvolvimento', { timeout: 120_000 }, () => {
       }
       if (contrastIssues.length) process.stdout.write(`CONTROLES COM BAIXO CONTRASTE:\n${contrastIssues.join('\n')}\n`);
       expect(contrastIssues).toEqual([]);
+      await page.evaluate(() => { location.hash = '#/quadro?side=tarefas&qmode=raias'; });
+      await page.locator('[data-card="tarefa-qa-contraste"]').first().waitFor({ state: 'visible' });
+      expect(await page.getByRole('button', { name: 'Abrir tarefa Tarefa QA contraste' }).count()).toBe(1);
     } finally {
       await app.close();
       rmSync(base, { recursive: true, force: true });
