@@ -1,5 +1,5 @@
 // Quais arquivos alterados ficam fora dos `files` de uma fase. `outOfScope` é pura; `changedFiles` lê o git.
-import { git } from '../git/log';
+import { git, gitAsync } from '../git/log';
 
 /** Pastas que o plano nunca declara em `files` (o próprio `.dev/` e a saída do build): nunca contam como fora do escopo. */
 const IGNORED_DIRS = ['.dev/', 'dist/'];
@@ -36,10 +36,21 @@ export function outOfScope(files: string[], changed: string[], { ignoreCase = pr
 export function changedFiles(cwd: string): string[] {
   let out: string;
   try {
-    out = git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], cwd);
+    out = git(CHANGED_ARGS, cwd);
   } catch {
     return [];
   }
+  return parseChanged(out);
+}
+
+/** Como `changedFiles`, sem bloquear. */
+export async function changedFilesAsync(cwd: string): Promise<string[]> {
+  return gitAsync(CHANGED_ARGS, cwd, { GIT_OPTIONAL_LOCKS: '0' }).then(parseChanged, () => []);
+}
+
+const CHANGED_ARGS = ['status', '--porcelain=v1', '-z', '--untracked-files=all'];
+
+function parseChanged(out: string): string[] {
   const tokens = out.split('\0');
   const paths: string[] = [];
   for (let i = 0; i < tokens.length; i++) {

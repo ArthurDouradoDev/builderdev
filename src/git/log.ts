@@ -175,13 +175,34 @@ export function readPlanSteps(cwd: string, options: { all?: boolean } = {}): Map
 
 /** Entregas e aprovações numa chamada só ao git, com a data e a ordem de cada commit. */
 export function readPlanStepLog(cwd: string, { all = false } = {}): PlanStepLog {
-  const log: PlanStepLog = { steps: new Map(), approvals: new Map(), dates: new Map(), order: new Map() };
-  if (!all && !hasCommits(cwd)) return log;
+  if (!all && !hasCommits(cwd)) return emptyPlanStepLog();
+  return parsePlanStepLog(git(planStepLogArgs(all), cwd));
+}
 
+/**
+ * Como `readPlanStepLog` de `HEAD`, sem bloquear. `hasCommits` diz se `HEAD` aponta para um commit; quem já sabe (o
+ * painel lê o hash antes) poupa o processo da conferência.
+ */
+export async function readPlanStepLogAsync(cwd: string, { hasCommits: known }: { hasCommits?: boolean } = {}): Promise<PlanStepLog> {
+  const head = known ?? (await gitAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd).then(() => true, () => false));
+  if (!head) return emptyPlanStepLog();
+  return parsePlanStepLog(await gitAsync(planStepLogArgs(false), cwd));
+}
+
+function emptyPlanStepLog(): PlanStepLog {
+  return { steps: new Map(), approvals: new Map(), dates: new Map(), order: new Map() };
+}
+
+function planStepLogArgs(all: boolean): string[] {
   // O --grep só poupa trabalho; quem decide é o parser de trailers do próprio git.
   const args = ['log', '--date-order', LOG_FORMAT, '--regexp-ignore-case', `--grep=${TRAILER_KEY}`, `--grep=${APPROVE_KEY}`];
   if (all) args.push('--all');
-  for (const record of git(args, cwd).split('\x1e\n')) {
+  return args;
+}
+
+function parsePlanStepLog(text: string): PlanStepLog {
+  const log = emptyPlanStepLog();
+  for (const record of text.split('\x1e\n')) {
     const [rawHash, date, steps, approvals] = record.split('\x1f');
     const hash = rawHash?.trim();
     if (!hash || date === undefined) continue;
@@ -246,9 +267,38 @@ const LOST_LINE = /^\s*(plan-step|plan-approve)\s*:\s*(\S+\/\S+)\s*$/i;
 export function lostTrailers(cwd: string, log?: PlanStepLog): LostTrailer[] {
   if (!hasCommits(cwd)) return [];
   const known = log ?? readPlanStepLog(cwd);
-  const format = `--format=%H%x1f%h%x1f%s%x1f${trailerField(TRAILER_KEY)}%x1f${trailerField(APPROVE_KEY)}%x1f%B%x1e`;
-  const pattern = `--grep=^[[:space:]]*(${TRAILER_KEY}|${APPROVE_KEY})[[:space:]]*:`;
-  const text = git(['log', '--date-order', format, '--regexp-ignore-case', '--extended-regexp', pattern], cwd);
+  return parseLostTrailers(git(LOST_ARGS, cwd), known);
+}
+
+/**
+ * Como `lostTrailers`, sem bloquear e sem a conferência de `HEAD`: quem chama já sabe que há commits. `log` pode ser
+ * uma promessa, para o `git log` daqui correr junto com o que lê as entregas.
+ */
+export async function lostTrailersAsync(cwd: string, log: PlanStepLog | Promise<PlanStepLog>): Promise<LostTrailer[]> {
+  const [text, known] = await settledAll([gitAsync(LOST_ARGS, cwd), log] as const);
+  return parseLostTrailers(text, known);
+}
+
+/**
+ * Como Promise.all, mas só rejeita depois que todas terminam: um processo git ainda vivo prende a pasta no Windows.
+ */
+export async function settledAll<T extends readonly unknown[]>(promises: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  const results = await Promise.allSettled(promises);
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failed) throw failed.reason;
+  return results.map((r) => (r as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> };
+}
+
+const LOST_ARGS = [
+  'log',
+  '--date-order',
+  `--format=%H%x1f%h%x1f%s%x1f${trailerField(TRAILER_KEY)}%x1f${trailerField(APPROVE_KEY)}%x1f%B%x1e`,
+  '--regexp-ignore-case',
+  '--extended-regexp',
+  `--grep=^[[:space:]]*(${TRAILER_KEY}|${APPROVE_KEY})[[:space:]]*:`,
+];
+
+function parseLostTrailers(text: string, known: PlanStepLog): LostTrailer[] {
   const records = text.split('\x1e\n').map((record) => record.split('\x1f'));
 
   // Posição de cada commit na mesma escala (os de `known` podem não estar aqui: o --grep deste log é outro).

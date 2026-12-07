@@ -4,12 +4,12 @@ import { join, resolve } from 'node:path';
 import { type NextPhase, compareNext } from '../plan/next';
 import type { ProjectMeta } from '../project-meta';
 import { type Alert, alertsFor } from './alerts';
-import { type AwaitingPhase, type BuilderdevInfo, builderdevInfo } from './builderdev';
+import { type AwaitingPhase, type BuilderdevInfo, builderdevInfoAsync } from './builderdev';
 import { type GitInfo, gitHeadOf, gitInfo, latest, mtimeOf } from './git-info';
 import { deriveProjectHealth, type ProjectAppetite, type ProjectHealth } from './portfolio';
 
-/** Projetos lidos ao mesmo tempo: cada um dispara ~5 processos git. */
-export const SCAN_CONCURRENCY = 4;
+/** Projetos lidos ao mesmo tempo: cada um dispara ~3 processos git juntos e depois ~2 (BuilderDev). */
+export const SCAN_CONCURRENCY = 8;
 /** Quantas fases a faixa "Agora" da tela geral mostra, somando todos os projetos. */
 export const NEXT_IN_SCAN = 8;
 
@@ -134,7 +134,7 @@ async function readProject(path: string, name: string, now: Date): Promise<Proje
   const base = { name, path, kind };
   try {
     const git = kind === 'sem-git' ? null : await gitInfo(path);
-    const builderdev = kind === 'builderdev' ? builderdevInfo(path, now, git ? gitHeadOf(git) : null) : null;
+    const builderdev = kind === 'builderdev' && git ? await builderdevInfoAsync(path, now, gitHeadOf(git)) : null;
     const lastActivity = git ? git.lastActivity : await newestEntry(path);
     const enrichedBd =
       builderdev && builderdev.meta

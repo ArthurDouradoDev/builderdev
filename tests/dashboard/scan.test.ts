@@ -89,7 +89,7 @@ describe('scanRoot', { timeout: 30_000 }, () => {
     for (const name of ['quebrado', 'gitfile']) {
       expect(byName[name]!.kind).toBe('git');
       expect(byName[name]!.git).toBeNull();
-      expect(byName[name]!.error).toMatch(/^git rev-parse: /);
+      expect(byName[name]!.error).toMatch(/^git status: not a git repository/);
     }
   });
 
