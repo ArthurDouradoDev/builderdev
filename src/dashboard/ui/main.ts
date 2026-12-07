@@ -8,6 +8,7 @@ import {
   type TaskRecord,
   type ThemeMode,
   type UserConfig,
+  createPlanApi,
   fetchConfig,
   fetchPlan,
   fetchProject,
@@ -21,7 +22,7 @@ import { renderConfigPage } from './config-page';
 import { formatDate, h, plural } from './dom';
 import { createIcon } from './icons';
 import { openOnboarding, shouldShowOnboarding } from './onboarding';
-import { closeAsk, closeContextMenu, closeOverlays, initOverlays, showToast } from './overlays';
+import { closeAsk, closeContextMenu, closeOverlays, initOverlays, showAsk, showToast } from './overlays';
 import { type PaletteContext, initPalette, openPalette } from './palette';
 import { renderPlanPage } from './plan-page';
 import { renderProjectPage } from './project-page';
@@ -83,6 +84,8 @@ const state = {
   activityFilter: 'voce' as 'voce' | 'tudo',
   quadro: createQuadroState(typeof window !== 'undefined' ? location.search : ''),
   gPending: false,
+  todayCostUsd: null as number | null,
+  mcpCount: null as number | null,
 };
 
 let gTimer: ReturnType<typeof setTimeout> | null = null;
@@ -96,6 +99,39 @@ const page = {
   error: null as ApiError | null,
 };
 
+const PAGE_CACHE_MAX = 24;
+const pageCache = new Map<string, { data: ProjectPage | PlanView; json: string; receivedAt: number }>();
+const prefetchInflight = new Set<string>();
+
+function cachePage(key: string, data: ProjectPage | PlanView, json: string, receivedAt: number): void {
+  pageCache.delete(key);
+  pageCache.set(key, { data, json, receivedAt });
+  if (pageCache.size > PAGE_CACHE_MAX) {
+    const oldest = pageCache.keys().next().value;
+    if (oldest !== undefined) pageCache.delete(oldest);
+  }
+}
+
+function prefetchPlan(project: string, planId: string): void {
+  const key = `g:${project}\0${planId}`;
+  const hit = pageCache.get(key);
+  if ((hit && Date.now() - hit.receivedAt < STALE_ON_FOCUS_MS) || prefetchInflight.has(key)) return;
+  prefetchInflight.add(key);
+  void fetchPlan(project, planId)
+    .then((data) => {
+      cachePage(key, data, JSON.stringify(data), Date.now());
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      prefetchInflight.delete(key);
+    });
+}
+
+let lastScanJson = '';
+let lastTasksJson = '';
+let lastRenderedPanelView: TorreView | null = null;
+let enterAnimTimer: ReturnType<typeof setTimeout> | null = null;
+
 const pageKey = (r: Route) =>
   r.view === 'project' ? `p:${r.name}` : r.view === 'plan' ? `g:${r.name}\0${r.plan}` : '';
 
@@ -104,8 +140,28 @@ function currentRootDir(): string {
 }
 
 const memoryPage = createMemoryPage(el('v-memoria')!, () => route.view === 'memoria', currentRootDir);
-const agentsPage = createAgentsPage(el('v-agentes')!, () => route.view === 'agentes', currentRootDir);
-const capabilitiesPage = createCapabilitiesPage(el('v-capacidades')!, () => route.view === 'capacidades', currentRootDir);
+const agentsPage = createAgentsPage(
+  el('v-agentes')!,
+  () => route.view === 'agentes',
+  currentRootDir,
+  ({ todayCostUsd }) => {
+    if (state.todayCostUsd !== todayCostUsd) {
+      state.todayCostUsd = todayCostUsd;
+      renderShell();
+    }
+  },
+);
+const capabilitiesPage = createCapabilitiesPage(
+  el('v-capacidades')!,
+  () => route.view === 'capacidades',
+  currentRootDir,
+  ({ mcpCount }) => {
+    if (state.mcpCount !== mcpCount) {
+      state.mcpCount = mcpCount;
+      renderShell();
+    }
+  },
+);
 let agentsEntered = false;
 let capabilitiesEntered = false;
 let memoryEntered = false;
@@ -126,10 +182,46 @@ function renderPlanosIndexView(): void {
   const now = Date.now();
   const scan = state.scan;
 
+  const bdProjects = (scan?.projects ?? []).filter((p) => p.kind === 'builderdev');
+  const newPlanBtn = h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn pri sm',
+      disabled: !bdProjects.length,
+      title: bdProjects.length ? 'Criar novo plano em fases' : 'Nenhum projeto BuilderDev encontrado',
+    },
+    '+ Novo plano',
+  );
+  newPlanBtn.addEventListener('click', () => {
+    const targetProject = activeProjectName() ?? bdProjects[0]?.name;
+    if (!targetProject) return;
+    showAsk({
+      title: `Novo plano em ${targetProject}`,
+      body: 'Cria um arquivo de plano válido em .dev/plans/<slug>.md com a fase inicial f1.',
+      okLabel: 'Criar plano',
+      input: true,
+      requireInput: true,
+      emptyInputMessage: 'Informe o título do plano',
+      placeholder: 'Ex.: Refatorar fluxo de notificações',
+      onConfirm: async (title) => {
+        try {
+          const res = await createPlanApi(targetProject, { title });
+          await refreshHome(true);
+          showToast(`Plano criado em ${res.planPath}`);
+          navigateRoute({ view: 'plan', name: targetProject, plan: res.planId, phase: null });
+        } catch (err) {
+          showToast((err as Error).message || 'Não foi possível criar o plano');
+        }
+      },
+    });
+  });
+
   const head = h(
     'div',
     { class: 'pagehead' },
     h('div', {}, h('h1', {}, 'Planos'), h('p', {}, 'Planos ativos e concluídos em todos os projetos BuilderDev.')),
+    h('div', { class: 'actions' }, newPlanBtn),
   );
 
   if (!scan) {
@@ -166,14 +258,14 @@ function renderPlanosIndexView(): void {
       const bar = h('span', { class: 'bar', role: 'img' });
       if (!plan.error) renderBar(bar, plan);
       const deadline = !plan.error ? deadlineLine(plan, now, 'plan-row__outlook') : null;
+      const link = h('a', { class: 'plan-row__link', href }, plan.title || plan.id);
+      const warm = () => prefetchPlan(project, plan.id);
+      link.addEventListener('pointerenter', warm, { passive: true });
+      link.addEventListener('focus', warm, { passive: true });
       return h(
         'li',
         { class: `plan-row${activePhase ? ' plan-row--active' : ''}${plan.error ? ' plan-row--erro' : ''}` },
-        h(
-          'h3',
-          { class: 'plan-row__title' },
-          h('a', { class: 'plan-row__link', href }, plan.title || plan.id),
-        ),
+        h('h3', { class: 'plan-row__title' }, link),
         h(
           'p',
           { class: 'plan-row__meta' },
@@ -255,43 +347,6 @@ function renderQuadro(): void {
   });
 }
 
-function renderPlaceholderView(view: 'agentes' | 'capacidades'): void {
-  const host = el(`v-${view}`);
-  if (!host) return;
-
-  const specs: Record<typeof view, { title: string; subtitle: string; body: string; note: string }> = {
-    agentes: {
-      title: 'Agentes',
-      subtitle: 'Sessões locais, tokens gastos e supervisão de runners ACP.',
-      body: 'Nenhum agente conectado pelo painel na Fase 1.',
-      note: 'A leitura de transcripts e custos estimados entra na fase f7; delegação via ACP ao vivo chega na Fase 2.',
-    },
-    capacidades: {
-      title: 'Capacidades',
-      subtitle: 'Catálogo de skills por tipo e servidores MCP descobertos.',
-      body: 'Inspeção de skills, peso de abertura de sessão e MCPs redigidos.',
-      note: 'Esta visão entra na fase f7.',
-    },
-  };
-
-  const s = specs[view];
-  const backBtn = h('button', { type: 'button', class: 'btn pri sm' }, 'Ir para Agora');
-  backBtn.addEventListener('click', () => navigateRoute({ view: 'agora' }));
-  const cartBtn = h('button', { type: 'button', class: 'btn sec sm' }, 'Abrir Carteira');
-  cartBtn.addEventListener('click', () => navigateRoute({ view: 'carteira' }));
-
-  host.replaceChildren(
-    h('div', { class: 'pagehead' }, h('div', {}, h('h1', {}, s.title), h('p', {}, s.subtitle))),
-    h(
-      'section',
-      { class: 'card placeholder-card' },
-      h('h2', {}, s.body),
-      h('p', {}, s.note),
-      h('div', { class: 'placeholder-actions' }, backBtn, cartBtn),
-    ),
-  );
-}
-
 function renderConfigView(): void {
   const host = el('v-config');
   if (!host) return;
@@ -327,7 +382,10 @@ function renderConfigView(): void {
           memoryPage.invalidate();
           agentsPage.invalidate();
           capabilitiesPage.invalidate();
+          pageCache.clear();
           page.key = '';
+          lastScanJson = '';
+          lastTasksJson = '';
           await refreshHome(true);
         }
       },
@@ -347,12 +405,29 @@ function renderProjectOrPlanPage(): void {
   if (r.view === 'plan') projectCrumbs.push([r.name, routeHash({ view: 'project', name: r.name })]);
 
   if (page.key !== pageKey(r)) {
+    const cachedEntry = pageCache.get(pageKey(r));
+    if (cachedEntry) {
+      Object.assign(page, { key: pageKey(r), data: cachedEntry.data, json: cachedEntry.json, receivedAt: cachedEntry.receivedAt, error: null });
+    }
+  }
+
+  if (page.key !== pageKey(r)) {
     document.title = `${r.view === 'plan' ? r.plan : r.name} · BuilderDev`;
     if (r.view === 'project' && state.scan) {
       const cached = state.scan.projects.find((p) => p.name === r.name);
       if (cached) {
         const plans = [...(cached.builderdev?.plans ?? [])].sort((a, b) => (b.created ?? '').localeCompare(a.created ?? ''));
-        view.replaceChildren(renderProjectPage({ project: cached, plans }, now));
+        view.replaceChildren(
+          renderProjectPage(
+            { project: cached, plans },
+            now,
+            async () => {
+              await refreshHome(true);
+              await refreshPage(true);
+            },
+            (next) => navigateRoute(next),
+          ),
+        );
         view.setAttribute('aria-busy', 'true');
         return;
       }
@@ -386,7 +461,17 @@ function renderProjectOrPlanPage(): void {
   if (r.view === 'project') {
     const data = page.data as ProjectPage;
     document.title = `${data.project.name} · BuilderDev`;
-    view.replaceChildren(renderProjectPage(data, now));
+    view.replaceChildren(
+      renderProjectPage(
+        data,
+        now,
+        async () => {
+          await refreshHome(true);
+          await refreshPage(true);
+        },
+        (next) => navigateRoute(next),
+      ),
+    );
     return;
   }
 
@@ -418,6 +503,8 @@ function renderShell(): void {
     route,
     scan: state.scan,
     awaitingTasksCount: awaitingTasksCount(),
+    todayCostUsd: state.todayCostUsd,
+    mcpCount: state.mcpCount,
     rootDir: currentRootDir(),
     showPaused: state.showPaused,
     activityFilter: state.activityFilter,
@@ -438,8 +525,19 @@ function renderShell(): void {
 function renderCurrentView(): void {
   const panelView: TorreView =
     route.view === 'project' || route.view === 'plan' ? 'plano' : activeShellView(route);
+  const viewSwitched = lastRenderedPanelView !== null && lastRenderedPanelView !== panelView;
+  lastRenderedPanelView = panelView;
   for (const sec of document.querySelectorAll<HTMLElement>('#content > section.view')) {
-    sec.classList.toggle('on', sec.id === `v-${panelView}`);
+    const isTarget = sec.id === `v-${panelView}`;
+    sec.classList.toggle('on', isTarget);
+    sec.classList.toggle('entering', isTarget && viewSwitched);
+  }
+  if (viewSwitched) {
+    if (enterAnimTimer) clearTimeout(enterAnimTimer);
+    enterAnimTimer = setTimeout(() => {
+      el(`v-${panelView}`)?.classList.remove('entering');
+      enterAnimTimer = null;
+    }, 240);
   }
 
   if (route.view === 'project' || route.view === 'plan') {
@@ -450,7 +548,7 @@ function renderCurrentView(): void {
   document.title = `${VIEW_NAME[route.view]} · BuilderDev`;
   switch (route.view) {
     case 'agora':
-      { const host = el('v-agora'); if (host) renderAgoraView(host, state.scan, state.tasks, openTaskDetail); }
+      { const host = el('v-agora'); if (host) renderAgoraView(host, state.scan, state.tasks, openTaskDetail, openReviewSequence); }
       break;
     case 'quadro':
       renderQuadro();
@@ -487,16 +585,38 @@ async function refreshHome(force = false): Promise<void> {
   scanAbort = controller;
   state.loading = true;
   const seq = ++tasksSeq;
+  let changed = state.scan === null;
   try {
     const [nextScan, tasksRes] = await Promise.all([
       fetchProjects(controller.signal, force),
       fetchTasks(undefined, controller.signal).catch(() => ({ tasks: state.tasks })),
     ]);
     if (gen !== scanGen) return;
-    const rootChanged = state.scan?.root !== nextScan.root;
+    const rootChanged = state.scan !== null && state.scan.root !== nextScan.root;
+    const nextScanJson = JSON.stringify(nextScan);
+    const nextTasksJson = JSON.stringify(tasksRes.tasks);
+    if (nextScanJson !== lastScanJson) {
+      lastScanJson = nextScanJson;
+      changed = true;
+    }
     state.scan = nextScan;
-    if (rootChanged) { memoryPage.invalidate(); agentsPage.invalidate(); capabilitiesPage.invalidate(); if (route.view === 'memoria') void memoryPage.reload(); if (route.view === 'agentes') void agentsPage.reload(); if (route.view === 'capacidades') void capabilitiesPage.reload(); }
-    if (seq === tasksSeq) state.tasks = tasksRes.tasks;
+    if (rootChanged) {
+      pageCache.clear();
+      memoryPage.invalidate();
+      agentsPage.invalidate();
+      capabilitiesPage.invalidate();
+      if (route.view === 'memoria') void memoryPage.reload();
+      if (route.view === 'agentes') void agentsPage.reload();
+      if (route.view === 'capacidades') void capabilitiesPage.reload();
+      changed = true;
+    }
+    if (seq === tasksSeq) {
+      if (nextTasksJson !== lastTasksJson) {
+        lastTasksJson = nextTasksJson;
+        changed = true;
+      }
+      state.tasks = tasksRes.tasks;
+    }
     state.receivedAt = Date.now();
     const off = el('offline');
     if (off) off.hidden = true;
@@ -508,9 +628,11 @@ async function refreshHome(force = false): Promise<void> {
     if (gen === scanGen) {
       scanAbort = null;
       state.loading = false;
-      renderShell();
-      if (route.view !== 'project' && route.view !== 'plan' && route.view !== 'config') {
-        renderCurrentView();
+      if (changed || force) {
+        renderShell();
+        if (route.view !== 'project' && route.view !== 'plan' && route.view !== 'config') {
+          renderCurrentView();
+        }
       }
     }
   }
@@ -527,7 +649,9 @@ async function refreshPage(force = false): Promise<void> {
     const json = JSON.stringify(data);
     const changed = page.key !== key || json !== page.json || page.error !== null;
     if (changed && !force && page.key === key && el('v-plano')?.querySelector('[data-editing]')) return;
-    Object.assign(page, { key, data, json, receivedAt: Date.now(), error: null });
+    const now = Date.now();
+    cachePage(key, data, json, now);
+    Object.assign(page, { key, data, json, receivedAt: now, error: null });
     const off = el('offline');
     if (off) off.hidden = true;
     if (changed) renderProjectOrPlanPage();

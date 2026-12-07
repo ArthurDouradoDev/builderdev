@@ -277,6 +277,17 @@ export function promoteTaskApi(
   );
 }
 
+/** Cria um novo plano válido em `.dev/plans/<id>.md`. */
+export function createPlanApi(
+  project: string,
+  payload: { title: string; context?: string; target?: string; priority?: 'alta' | 'media' | 'baixa' },
+): Promise<{ planId: string; planPath: string }> {
+  return postJson<{ planId: string; planPath: string }>(
+    `/api/projects/${encodeURIComponent(project)}/plans`,
+    payload,
+  );
+}
+
 /** Grava metadados de portfólio (`projectPriority`, `goal`, `apetite`, `startedAt`) em `.dev/builderdev.json`. */
 export function saveProjectMeta(name: string, patch: ProjectMetaPatch): Promise<ProjectMeta> {
   return postJson<ProjectMeta>(`/api/projects/${encodeURIComponent(name)}/meta`, patch);

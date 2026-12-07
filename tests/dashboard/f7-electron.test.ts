@@ -65,12 +65,12 @@ it('abre sessões e abas de capacidades em ambos temas sem divulgar segredos MCP
     await projectView.getByRole('button', { name: 'Adicionar', exact: true }).click();
     await projectView.getByLabel('Ações de review').click();
     await projectView.getByRole('button', { name: 'Promover para usuário' }).waitFor();
-    page.once('dialog', dialog => void dialog.dismiss());
     await projectView.getByRole('button', { name: 'Promover para usuário' }).click();
+    await page.locator('#ask-cancel').click();
     expect(existsSync(join(claude, 'skills/review/SKILL.md'))).toBe(false);
-    page.once('dialog', dialog => void dialog.accept());
     const promotion = page.waitForResponse(response => response.url().endsWith('/api/capabilities/skills/promote'));
     await projectView.getByRole('button', { name: 'Promover para usuário' }).click();
+    await page.locator('#ask-ok').click();
     const promotionResponse = await promotion;
     expect(promotionResponse.status()).toBe(200);
     expect(existsSync(join(claude, 'skills/review/SKILL.md'))).toBe(true);

@@ -1,11 +1,16 @@
 import type { capabilitiesView } from '../capabilities-view';
 import { writeToken } from './api';
 import { h } from './dom';
-import { showToast } from './overlays';
+import { openContextMenu, showAsk, showToast } from './overlays';
 
 type Data = Awaited<ReturnType<typeof capabilitiesView>>;
-export function createCapabilitiesPage(host: HTMLElement, active: () => boolean, root: () => string) {
-  let data: Data | null = null, error = '', query = '', generation = 0;
+export function createCapabilitiesPage(
+  host: HTMLElement,
+  active: () => boolean,
+  root: () => string,
+  onSummary?: (summary: { mcpCount: number }) => void,
+) {
+  let data: Data | null = null, lastJson = '', error = '', query = '', generation = 0;
   async function changeSkill(action: 'type' | 'active' | 'resolve-type' | 'resolve-active' | 'promote' | 'add', payload: Record<string, unknown>) {
     try {
       const response = await fetch(`/api/capabilities/skills/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-builderdev-token': writeToken() }, body: JSON.stringify(payload) });
@@ -66,9 +71,9 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
       }));
       const section = project ? h('div', { class: 'f7-project-layout' },
         h('section', { class: 'card memory-reader' }, h('h2', {}, project.name), h('p', {}, `Última abertura: ${project.openingTokens === null ? 'indisponível' : `${project.openingTokens.toLocaleString('pt-BR')} tokens`} · peso estimado das skills ativas: ~${Math.ceil(project.skills.filter(s => s.active).reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens; MCPs não incluídos.`), h('p', {}, 'Ativação registrada no catálogo BuilderDev deste projeto.'),
-          ...(['projeto', 'usuario', 'plugin'] as const).flatMap(origin => [h('h3', {}, origin === 'projeto' ? 'Do projeto' : origin === 'usuario' ? 'Do usuário' : 'Plugins'), ...project.skills.filter(s => s.active && s.origin === origin).map(s => { const disable = h('button', { class: 'btn sec sm', type: 'button' }, 'Desativar'); disable.addEventListener('click', () => void changeSkill('active', { project: project.name, key: s.key, active: false })); const promote = s.origin === 'projeto' ? h('button', { class: 'btn sec sm', type: 'button' }, 'Promover para usuário') : null; promote?.addEventListener('click', () => { if (window.confirm(`Promover ${s.name} para suas skills de usuário? Ela ficará disponível em outros projetos.`)) void changeSkill('promote', { project: project.name, key: s.key, confirmed: true }); }); return h('div', { class: 'f7-skill-actions' }, h('span', {}, `${s.name} · ${s.type}`), h('details', {}, h('summary', { 'aria-label': `Ações de ${s.name}` }, '⋮'), h('div', { class: 'f7-skill-menu' }, disable, promote))); })]),
+          ...(['projeto', 'usuario', 'plugin'] as const).flatMap(origin => [h('h3', {}, origin === 'projeto' ? 'Do projeto' : origin === 'usuario' ? 'Do usuário' : 'Plugins'), ...project.skills.filter(s => s.active && s.origin === origin).map(s => { const disable = h('button', { class: 'btn sec sm', type: 'button' }, 'Desativar'); disable.addEventListener('click', () => void changeSkill('active', { project: project.name, key: s.key, active: false })); const promote = s.origin === 'projeto' ? h('button', { class: 'btn sec sm', type: 'button' }, 'Promover para usuário') : null; promote?.addEventListener('click', () => { showAsk({ title: `Promover ${s.name}?`, body: `Promover ${s.name} para suas skills de usuário? Ela ficará disponível em outros projetos.`, okLabel: 'Promover', onConfirm: () => changeSkill('promote', { project: project.name, key: s.key, confirmed: true }) }); }); return h('div', { class: 'f7-skill-actions' }, h('span', {}, `${s.name} · ${s.type}`), h('details', {}, h('summary', { 'aria-label': `Ações de ${s.name}` }, '⋮'), h('div', { class: 'f7-skill-menu' }, disable, promote))); })]),
           h('h3', {}, 'MCPs'), ...project.mcps.map(m => h('p', {}, `${m.name} · ${m.transport} · ${m.tools === undefined ? 'peso indisponível' : `~${m.estimatedTokens} tokens estimados`}`))),
-        h('aside', { class: 'card memory-reader' }, h('h2', {}, `Adicionar ao ${project.name}`), h('p', {}, 'Skills desativadas ou disponíveis em outros projetos.'), ...project.skills.filter(s => !s.active).map(s => { const add = h('button', { class: 'btn sec sm', type: 'button' }, s.legacyDisabled ? 'Associar desativação' : 'Adicionar'); add.addEventListener('click', () => { if (s.legacyDisabled) { if (window.confirm(`Associar a desativação legada a ${s.name} (${s.description})? As outras instalações homônimas deixarão de ser desativadas por esse registro; desativações próprias serão mantidas.`)) void changeSkill('resolve-active', { project: project.name, key: s.key, confirmed: true }); } else void changeSkill('active', { project: project.name, key: s.key, active: true }); }); return h('p', {}, `${s.name} · ${s.origin} · ${s.description} · instalação ${s.key.split('#')[1]?.slice(0, 12)}${s.legacyDisabled ? ' · desativação legada ambígua' : ''} `, add); }), ...candidates.map(({ source, skill }) => { const add = h('button', { class: 'btn sec sm', type: 'button' }, 'Adicionar'); add.addEventListener('click', () => void changeSkill('add', { project: project.name, sourceProject: source, key: skill.key })); return h('p', {}, `${skill.name} · ${source} `, add); }), ...(!project.skills.some(s => !s.active) && !candidates.length ? [h('p', {}, 'Nenhuma skill disponível para adicionar.')] : []))) : h('p', {}, 'Nenhum projeto encontrado.');
+        h('aside', { class: 'card memory-reader' }, h('h2', {}, `Adicionar ao ${project.name}`), h('p', {}, 'Skills desativadas ou disponíveis em outros projetos.'), ...project.skills.filter(s => !s.active).map(s => { const add = h('button', { class: 'btn sec sm', type: 'button' }, s.legacyDisabled ? 'Associar desativação' : 'Adicionar'); add.addEventListener('click', () => { if (s.legacyDisabled) { showAsk({ title: 'Associar desativação legada?', body: `Associar a desativação legada a ${s.name} (${s.description})? As outras instalações homônimas deixarão de ser desativadas por esse registro; desativações próprias serão mantidas.`, okLabel: 'Associar', onConfirm: () => changeSkill('resolve-active', { project: project.name, key: s.key, confirmed: true }) }); } else void changeSkill('active', { project: project.name, key: s.key, active: true }); }); return h('p', {}, `${s.name} · ${s.origin} · ${s.description} · instalação ${s.key.split('#')[1]?.slice(0, 12)}${s.legacyDisabled ? ' · desativação legada ambígua' : ''} `, add); }), ...candidates.map(({ source, skill }) => { const add = h('button', { class: 'btn sec sm', type: 'button' }, 'Adicionar'); add.addEventListener('click', () => void changeSkill('add', { project: project.name, sourceProject: source, key: skill.key })); return h('p', {}, `${skill.name} · ${source} `, add); }), ...(!project.skills.some(s => !s.active) && !candidates.length ? [h('p', {}, 'Nenhuma skill disponível para adicionar.')] : []))) : h('p', {}, 'Nenhum projeto encontrado.');
       host.replaceChildren(head, kpis, tabs, picker, ...(error ? [h('p', { role: 'alert' }, error)] : []), section);
       return;
     }
@@ -88,7 +93,7 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
       listBody.replaceChildren(...grouping.flatMap(([type, label]) => {
         const items = skills.filter(s => (byOrigin ? s.origin : s.type) === type && (!term || `${s.name} ${s.id} ${s.description} ${s.origin} ${s.role ?? ''}`.toLocaleLowerCase().includes(term)));
         const roles = type === 'portao' ? h('p', {}, `Papéis cobertos: ${['design', 'identidade-visual', 'ux', 'seguranca', 'performance', 'testes', 'docs'].map(role => `${role} ${items.some(s => s.role === role) ? '✓' : '· sem skill'}`).join(' · ')}`) : null;
-        return [h('h2', {}, `${label} · ${items.length} · ~${Math.ceil(items.reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens`), ...(roles ? [roles] : []), ...items.map(s => { const b = h('button', { class: 'memory-item', type: 'button', 'aria-pressed': String(s === selected) }, h('strong', {}, s.name), h('span', {}, `${s.origin} · ${s.project} · instalação ${s.key.split('#')[1]?.slice(0, 12)} · ${s.bytes} bytes${s.role ? ` · ${s.role}` : ''} · uso recente indisponível`), h('span', {}, s.description)); b.addEventListener('click', () => change({ skill: s.selection })); return b; })];
+        return [h('h2', {}, `${label} · ${items.length} · ~${Math.ceil(items.reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens`), ...(roles ? [roles] : []), ...items.map(s => { const b = h('button', { class: 'memory-item', type: 'button', 'aria-pressed': String(s === selected) }, h('strong', {}, s.name, s.role ? h('span', { class: 'tag' }, s.role) : null), h('span', {}, `${s.origin} · ${s.project} · ${(s.bytes / 1024).toFixed(1)} KB`), h('span', {}, s.description)); b.addEventListener('click', () => change({ skill: s.selection })); return b; })];
       }));
     };
     search.addEventListener('input', () => { query = search.value; drawList(); });
@@ -103,11 +108,33 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
     const contextPicker = contexts.length > 1 ? h('select', { class: 'f7-select', 'aria-label': 'Projeto da skill' }, ...contexts.map(context => h('option', { value: context.project, selected: context.project === selected?.project }, context.project))) : null;
     contextPicker?.addEventListener('change', () => { const context = contexts.find(item => item.project === contextPicker.value); if (context) change({ skill: context.selection }); });
     const resolveType = selected?.legacyType && !selected.typeExplicit ? h('button', { type: 'button', class: 'btn sec sm' }, 'Associar tipo legado') : null;
-    resolveType?.addEventListener('click', () => { if (selected && window.confirm(`Associar o tipo legado ${selected.legacyType} a ${selected.name} (${selected.description}) no projeto ${selected.project}? O registro legado será removido e as outras instalações deixarão de ter esse tipo disponível.`)) void changeSkill('resolve-type', { project: selected.project, key: selected.key, confirmed: true }); });
+    resolveType?.addEventListener('click', () => { if (selected) showAsk({ title: 'Associar tipo legado?', body: `Associar o tipo legado ${selected.legacyType} a ${selected.name} (${selected.description}) no projeto ${selected.project}? O registro legado será removido e as outras instalações deixarão de ter esse tipo disponível.`, okLabel: 'Associar', onConfirm: () => changeSkill('resolve-type', { project: selected.project, key: selected.key, confirmed: true }) }); });
     const detail = h('article', { class: 'card memory-reader' }, selected ? h('div', {}, h('h2', {}, selected.name), h('p', {}, selected.description), h('p', {}, `Vem de: ${selected.origin} · Projeto: ${selected.project} · Instalação: ${selected.key.split('#')[1]?.slice(0, 12)} · Papel: ${selected.role ?? 'não informado'}`), contextPicker ? h('label', {}, 'Editar no projeto ', contextPicker) : null, selected.legacyType ? h('p', {}, selected.typeExplicit ? `Tipo legado ambíguo ${selected.legacyType} disponível para outra instalação; esta já possui classificação própria.` : `Tipo legado ambíguo disponível: ${selected.legacyType}. Não atribuído a nenhuma instalação.`, resolveType) : null, h('label', {}, 'Tipo ', select), apply, h('p', {}, h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'chega na Fase 2' }, 'Permitir escolha autônoma'))) : 'Nenhuma skill encontrada.');
     host.replaceChildren(head, kpis, tabs, ...(error ? [h('p', { role: 'alert' }, error)] : []), h('div', { class: 'memory-layout' }, list, detail));
   }
-  async function reload() { const n = ++generation, currentRoot = root(); error = ''; try { const res = await fetch('/api/capabilities', { headers: { 'x-builderdev-token': writeToken() }, cache: 'no-store' }); if (!res.ok) throw new Error(`Erro ${res.status}`); const next = await res.json() as Data; if (n === generation && currentRoot === root()) data = next; } catch (err) { if (n === generation && currentRoot === root()) error = (err as Error).message; } finally { if (n === generation && active()) render(); } }
-  function invalidate() { generation++; data = null; error = ''; }
+  async function reload() {
+    const n = ++generation, currentRoot = root(); error = '';
+    let changed = data === null;
+    try {
+      const res = await fetch('/api/capabilities', { headers: { 'x-builderdev-token': writeToken() }, cache: 'no-store' });
+      if (!res.ok) throw new Error(`Erro ${res.status}`);
+      const next = await res.json() as Data;
+      if (n === generation && currentRoot === root()) {
+        const nextJson = JSON.stringify(next);
+        changed = data === null || nextJson !== lastJson;
+        lastJson = nextJson;
+        data = next;
+        const uniqueMcps = next.projects
+          .flatMap((proj) => proj.mcps.map((m) => `${m.origin === 'usuario' ? 'u' : proj.name}:${m.name}`))
+          .filter((v, idx, arr) => arr.indexOf(v) === idx);
+        onSummary?.({ mcpCount: uniqueMcps.length });
+      }
+    } catch (err) {
+      if (n === generation && currentRoot === root()) { error = (err as Error).message; changed = true; }
+    } finally {
+      if (n === generation && changed && active()) render();
+    }
+  }
+  function invalidate() { generation++; data = null; lastJson = ''; error = ''; }
   return { render, reload, invalidate };
 }

@@ -428,7 +428,7 @@ function cachedNotesFor(dir: string, hashes: string[], cachedHistory: CachedHist
   return out;
 }
 /** Recusa cache se não puder identificar as fontes Git de um checkout ou worktree. */
-function historyStamp(root: string, head: string): string | null {
+export function gitRepoStamp(root: string, includeIndex = false): string | null {
   if (['GIT_REPLACE_REF_BASE', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_OBJECT_DIRECTORY', 'GIT_GRAFT_FILE', 'GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG'].some((key) => process.env[key])) return null;
   try {
     const dotgit = join(root, '.git');
@@ -442,9 +442,16 @@ function historyStamp(root: string, head: string): string | null {
       stamps.push([path, `${st.mtimeMs}:${st.ctimeMs}:${st.size}`]);
       if (st.isDirectory()) for (const name of readdirSync(path).sort()) add(join(path, name));
     };
-    for (const path of [join(gitdir, 'HEAD'), join(gitdir, 'shallow'), join(common, 'shallow'), join(common, 'info', 'grafts'), join(common, 'packed-refs'), join(common, 'refs', 'replace')]) add(path);
-    return JSON.stringify([head, gitdir, common, stamps]);
+    const paths = [join(gitdir, 'HEAD'), join(gitdir, 'shallow'), join(common, 'shallow'), join(common, 'info', 'grafts'), join(common, 'packed-refs'), join(common, 'refs', 'heads'), join(common, 'refs', 'replace')];
+    if (includeIndex) paths.push(join(gitdir, 'index'));
+    for (const path of paths) add(path);
+    return JSON.stringify([gitdir, common, stamps]);
   } catch { return null; }
+}
+
+function historyStamp(root: string, head: string): string | null {
+  const base = gitRepoStamp(root, false);
+  return base ? `${head}:${base}` : null;
 }
 function historyFor(root: string, head: string): CachedHistory | null {
   ensureHistoryDiskLoaded();
@@ -506,8 +513,9 @@ function createdOf(value: unknown): string | null {
   return null;
 }
 
-/** Último registro `evento: verify` de `ref` (`plano/fase`), lendo só o fim do arquivo. Linhas quebradas são ignoradas. */
-export function lastVerify(dir: string, ref: string): VerifyRecord | null {
+/** Mapa com o último registro `evento: verify` por fase (`plano/fase`), lendo `metrics.jsonl` uma única vez. */
+export function lastVerifyMap(dir: string): Map<string, VerifyRecord> {
+  const out = new Map<string, VerifyRecord>();
   const lines = tailLines(join(dir, METRICS_FILE), METRICS_TAIL_BYTES);
   for (let i = lines.length - 1; i >= 0; i--) {
     let record: Record<string, unknown>;
@@ -516,18 +524,24 @@ export function lastVerify(dir: string, ref: string): VerifyRecord | null {
     } catch {
       continue;
     }
-    if (!record || typeof record !== 'object' || record.evento !== 'verify' || record.fase !== ref) continue;
+    if (!record || typeof record !== 'object' || record.evento !== 'verify' || typeof record.fase !== 'string') continue;
+    if (out.has(record.fase)) continue;
     const result = record.resultado;
     if (result !== 'aprovado' && result !== 'falhou' && result !== 'sem-mudanca') continue;
-    return {
+    out.set(record.fase, {
       result,
       at: typeof record.ts === 'string' ? record.ts : '',
       command: typeof record.comando === 'string' ? record.comando : null,
       durationMs: typeof record.duracao_ms === 'number' ? record.duracao_ms : null,
       log: typeof record.log === 'string' ? record.log : null,
-    };
+    });
   }
-  return null;
+  return out;
+}
+
+/** Último registro `evento: verify` de `ref` (`plano/fase`), lendo só o fim do arquivo. Linhas quebradas são ignoradas. */
+export function lastVerify(dir: string, ref: string): VerifyRecord | null {
+  return lastVerifyMap(dir).get(ref) ?? null;
 }
 
 /** Linhas não vazias dos últimos `bytes` de `file`; a primeira é descartada se o corte caiu no meio dela. */

@@ -7,7 +7,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { ProjectError } from '../plan/find';
 import { listTasks } from '../tasks/store';
 import { type UserConfig, defaultRootDir, readUserConfig, resolveConfigDir } from '../user-config';
-import type { PlanSummary } from './builderdev';
+import { type PlanSummary, gitRepoStamp } from './builderdev';
 import { planView } from './plan-view';
 import { memoryView } from './memory-view';
 import { agentsView } from './agents-view';
@@ -104,10 +104,13 @@ export async function startServer({
     } catch { /* snapshot opcional */ }
   };
 
+  const planResponseCache = new Map<string, { stamp: string; at: number; body: string }>();
+
   const invalidateScan = () => {
     scanGen++;
     pending = null;
     lastScan = null;
+    planResponseCache.clear();
   };
 
   const setRoot = (newRoot: string) => {
@@ -167,6 +170,7 @@ export async function startServer({
       ui,
       scan,
       invalidateScan,
+      planResponseCache,
       token,
       env,
       serial,
@@ -209,6 +213,7 @@ interface Context {
   ui: string;
   scan: (fresh?: boolean) => Promise<Scan>;
   invalidateScan: () => void;
+  planResponseCache: Map<string, { stamp: string; at: number; body: string }>;
   token: string;
   env: NodeJS.ProcessEnv;
   serial: <T>(fn: () => Promise<T>) => Promise<T>;
@@ -295,7 +300,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
   const tasksRoute = PROJECT_TASKS_ROUTE.exec(pathname);
   if (tasksRoute) return projectTasksRoute(res, ctx.getRoot(), tasksRoute[1]!);
   const route = PROJECT_ROUTE.exec(pathname);
-  if (route) return projectRoute(res, ctx.getRoot(), route[1]!, route[2]);
+  if (route) return projectRoute(res, ctx.getRoot(), route[1]!, route[2], ctx.planResponseCache);
   if (pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'rota desconhecida' });
 
   const file = (await staticFile(ctx.ui, pathname)) ?? join(ctx.ui, 'index.html');
@@ -380,7 +385,13 @@ export interface ProjectPage {
  * `GET /api/projects/<nome>[/plans/<id>]`. O nome só é aceito se for o de uma pasta da varredura
  * (`scanProject` confere), então `..` ou um caminho codificado caem no 404.
  */
-async function projectRoute(res: ServerResponse, root: string, rawName: string, rawPlan: string | undefined): Promise<void> {
+async function projectRoute(
+  res: ServerResponse,
+  root: string,
+  rawName: string,
+  rawPlan: string | undefined,
+  planCache: Map<string, { stamp: string; at: number; body: string }>,
+): Promise<void> {
   const name = decodeSegment(rawName);
   const planId = rawPlan === undefined ? undefined : decodeSegment(rawPlan);
   if (name === null || planId === null) return sendJson(res, 404, { error: 'projeto não encontrado' });
@@ -396,12 +407,42 @@ async function projectRoute(res: ServerResponse, root: string, rawName: string, 
   const project = await findProject(root, name);
   if (!project) return sendJson(res, 404, { error: `projeto "${name}" não encontrado na raiz` });
   if (project.kind !== 'builderdev') return sendJson(res, 404, { error: `"${name}" não usa o BuilderDev` });
+  const cacheKey = `${project.path}\0${planId}`;
+  const stamp = await planFileStamp(project.path, planId);
+  const cached = stamp ? planCache.get(cacheKey) : undefined;
+  if (cached && cached.stamp === stamp && Date.now() - cached.at < 15_000) {
+    return send(res, 200, CONTENT_TYPES['.json']!, cached.body);
+  }
   try {
-    return sendJson(res, 200, planView(project.path, planId));
+    const body = JSON.stringify(planView(project.path, planId));
+    if (stamp) {
+      if (planCache.size >= 48) planCache.delete(planCache.keys().next().value!);
+      planCache.set(cacheKey, { stamp, at: Date.now(), body });
+    }
+    return send(res, 200, CONTENT_TYPES['.json']!, body);
   } catch (err) {
     if (err instanceof ProjectError) return sendJson(res, 404, { error: err.message });
     return sendJson(res, 500, { error: (err as Error).message });
   }
+}
+
+async function planFileStamp(projectPath: string, planId: string): Promise<string | null> {
+  const gitStamp = gitRepoStamp(projectPath, true);
+  if (!gitStamp) return null;
+  const statKey = async (file: string) => {
+    try {
+      const st = await stat(file);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return 'missing';
+    }
+  };
+  const [planSt, stateSt, metricsSt] = await Promise.all([
+    statKey(join(projectPath, '.dev', 'plans', `${planId}.md`)),
+    statKey(join(projectPath, '.dev', '.local', 'state.json')),
+    statKey(join(projectPath, '.dev', '.local', 'metrics.jsonl')),
+  ]);
+  return `${gitStamp}|${planSt}|${stateSt}|${metricsSt}`;
 }
 
 /** Parte da URL decodificada; `null` quando a codificação é inválida, vazia ou traz separador de caminho ou `\0`. */

@@ -1,17 +1,267 @@
-import { posix } from 'node:path';
-import { commitInfo, git } from '../git/log';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
+import { git } from '../git/log';
 import { textList } from '../hooks/common';
 import { findPlan, listPlans, planPhases } from '../plan/find';
 import { missingGateAudits, type Gate } from '../plan/gates';
 import type { Priority } from '../plan/lint';
-import { type PhaseNotes, mergeNotes, notesFor } from '../plan/notes';
+import { type PhaseNotes, mergeNotes, parsePhaseNotes } from '../plan/notes';
 import { type DeadlineStatus, outlook } from '../plan/pace';
 import { outOfScope } from '../plan/scope';
 import { flattenSections, type Plan, type Section } from '../plan/parse';
-import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus } from '../plan/status';
+import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus, type PlanLog } from '../plan/status';
 import type { PlanType } from '../plan/types';
 import { readState } from '../state';
-import { type VerifyRecord, lastVerify } from './builderdev';
+import { resolveConfigDir } from '../user-config';
+import { type VerifyRecord, gitRepoStamp, lastVerifyMap } from './builderdev';
+
+interface PlanGitCacheEntry {
+  stamp: string;
+  log: PlanLog;
+  commits: Map<string, CommitRef | null>;
+  notes: Map<string, PhaseNotes | null>;
+  commitFiles: Map<string, string[]>;
+  targetChanges: Map<string, number>;
+}
+
+const planGitCache = new Map<string, PlanGitCacheEntry>();
+const dirtyCache = new Map<string, { stamp: string; dirty: boolean }>();
+let planDiskLoaded = false;
+let planDiskTimer: ReturnType<typeof setTimeout> | null = null;
+
+function planCacheFile(): string | null {
+  try {
+    return join(resolveConfigDir(), 'plan-view-cache-v1.json');
+  } catch {
+    return null;
+  }
+}
+
+function ensurePlanDiskLoaded(): void {
+  if (planDiskLoaded) return;
+  planDiskLoaded = true;
+  const file = planCacheFile();
+  if (!file || !existsSync(file)) return;
+  try {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, {
+      stamp: string;
+      log: {
+        steps: Array<[string, string[]]>;
+        approvals: Array<[string, string[]]>;
+        dates: Array<[string, string]>;
+        order: Array<[string, number]>;
+        elsewhere: Array<[string, string]>;
+        approvalSince: string | null;
+      };
+      commits: Array<[string, CommitRef | null]>;
+      notes: Array<[string, PhaseNotes | null]>;
+      commitFiles: Array<[string, string[]]>;
+      targetChanges: Array<[string, number]>;
+    }>;
+    for (const [k, v] of Object.entries(raw)) {
+      if (!v || typeof v.stamp !== 'string' || !v.log) continue;
+      planGitCache.set(k, {
+        stamp: v.stamp,
+        log: {
+          steps: new Map(v.log.steps),
+          approvals: new Map(v.log.approvals),
+          dates: new Map(v.log.dates),
+          order: new Map(v.log.order),
+          elsewhere: new Map(v.log.elsewhere),
+          approvalSince: v.log.approvalSince,
+        },
+        commits: new Map(v.commits ?? []),
+        notes: new Map(v.notes ?? []),
+        commitFiles: new Map(v.commitFiles ?? []),
+        targetChanges: new Map(v.targetChanges ?? []),
+      });
+    }
+  } catch { /* cache opcional */ }
+}
+
+function schedulePlanDiskSave(): void {
+  if (planDiskTimer) return;
+  planDiskTimer = setTimeout(() => {
+    planDiskTimer = null;
+    const file = planCacheFile();
+    if (!file) return;
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      const obj: Record<string, unknown> = {};
+      for (const [k, v] of planGitCache) {
+        obj[k] = {
+          stamp: v.stamp,
+          log: {
+            steps: [...v.log.steps.entries()],
+            approvals: [...v.log.approvals.entries()],
+            dates: [...v.log.dates.entries()],
+            order: [...v.log.order.entries()],
+            elsewhere: [...v.log.elsewhere.entries()],
+            approvalSince: v.log.approvalSince,
+          },
+          commits: [...v.commits.entries()],
+          notes: [...v.notes.entries()],
+          commitFiles: [...v.commitFiles.entries()],
+          targetChanges: [...v.targetChanges.entries()],
+        };
+      }
+      writeFileSync(file, JSON.stringify(obj), 'utf8');
+    } catch { /* cache opcional */ }
+  }, 400);
+  planDiskTimer.unref();
+}
+
+export function clearPlanViewCache(): void {
+  planGitCache.clear();
+  dirtyCache.clear();
+}
+
+function getPlanGitCache(dir: string): PlanGitCacheEntry | null {
+  ensurePlanDiskLoaded();
+  const stamp = gitRepoStamp(dir, false);
+  if (!stamp) return null;
+  const existing = planGitCache.get(dir);
+  if (existing && existing.stamp === stamp) return existing;
+  const entry: PlanGitCacheEntry = {
+    stamp,
+    log: readPlanLog(dir, { elsewhere: true }),
+    commits: new Map(),
+    notes: new Map(),
+    commitFiles: new Map(),
+    targetChanges: new Map(),
+  };
+  if (planGitCache.size >= 64) planGitCache.delete(planGitCache.keys().next().value!);
+  planGitCache.set(dir, entry);
+  schedulePlanDiskSave();
+  return entry;
+}
+
+/** Lê subject, data, notas e arquivos alterados de todos os commits em um único `git show`. */
+function fetchCommitDetails(
+  dir: string,
+  hashes: string[],
+  cache: PlanGitCacheEntry | null,
+): { commits: Map<string, CommitRef>; notes: Map<string, PhaseNotes>; files: Map<string, string[]> } {
+  const unique = [...new Set(hashes)];
+  const commits = new Map<string, CommitRef>();
+  const notes = new Map<string, PhaseNotes>();
+  const files = new Map<string, string[]>();
+  if (!unique.length) return { commits, notes, files };
+
+  const missing = cache
+    ? unique.filter((h) => !cache.commits.has(h) || !cache.notes.has(h) || !cache.commitFiles.has(h))
+    : unique;
+
+  if (missing.length) {
+    const parseBatch = (batch: string[]) => {
+      const raw = git(['show', '--name-only', '--format=%x1e%H%x1f%s%x1f%aI%x1f%B%x1f', '-z', ...batch, '--'], dir);
+      const seen = new Set<string>();
+      for (const chunk of raw.split('\x1e')) {
+        if (!chunk) continue;
+        const p1 = chunk.indexOf('\x1f');
+        if (p1 < 0) continue;
+        const p2 = chunk.indexOf('\x1f', p1 + 1);
+        if (p2 < 0) continue;
+        const p3 = chunk.indexOf('\x1f', p2 + 1);
+        if (p3 < 0) continue;
+        const p4 = chunk.indexOf('\x1f', p3 + 1);
+        if (p4 < 0) continue;
+        const hash = chunk.slice(0, p1).replace(/^[\0\r\n]+/, '').trim();
+        if (!hash) continue;
+        seen.add(hash);
+        const subject = chunk.slice(p1 + 1, p2);
+        const date = chunk.slice(p2 + 1, p3);
+        const body = chunk.slice(p3 + 1, p4);
+        const rest = chunk.slice(p4 + 1);
+        const fileSet = new Set<string>();
+        for (const item of rest.split('\0')) {
+          const fp = item.replace(/^[\r\n]+/, '').trim();
+          if (fp) fileSet.add(fp);
+        }
+        const ref: CommitRef = { hash, short: hash.slice(0, 7), subject, date };
+        const parsedNote = parsePhaseNotes(body);
+        const hasNote = Object.keys(parsedNote).length > 0;
+        const fileList = [...fileSet];
+        if (cache) {
+          cache.commits.set(hash, ref);
+          cache.notes.set(hash, hasNote ? parsedNote : null);
+          cache.commitFiles.set(hash, fileList);
+        } else {
+          commits.set(hash, ref);
+          if (hasNote) notes.set(hash, parsedNote);
+          files.set(hash, fileList);
+        }
+      }
+      for (const h of batch) {
+        if (seen.has(h)) continue;
+        if (cache) {
+          if (!cache.commits.has(h)) cache.commits.set(h, null);
+          if (!cache.notes.has(h)) cache.notes.set(h, null);
+          if (!cache.commitFiles.has(h)) cache.commitFiles.set(h, []);
+        } else {
+          files.set(h, []);
+        }
+      }
+    };
+    try {
+      parseBatch(missing);
+    } catch {
+      for (const h of missing) {
+        try {
+          parseBatch([h]);
+        } catch {
+          if (cache) {
+            cache.commits.set(h, null);
+            cache.notes.set(h, null);
+            cache.commitFiles.set(h, []);
+          } else {
+            files.set(h, []);
+          }
+        }
+      }
+    }
+    if (cache) schedulePlanDiskSave();
+  }
+
+  if (cache) {
+    for (const h of unique) {
+      const c = cache.commits.get(h);
+      if (c) commits.set(h, c);
+      const n = cache.notes.get(h);
+      if (n) notes.set(h, n);
+      files.set(h, cache.commitFiles.get(h) ?? []);
+    }
+  }
+  return { commits, notes, files };
+}
+
+function cachedTargetChanges(dir: string, path: string, cache: PlanGitCacheEntry | null): number {
+  if (!cache) return targetChanges(dir, path);
+  const hit = cache.targetChanges.get(path);
+  if (hit !== undefined) return hit;
+  const count = targetChanges(dir, path);
+  cache.targetChanges.set(path, count);
+  schedulePlanDiskSave();
+  return count;
+}
+
+function cachedIsDirty(dir: string, path: string): boolean {
+  const indexStamp = gitRepoStamp(dir, true);
+  if (!indexStamp) return isDirty(dir, path);
+  let fileStamp = 'missing';
+  try {
+    const st = statSync(join(dir, path));
+    fileStamp = `${st.mtimeMs}:${st.size}`;
+  } catch { /* arquivo ausente */ }
+  const key = `${dir}\0${path}`;
+  const stamp = `${indexStamp}|${fileStamp}`;
+  const hit = dirtyCache.get(key);
+  if (hit && hit.stamp === stamp) return hit.dirty;
+  const dirty = isDirty(dir, path);
+  if (dirtyCache.size >= 128) dirtyCache.delete(dirtyCache.keys().next().value!);
+  dirtyCache.set(key, { stamp, dirty });
+  return dirty;
+}
 
 export interface CommitRef {
   hash: string;
@@ -121,7 +371,8 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
   const plans = listPlans(dir);
   const entry = findPlan(dir, planId, plans);
   const { plan } = entry;
-  const log = readPlanLog(dir, { elsewhere: true });
+  const gitCache = getPlanGitCache(dir);
+  const log = gitCache ? gitCache.log : readPlanLog(dir, { elsewhere: true });
   const { steps, dates } = log;
   const state = readState(dir);
   // O ritmo é do projeto inteiro, não só deste plano.
@@ -140,9 +391,9 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   const hashes = [...status.phases.flatMap((p) => [...p.commits, ...p.approvals]), ...orphanRefs.flatMap((ref) => steps.get(ref)!)];
-  const commits = commitInfo(dir, hashes);
+  const { commits, notes, files: filesByCommit } = fetchCommitDetails(dir, hashes, gitCache);
   const refs = (list: string[]) => list.map((h) => commits.get(h) ?? { hash: h, short: h.slice(0, 7), subject: '', date: '' });
-  const notes = notesFor(dir, status.phases.filter(isDelivered).flatMap((p) => p.commits));
+  const verifyByRef = lastVerifyMap(dir);
 
   const level2 = flattenSections(plan.sections).filter((s) => s.level === 2);
   const planSection = (name: string) => resolve(sectionText(plan, level2.find((s) => sameTitle(s.title, name))));
@@ -153,6 +404,9 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     const { sections, extras } = phaseSections(plan, body?.sections ?? []);
     const files = textList(data.files);
     const evidence = isDelivered(p) ? mergeNotes(p.commits.map((hash) => notes.get(hash) ?? {})) : {};
+    const phaseFiles = isDelivered(p)
+      ? [...new Set(p.commits.flatMap((hash) => filesByCommit.get(hash) ?? []))]
+      : [];
     return {
       id: p.id,
       title: p.title,
@@ -173,9 +427,9 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
       },
       extraSections: extras.map((x) => ({ title: x.title, markdown: resolve(x.markdown)! })),
       missingBody: !body,
-      lastVerify: lastVerify(dir, `${entry.id}/${p.id}`),
+      lastVerify: verifyByRef.get(`${entry.id}/${p.id}`) ?? null,
       durationDays: isDelivered(p) ? (durationOf.get(p.id) ?? null) : null,
-      outOfScope: isDelivered(p) ? outOfScope(files, commitFiles(dir, p.commits)) : [],
+      outOfScope: isDelivered(p) ? outOfScope(files, phaseFiles) : [],
       notes: evidence,
       commits: refs(p.commits),
       approvals: refs(p.approvals),
@@ -206,8 +460,8 @@ export function planView(dir: string, planId: string, now: Date = new Date()): P
     total: phases.length,
     phases,
     orphans: orphanRefs.map((ref) => ({ phase: ref.slice(entry.id.length + 1), commits: refs(steps.get(ref)!) })),
-    metaDirty: isDirty(dir, entry.path),
-    targetChanges: targetChanges(dir, entry.path),
+    metaDirty: cachedIsDirty(dir, entry.path),
+    targetChanges: cachedTargetChanges(dir, entry.path, gitCache),
   };
 }
 

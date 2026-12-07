@@ -182,7 +182,18 @@ export function buildPaletteEntries(ctx: PaletteDataContext): PaletteEntry[] {
 
   entries.push(
     { id: 'view-agora', group: 'Telas', label: 'Ir para Agora', sub: 'G A', run: () => ctx.onNavigate({ view: 'agora' }) },
-    { id: 'view-quadro', group: 'Telas', label: 'Ir para Quadro', sub: 'G Q', run: () => ctx.onNavigate({ view: 'quadro' }) },
+    { id: 'view-quadro', group: 'Telas', label: 'Ir para Quadro · Tarefas', sub: 'G Q', keywords: 'kanban eisenhower lista tarefas', run: () => ctx.onNavigate({ view: 'quadro' }) },
+    {
+      id: 'view-quadro-projetos',
+      group: 'Telas',
+      label: 'Planejar projetos (Portfólio · Linha do tempo · Revisão)',
+      sub: 'Quadro',
+      keywords: 'planejamento projetos portfolio wip apetite revisao linha do tempo',
+      run: () => {
+        if (typeof location !== 'undefined') location.hash = '#/quadro?side=projetos';
+        else ctx.onNavigate({ view: 'quadro' });
+      },
+    },
     { id: 'view-carteira', group: 'Telas', label: 'Ir para Carteira', sub: 'G C', run: () => ctx.onNavigate({ view: 'carteira' }) },
     { id: 'view-plano', group: 'Telas', label: 'Ir para Planos', sub: 'G P', run: () => ctx.onNavigate({ view: 'plano' }) },
     { id: 'view-agentes', group: 'Telas', label: 'Ir para Agentes', sub: 'G E', run: () => ctx.onNavigate({ view: 'agentes' }) },

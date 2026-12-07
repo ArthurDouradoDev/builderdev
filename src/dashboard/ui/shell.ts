@@ -56,6 +56,8 @@ export interface ShellRenderContext {
   route: Route;
   scan: Scan | null;
   awaitingTasksCount?: number;
+  todayCostUsd?: number | null;
+  mcpCount?: number | null;
   rootDir: string;
   showPaused: boolean;
   activityFilter: 'voce' | 'tudo';
@@ -136,7 +138,7 @@ export function renderShellChrome(ctx: ShellRenderContext): void {
   renderSidebarProjects(ctx);
   renderBreadcrumbs(ctx.route, ctx.onNavigate);
   renderRail(ctx, awaitingTotal);
-  renderDock(ctx.scan);
+  renderDock(ctx.scan, ctx.todayCostUsd, ctx.mcpCount);
   renderActivityPopover(ctx.scan, ctx.activityFilter, ctx.now, ctx.onNavigate);
 }
 
@@ -353,13 +355,18 @@ function bindRailTooltips(rail: HTMLElement): void {
   rail.addEventListener('scroll', () => hideRailTooltip(), true);
 }
 
-function renderDock(scan: Scan | null): void {
+function renderDock(scan: Scan | null, todayCostUsd?: number | null, mcpCount?: number | null): void {
   const dock = document.getElementById('dock');
   if (!dock) return;
 
   const dirtyCount = scan ? countDirtyProjects(scan.projects) : 0;
   const gitLabel = scan ? (dirtyCount > 0 ? `git · ${plural(dirtyCount, 'alterado', 'alterados')}` : 'git · limpo') : 'git · lendo…';
   const gitLed = dirtyCount > 0 ? 'w' : 'ok';
+  const costLabel =
+    todayCostUsd != null
+      ? `hoje US$ ${todayCostUsd.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : 'hoje US$ 0,00';
+  const mcpLabel = mcpCount != null ? `MCPs: ${mcpCount}` : 'MCPs: Fase 2';
 
   const delegateBtn = h(
     'button',
@@ -396,8 +403,8 @@ function renderDock(scan: Scan | null): void {
     h(
       'div',
       { class: 'r' },
-      h('span', {}, 'hoje US$ 0,00'),
-      h('span', {}, h('i', { class: `led ${gitLed}`, 'aria-hidden': 'true' }), `${gitLabel} · MCPs: Fase 2`),
+      h('span', {}, costLabel),
+      h('span', {}, h('i', { class: `led ${gitLed}`, 'aria-hidden': 'true' }), `${gitLabel} · ${mcpLabel}`),
     ),
   );
 }

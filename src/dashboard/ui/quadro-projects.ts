@@ -1,10 +1,10 @@
 import type { PhaseStatus } from '../../plan/status';
 import type { ProjectMetaPatch, ProjectPriority } from '../../project-meta';
 import type { WipLimit } from '../../user-config';
-import { type Project, type Scan, type TaskRecord, saveProjectMeta } from './api';
+import { type Project, type Scan, type TaskRecord, createPlanApi, saveProjectMeta } from './api';
 import { h } from './dom';
 import { createIcon } from './icons';
-import { type ContextMenuItem, openContextMenu, showAsk, showToast } from './overlays';
+import { type ContextMenuItem, closeOverlays, openContextMenu, rememberFocus, showAsk, showToast } from './overlays';
 import {
   DEFAULT_WIP_LIMIT,
   PORTFOLIO_COLUMNS,
@@ -235,10 +235,173 @@ function openArchiveAsk(ctx: ProjectsSideContext, project: Project): void {
   });
 }
 
+export function openProjectPlanDrawer(ctx: ProjectsSideContext, project: Project): void {
+  const app = document.getElementById('app');
+  const dTop = document.getElementById('d-top');
+  const dTitle = document.getElementById('d-title');
+  const dMeta = document.getElementById('d-meta');
+  const dBody = document.getElementById('d-body');
+  const dFoot = document.getElementById('d-foot');
+  if (!app || !dTop || !dTitle || !dMeta || !dBody || !dFoot) return;
+
+  const prio = priorityOf(project);
+  const plan = pickCurrentPlan(project);
+
+  const closeBtn = h('button', { type: 'button', class: 'icon-btn x', 'data-close': 'true', 'aria-label': 'Fechar' }, createIcon('close'));
+  closeBtn.addEventListener('click', () => closeOverlays());
+  dTop.replaceChildren(
+    h('span', { class: `prio-pill ${prio}` }, PROJECT_COL_INFO[prio].label),
+    plan ? h('span', { class: 'readout' }, plan.id) : h('span', { class: 'readout' }, 'sem plano'),
+    closeBtn,
+  );
+  dTitle.textContent = `Planejar · ${project.name}`;
+  dMeta.textContent = '.dev/builderdev.json';
+
+  const prioSelect = h(
+    'select',
+    { id: 'dp-prio', 'aria-label': 'Prioridade no portfólio' },
+    ...(['foco', 'ativo', 'proximo', 'pausado', 'arquivado'] as const).map((p) =>
+      h('option', { value: p, selected: prio === p }, PROJECT_COL_INFO[p].label),
+    ),
+  ) as HTMLSelectElement;
+
+  const goalInput = h('input', {
+    id: 'dp-goal',
+    type: 'text',
+    value: project.meta?.goal ?? '',
+    placeholder: 'Ex.: entregar versão 1.0 para 10 usuários',
+    'aria-label': 'Marco atual (goal)',
+  }) as HTMLInputElement;
+
+  const apetiteInput = h('input', {
+    id: 'dp-apetite',
+    type: 'number',
+    min: 1,
+    max: 52,
+    step: 1,
+    value: project.meta?.apetite != null ? String(project.meta.apetite) : '',
+    placeholder: 'Ex.: 2',
+    'aria-label': 'Apetite em semanas',
+  }) as HTMLInputElement;
+
+  const startedInput = h('input', {
+    id: 'dp-started',
+    type: 'date',
+    value: project.meta?.startedAt ?? '',
+    'aria-label': 'Início do ciclo',
+  }) as HTMLInputElement;
+
+  const planSection = plan
+    ? h(
+        'div',
+        { class: 'agent-note' },
+        h('b', {}, 'Plano atual: '),
+        h('span', { class: 'mono' }, `${plan.id} (${plan.done}/${plan.total} fases)`),
+        ' · ',
+        (() => {
+          const btn = h('button', { type: 'button', class: 'link' }, 'Abrir plano →');
+          btn.addEventListener('click', () => {
+            closeOverlays();
+            ctx.onNavigate({ view: 'plan', name: project.name, plan: plan.id, phase: null });
+          });
+          return btn;
+        })(),
+      )
+    : h(
+        'div',
+        { class: 'agent-note' },
+        h('b', {}, 'Sem plano em fases. '),
+        (() => {
+          const btn = h('button', { type: 'button', class: 'link' }, '+ Criar plano agora');
+          btn.addEventListener('click', () => {
+            const title = goalInput.value.trim() || `Plano de ${project.name}`;
+            void createPlanApi(project.name, { title })
+              .then(async (res) => {
+                await ctx.onProjectsMutated();
+                closeOverlays();
+                showToast(`Plano criado em ${res.planPath}`);
+                ctx.onNavigate({ view: 'plan', name: project.name, plan: res.planId, phase: null });
+              })
+              .catch((err: Error) => showToast(err.message || 'Não foi possível criar o plano'));
+          });
+          return btn;
+        })(),
+      );
+
+  dBody.replaceChildren(
+    h(
+      'div',
+      { class: 'field' },
+      h('label', { for: 'dp-goal' }, 'Marco atual (goal)'),
+      goalInput,
+    ),
+    h(
+      'div',
+      { class: 'form-grid' },
+      h('div', { class: 'field' }, h('label', { for: 'dp-prio' }, 'Prioridade no portfólio'), prioSelect),
+      h('div', { class: 'field' }, h('label', { for: 'dp-apetite' }, 'Apetite (semanas)'), apetiteInput),
+      h('div', { class: 'field' }, h('label', { for: 'dp-started' }, 'Início do ciclo'), startedInput),
+    ),
+    planSection,
+  );
+
+  const saveBtn = h('button', { type: 'button', class: 'btn pri sm' }, 'Salvar planejamento') as HTMLButtonElement;
+  saveBtn.addEventListener('click', async () => {
+    const nextPrio = prioSelect.value as ProjectPriority;
+    const rawApetite = apetiteInput.value.trim();
+    let apetite: number | null = null;
+    if (rawApetite !== '') {
+      const parsed = Number(rawApetite);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 52) {
+        showToast('Apetite deve ser um inteiro entre 1 e 52 semanas.');
+        return;
+      }
+      apetite = parsed;
+    }
+    const startedAt = startedInput.value.trim() || ((nextPrio === 'foco' || nextPrio === 'ativo') ? (project.meta?.startedAt ?? localYmd(ctx.now)) : null);
+    const patch: ProjectMetaPatch = {
+      projectPriority: nextPrio,
+      goal: goalInput.value.trim() || null,
+      apetite,
+      startedAt,
+    };
+    saveBtn.disabled = true;
+    try {
+      await saveProjectMeta(project.name, patch);
+      await ctx.onProjectsMutated();
+      closeOverlays();
+      showToast(`Planejamento salvo em ${project.name}/.dev/builderdev.json`);
+    } catch (err) {
+      showToast((err as Error).message || 'Não foi possível salvar o planejamento');
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  const tasksLink = h('button', { type: 'button', class: 'btn sec sm' }, 'Ver tarefas');
+  tasksLink.addEventListener('click', () => {
+    closeOverlays();
+    ctx.onOpenProjectTasks(project.name);
+  });
+
+  dFoot.replaceChildren(saveBtn, tasksLink);
+  closeOverlays();
+  rememberFocus();
+  app.classList.add('drawer-open');
+  setTimeout(() => goalInput.focus(), 20);
+}
+
 export function openProjectCardMenu(anchor: HTMLElement, project: Project, ctx: ProjectsSideContext): void {
   const current = priorityOf(project);
   const plan = pickCurrentPlan(project);
   const items: ContextMenuItem[] = [
+    {
+      type: 'item',
+      label: 'Planejar projeto (marco, apetite, início)…',
+      attrs: { 'data-pplan': project.name },
+      onSelect: () => openProjectPlanDrawer(ctx, project),
+    },
+    { type: 'sep' },
     { type: 'label', text: 'Prioridade' },
     ...PORTFOLIO_COLUMNS.filter((c) => c !== current).map<ContextMenuItem>((col) => ({
       type: 'item',
@@ -305,6 +468,16 @@ function renderProjectCard(p: Project, ctx: ProjectsSideContext): HTMLElement {
     openProjectCardMenu(moreBtn, p, ctx);
   });
 
+  const planBtn = h(
+    'button',
+    { type: 'button', class: 'link', 'data-pplan-btn': p.name },
+    'Planejar',
+  );
+  planBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    openProjectPlanDrawer(ctx, p);
+  });
+
   const tasksBtn = h(
     'button',
     { type: 'button', class: 'link r', 'data-ptasks': p.name },
@@ -355,6 +528,7 @@ function renderProjectCard(p: Project, ctx: ProjectsSideContext): HTMLElement {
       h('span', { class: 'mono' }, `${stats.open} ${stats.open === 1 ? 'tarefa' : 'tarefas'}`),
       stats.q1 ? h('span', { class: 'mono q' }, `${stats.q1} Q1`) : null,
       stats.waiting ? h('span', { class: 'mono w' }, `${stats.waiting} aguardando você`) : null,
+      planBtn,
       tasksBtn,
     ),
   );

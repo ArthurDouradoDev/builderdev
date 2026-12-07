@@ -1,10 +1,16 @@
-import type { PlanSummary, ProjectPage } from './api';
+import { type PlanSummary, type ProjectPage, createPlanApi } from './api';
 import { ago, outlookLine, renderAlerts, renderBar, renderChanges } from './cards';
 import { formatDate, h, plural } from './dom';
-import { routeHash } from './router';
+import { showAsk, showToast } from './overlays';
+import { type Route, routeHash } from './router';
 
 /** Página do projeto: cabeçalho com o resumo do git e a lista de planos, do mais recente ao mais antigo. */
-export function renderProjectPage({ project: p, plans }: ProjectPage, now: number): HTMLElement {
+export function renderProjectPage(
+  { project: p, plans }: ProjectPage,
+  now: number,
+  onMutated?: () => Promise<void>,
+  onNavigate?: (route: Route) => void,
+): HTMLElement {
   const g = p.git;
   const where = h('p', { class: 'page__sub' });
   if (g) {
@@ -31,7 +37,7 @@ export function renderProjectPage({ project: p, plans }: ProjectPage, now: numbe
   renderAlerts(alerts, p.alerts);
   head.append(alerts);
 
-  const page = h('div', { class: 'page' }, crumbs([['Carteira', routeHash({ view: 'carteira' })]]), head);
+  const page = h('div', { class: 'page' }, head);
 
   if (p.kind !== 'builderdev') {
     page.append(h('p', { class: 'empty' }, 'Este projeto não usa o BuilderDev. Para adotar: ', h('code', {}, '/builderdev:setup')));
@@ -40,11 +46,39 @@ export function renderProjectPage({ project: p, plans }: ProjectPage, now: numbe
 
   const activePlan = p.builderdev?.active?.plan ?? null;
   const list = h('ul', { class: 'plans' }, ...plans.map((plan) => planRow(p.name, plan, plan.id === activePlan ? p.builderdev!.active!.phase : null, now)));
+  const newPlanBtn = h('button', { type: 'button', class: 'btn pri sm' }, '+ Novo plano');
+  newPlanBtn.addEventListener('click', () => {
+    showAsk({
+      title: `Novo plano em ${p.name}`,
+      body: 'Cria um arquivo de plano válido em .dev/plans/<slug>.md com a fase inicial f1.',
+      okLabel: 'Criar plano',
+      input: true,
+      requireInput: true,
+      emptyInputMessage: 'Informe o título do plano',
+      placeholder: 'Ex.: Refatorar camada de autenticação',
+      onConfirm: async (title) => {
+        try {
+          const res = await createPlanApi(p.name, { title });
+          await onMutated?.();
+          showToast(`Plano criado em ${res.planPath}`);
+          onNavigate?.({ view: 'plan', name: p.name, plan: res.planId, phase: null });
+        } catch (err) {
+          showToast((err as Error).message || 'Não foi possível criar o plano');
+        }
+      },
+    });
+  });
+
   page.append(
     h(
       'section',
       { class: 'page__section', 'aria-labelledby': 'plans-title' },
-      h('h2', { class: 'section-title', id: 'plans-title' }, 'Planos ', h('span', { class: 'section-title__count' }, String(plans.length))),
+      h(
+        'div',
+        { class: 'pagehead' },
+        h('h2', { class: 'section-title', id: 'plans-title' }, 'Planos ', h('span', { class: 'section-title__count' }, String(plans.length))),
+        h('div', { class: 'actions' }, newPlanBtn),
+      ),
       plans.length ? list : h('p', { class: 'empty' }, 'Nenhum plano em .dev/plans.'),
     ),
   );

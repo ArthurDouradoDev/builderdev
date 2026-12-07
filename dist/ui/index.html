@@ -149,7 +149,7 @@
           </header>
 
           <div class="banner" id="offline" role="alert" hidden>
-            <strong>O painel parou:</strong> rode <code>builderdev dashboard</code> de novo.
+            <strong>Conexão com o servidor local interrompida:</strong> recarregue a janela ou reabra o BuilderDev.
           </div>
 
           <div class="content" id="content">
@@ -267,42 +267,5 @@
 
       <div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-t"></span></div>
     </div>
-
-    <!-- Templates para cards de projeto (preservados para views em transição) -->
-    <template id="card-template">
-      <article class="card">
-        <header class="card__head">
-          <h2 class="card__name"></h2>
-          <span class="badge" hidden></span>
-        </header>
-        <p class="card__line card__where"><span class="card__branch"></span><span class="card__sep" aria-hidden="true"> · </span><time class="card__ago"></time></p>
-        <p class="card__line card__commit"></p>
-        <p class="card__line card__changes"></p>
-        <p class="card__line card__pace"></p>
-        <section class="bd" aria-label="BuilderDev" hidden>
-          <p class="card__line bd__plan"></p>
-          <div class="bd__progress">
-            <span class="bar" role="img"></span>
-            <span class="bd__count"></span>
-          </div>
-          <p class="card__line bd__active"></p>
-          <p class="card__line bd__note" hidden></p>
-          <p class="card__line bd__verify"></p>
-          <p class="card__line bd__memory"></p>
-        </section>
-        <p class="card__line card__adopt" hidden>sem BuilderDev · <code>/builderdev:setup</code></p>
-        <ul class="card__alerts"></ul>
-        <p class="card__error" hidden></p>
-      </article>
-    </template>
-
-    <template id="skeleton-template">
-      <div class="card card--skeleton" aria-hidden="true">
-        <span class="bone bone--title"></span>
-        <span class="bone"></span>
-        <span class="bone bone--long"></span>
-        <span class="bone"></span>
-      </div>
-    </template>
   </body>
 </html>

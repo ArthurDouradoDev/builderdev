@@ -5,7 +5,6 @@ import { type GraphView, renderGraph } from './graph';
 import { plainInline } from './markdown';
 import { renderMetaEditor } from './meta-editor';
 import { type PhaseActions, commitItem, renderPhasePanel } from './phase-panel';
-import { crumbs } from './project-page';
 import { routeHash } from './router';
 
 /** "Fora do escopo" aberto ou fechado; vale entre planos e atualizações. */
@@ -60,10 +59,6 @@ export function renderPlanPage(
   const page = h(
     'div',
     { class: 'page page--plan' },
-    crumbs([
-      ['Carteira', routeHash({ view: 'carteira' })],
-      [project, routeHash({ view: 'project', name: project })],
-    ]),
     h(
       'header',
       { class: 'page__head plan-head' },
@@ -143,15 +138,19 @@ export function renderPlanPage(
     h('span', { class: 'legend__item legend__item--pending-edge' }, h('span', { class: 'legend__dash' }), 'dependência pendente'),
   );
 
+  const ready = view.phases.filter(p => p.status === 'pendente' && !p.blockedBy.length);
   const graphArea = h(
     'div',
     { class: 'flow__graph' },
-    h('h2', { class: 'section-title' }, 'Fases'),
+    h(
+      'div',
+      { class: 'card-h' },
+      h('h2', { class: 'section-title' }, 'Sequência de fases'),
+      h('span', { class: 'readout' }, `Pode começar: ${ready.length ? ready.map(p => p.id).join(', ') : 'nenhuma fase'}`),
+    ),
     h('div', { class: 'graph-scroll' }, graph.el),
     legend,
   );
-  const ready = view.phases.filter(p => p.status === 'pendente' && !p.blockedBy.length);
-  graphArea.prepend(h('p', {}, `Pode começar: ${ready.length ? ready.map(p => p.id).join(', ') : 'nenhuma fase'}`));
   if (view.orphans.length) graphArea.append(orphanList(view, now));
 
   const phaseList = h('section', { class: 'card plan-phase-list' }, h('h2', {}, 'Fases'),

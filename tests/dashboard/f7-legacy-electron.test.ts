@@ -16,12 +16,12 @@ it('pede confirmação antes de associar desativação legada no Electron', { ti
   delete env.ELECTRON_RUN_AS_NODE; env.BUILDERDEV_CONFIG_DIR = config; env.CLAUDE_CONFIG_DIR = claude; env.HOME = base; env.USERPROFILE = base;
   const app = await electron.launch({ executablePath: createRequire(import.meta.url)('electron') as string, args: [join(process.cwd(), 'dist/desktop/main.cjs')], env });
   try {
-    const page = await app.firstWindow(); await page.evaluate(() => { (globalThis as unknown as { location: { hash: string } }).location.hash = '#/capacidades?cap=projeto'; });
+    const page = await app.firstWindow(); await page.waitForSelector('.app', { state: 'attached' }); await page.evaluate(() => { (globalThis as unknown as { location: { hash: string } }).location.hash = '#/capacidades?cap=projeto'; });
     const buttons = page.getByRole('button', { name: 'Associar desativação' }); await buttons.first().waitFor();
     expect(await buttons.count()).toBe(2);
-    page.once('dialog', dialog => void dialog.dismiss()); await buttons.first().click();
+    await buttons.first().click(); await page.locator('#ask-cancel').click();
     expect(readFileSync(yaml, 'utf8')).toBe(original);
-    page.once('dialog', dialog => void dialog.accept()); await buttons.first().click();
+    await buttons.first().click(); await page.locator('#ask-ok').click();
     await expect.poll(() => readFileSync(yaml, 'utf8')).not.toBe(original);
     await expect.poll(() => buttons.count()).toBe(0);
   } finally { await app.close(); rmSync(base, { recursive: true, force: true }); }
@@ -40,7 +40,7 @@ it('orienta sobre tipo legado sem oferecer associação para instalação já cl
   delete env.ELECTRON_RUN_AS_NODE; env.BUILDERDEV_CONFIG_DIR = config; env.CLAUDE_CONFIG_DIR = claude; env.HOME = base; env.USERPROFILE = base;
   const app = await electron.launch({ executablePath: createRequire(import.meta.url)('electron') as string, args: [join(process.cwd(), 'dist/desktop/main.cjs')], env });
   try {
-    const page = await app.firstWindow(); await page.evaluate(() => { (globalThis as unknown as { location: { hash: string } }).location.hash = '#/capacidades'; });
+    const page = await app.firstWindow(); await page.waitForSelector('.app', { state: 'attached' }); await page.evaluate(() => { (globalThis as unknown as { location: { hash: string } }).location.hash = '#/capacidades'; });
     const card = page.locator('.memory-item').filter({ hasText: 'one' }); await card.click();
     await page.getByText('esta já possui classificação própria', { exact: false }).waitFor();
     expect(await page.getByRole('button', { name: 'Associar tipo legado' }).count()).toBe(0);

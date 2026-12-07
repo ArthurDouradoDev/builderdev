@@ -16,6 +16,7 @@ const keyOf = (e: MemoryEntry) => `${e.project}/${e.kind}/${e.name}`;
 
 export function createMemoryPage(host: HTMLElement, isActive: () => boolean, getRoot: () => string) {
   let entries: MemoryEntry[] | null = null;
+  let lastJson = '';
   let loading = false, error = '', generation = 0;
   let kind: MemoryKind | 'all' = 'all', project = '', query = '', selected = '';
 
@@ -55,26 +56,47 @@ export function createMemoryPage(host: HTMLElement, isActive: () => boolean, get
         current.tags?.length ? h('p', { class: 'memory-tags' }, ...current.tags.map(tag => h('span', {}, `#${tag}`))) : null) : h('p', {}, 'Selecione um documento.'));
     };
     search.addEventListener('input', () => { query = search.value; update(); }); update();
-    const indexBytes = entries.filter(e => e.kind === 'memory' && e.name === 'index.md').reduce((sum, e) => sum + e.size, 0);
-    host.replaceChildren(head, ...(error ? [h('p', { role: 'alert' }, error)] : []), h('div', { class: 'memory-filters' }, h('span', { class: 'memory-index' }, `index.md · ${indexBytes} bytes`), picker), tabs, h('div', { class: 'memory-layout' }, h('div', { class: 'memory-list-wrap' }, search, list), reader));
+    const indexEntries = entries.filter(e => e.kind === 'memory' && e.name === 'index.md');
+    const indexBytes = indexEntries.reduce((sum, e) => sum + e.size, 0);
+    const indexLines = indexEntries.reduce((sum, e) => sum + e.content.split(/\r?\n/).filter(Boolean).length, 0);
+    const indexTokens = Math.ceil(indexBytes / 4);
+    host.replaceChildren(
+      head,
+      ...(error ? [h('p', { role: 'alert' }, error)] : []),
+      h(
+        'div',
+        { class: 'memory-filters' },
+        h('span', { class: 'memory-index' }, `index.md · ${indexLines} linhas · ~${indexTokens.toLocaleString('pt-BR')} tok (${indexBytes} bytes)`),
+        picker,
+      ),
+      tabs,
+      h('div', { class: 'memory-layout' }, h('div', { class: 'memory-list-wrap' }, search, list), reader),
+    );
   };
   async function reload(): Promise<void> {
     const current = ++generation, root = getRoot();
-    loading = true; error = ''; if (isActive()) render();
+    const hadEntries = entries !== null;
+    loading = true; error = '';
+    if (!hadEntries && isActive()) render();
+    let changed = !hadEntries;
     try {
       const response = await fetch('/api/memory', { headers: { 'x-builderdev-token': writeToken() }, cache: 'no-store' });
       if (!response.ok) throw new Error(`Erro ${response.status} ao ler memória`);
       const data = await response.json() as { entries: MemoryEntry[] };
       if (current !== generation || root !== getRoot()) return;
+      const nextJson = JSON.stringify(data.entries);
+      changed = !hadEntries || nextJson !== lastJson;
+      lastJson = nextJson;
       entries = data.entries;
       if (project && !entries.some(e => e.project === project)) project = '';
     } catch (err) {
       if (current !== generation || root !== getRoot()) return;
       error = (err as Error).message;
+      changed = true;
     } finally {
-      if (current === generation) { loading = false; if (isActive()) render(); }
+      if (current === generation) { loading = false; if (changed && isActive()) render(); }
     }
   }
-  function invalidate(): void { generation++; entries = null; loading = false; error = ''; selected = ''; }
+  function invalidate(): void { generation++; entries = null; lastJson = ''; loading = false; error = ''; selected = ''; }
   return { render, reload, invalidate };
 }

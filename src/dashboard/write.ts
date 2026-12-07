@@ -7,7 +7,9 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { git, GitError, hasCommits } from '../git/log';
 import { approvePhases, assertHuman, rejectPhase } from '../plan/approve';
 import { type MetaPatch, setPlanMeta } from '../plan/edit';
-import { ProjectError, findPhase, findPlan } from '../plan/find';
+import { stringify } from 'yaml';
+import { ProjectError, PLANS_DIR, findPhase, findPlan } from '../plan/find';
+import { lintPlanSource } from '../plan/lint';
 import { notePath } from '../plan/notes';
 import {
   PROJECT_PRIORITIES,
@@ -72,6 +74,7 @@ export interface WriteContext {
 // /api/projects/<p>/plans/<id>/phases/<f>/(approve|reject) e /api/projects/<p>/plans/<id>/meta[/commit].
 const PLAN_WRITE_ROUTE =
   /^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/(?:phases\/([^/]+)\/(approve|reject)|(meta)(\/commit)?)\/?$/;
+const PLANS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/?$/;
 const PROJECT_META_ROUTE = /^\/api\/projects\/([^/]+)\/meta\/?$/;
 const TASKS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
 const TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
@@ -83,6 +86,7 @@ const SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|resolve-type|res
 /** `true` quando `pathname` é uma rota exclusivamente de escrita (para responder 405 a um GET nela). */
 export const isWriteRoute = (pathname: string) =>
   PLAN_WRITE_ROUTE.test(pathname) ||
+  PLANS_COLLECTION_ROUTE.test(pathname) ||
   PRICING_ROUTE.test(pathname) ||
   SKILL_ROUTE.test(pathname) ||
   PROJECT_META_ROUTE.test(pathname) ||
@@ -294,6 +298,9 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
     } else if (TASK_ITEM_ROUTE.test(pathname)) {
       const m = TASK_ITEM_ROUTE.exec(pathname)!;
       reply = await writeTaskItemRoute(m[1]!, m[2]!, m[3] as 'review' | 'promote' | undefined, body, ctx);
+    } else if (PLANS_COLLECTION_ROUTE.test(pathname)) {
+      const m = PLANS_COLLECTION_ROUTE.exec(pathname)!;
+      reply = await writePlanCreateRoute(m[1]!, body, ctx);
     } else {
       const m = PLAN_WRITE_ROUTE.exec(pathname);
       if (!m) return null;
@@ -320,6 +327,100 @@ async function requireBuilderdevProject(root: string, rawName: string): Promise<
   assertContained(root, project.path);
   assertContained(project.path, join(project.path, '.dev'));
   return project;
+}
+
+async function writePlanCreateRoute(rawName: string, body: unknown, ctx: WriteContext): Promise<WriteReply> {
+  const project = await requireBuilderdevProject(ctx.root, rawName);
+  const raw = requireObject(body);
+  const title = typeof raw.title === 'string' ? raw.title.replace(/\s+/g, ' ').trim() : '';
+  if (!title) throw new HttpError(422, 'título do plano obrigatório');
+  const contextText =
+    typeof raw.context === 'string' && raw.context.trim()
+      ? raw.context.trim()
+      : `Plano criado pelo painel para entregar: ${title}.`;
+  const priority =
+    raw.priority === 'alta' || raw.priority === 'media' || raw.priority === 'baixa' ? raw.priority : undefined;
+  const target =
+    typeof raw.target === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.target.trim()) ? raw.target.trim() : undefined;
+
+  const plansDir = join(project.path, PLANS_DIR);
+  assertContained(project.path, plansDir);
+  const baseSlug =
+    title
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'novo-plano';
+  let planId = baseSlug;
+  let suffix = 2;
+  while (existsSync(join(plansDir, `${planId}.md`))) {
+    planId = `${baseSlug}-${suffix++}`;
+  }
+  const dest = join(plansDir, `${planId}.md`);
+  assertContained(project.path, dest);
+
+  const created = (ctx.now ? ctx.now() : new Date()).toISOString().slice(0, 10);
+  const phaseTitle = `Entrega inicial de ${title}`.slice(0, 80);
+  const frontmatterObj = {
+    id: planId,
+    title,
+    created,
+    type: 'feature',
+    ...(priority ? { priority } : {}),
+    ...(target ? { target } : {}),
+    phases: [
+      {
+        id: 'f1',
+        title: phaseTitle,
+        files: ['src/'],
+        verify: ['npm test'],
+        commit_msg: `feat: ${title}`,
+      },
+    ],
+  };
+  const headingTitle = (s: string) =>
+    s.replace(/(^|\s)(#+)$/, (_match, space: string, hashes: string) => `${space}${hashes.replace(/#/g, '\\#')}`);
+  const yamlBlock = stringify(frontmatterObj, { lineWidth: 0 }).replace(/\r?\n+$/, '');
+  const source = [
+    '---',
+    yamlBlock,
+    '---',
+    '',
+    `# ${headingTitle(title)}`,
+    '',
+    '## Contexto',
+    '',
+    contextText,
+    '',
+    `## f1 · ${headingTitle(phaseTitle)}`,
+    '',
+    '### Objetivo',
+    '',
+    `Entregar ${title}.`,
+    '',
+    '### Escopo',
+    '',
+    '#### Código',
+    '',
+    `- Implementar ${title} nos arquivos declarados em \`files\`.`,
+    '',
+    '### Validação visual',
+    '',
+    '- (auto) Rodar `npm test` e confirmar passagem.',
+    `- (humano) Conferir a entrega de "${title}".`,
+    '',
+  ].join('\n');
+
+  const lintErrors = lintPlanSource(source).filter((p) => p.severity === 'erro');
+  if (lintErrors.length) {
+    throw new HttpError(422, `não foi possível gerar plano válido: ${lintErrors.map((p) => p.message).join('; ')}`);
+  }
+
+  mkdirSync(plansDir, { recursive: true });
+  writeFileSync(dest, source, { encoding: 'utf8', flag: 'wx' });
+  return { status: 201, body: { planId, planPath: `${PLANS_DIR}/${planId}.md` } };
 }
 
 async function writePlanRoute(m: RegExpExecArray, body: unknown, ctx: WriteContext): Promise<WriteReply> {
