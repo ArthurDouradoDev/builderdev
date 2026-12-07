@@ -42,6 +42,18 @@ await Promise.all([
     banner: { js: "const __importMetaUrl = require('node:url').pathToFileURL(__filename).href;" },
     define: { 'import.meta.url': '__importMetaUrl' },
   }),
+  // Servidor do painel em processo utilitário: a varredura bloqueante não congela a janela.
+  build({
+    entryPoints: [join(root, 'src/desktop/server-host.ts')],
+    outfile: join(desktopOut, 'server-host.cjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node20',
+    external: ['electron'],
+    banner: { js: "const __importMetaUrl = require('node:url').pathToFileURL(__filename).href;" },
+    define: { 'import.meta.url': '__importMetaUrl' },
+  }),
   build({
     entryPoints: [join(root, 'src/desktop/preload.ts')],
     outfile: join(desktopOut, 'preload.cjs'),

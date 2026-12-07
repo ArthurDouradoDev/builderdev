@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/dashboard/ui && tsc --noEmit -p src/desktop",
     "test": "vitest run",
     "build": "node scripts/build.mjs",
-    "desktop": "node scripts/build.mjs && electron .",
+    "desktop": "node scripts/desktop.mjs",
     "desktop:dist": "node scripts/build.mjs && electron-builder --win nsis"
   },
   "dependencies": {

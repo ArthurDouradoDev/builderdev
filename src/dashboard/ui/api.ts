@@ -166,9 +166,9 @@ export async function savePricing(pricing: UserConfig['pricing']): Promise<Confi
   return toConfigResponse(await postJson<RawConfigPayload>('/api/config/pricing', { pricing }));
 }
 
-/** Varredura atual da raiz, feita pelo servidor no momento do pedido. */
-export function fetchProjects(signal?: AbortSignal): Promise<Scan> {
-  return getJson<Scan>('/api/projects', scanSignal(signal));
+/** Varredura atual da raiz; `fresh` ignora o cache SWR do servidor. */
+export function fetchProjects(signal?: AbortSignal, fresh = false): Promise<Scan> {
+  return getJson<Scan>(fresh ? '/api/projects?fresh=1' : '/api/projects', scanSignal(signal));
 }
 
 /** Card do projeto e os planos dele, do mais recente ao mais antigo. */

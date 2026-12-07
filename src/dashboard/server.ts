@@ -1,11 +1,12 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { ProjectError } from '../plan/find';
 import { listTasks } from '../tasks/store';
-import { type UserConfig, defaultRootDir, readUserConfig } from '../user-config';
+import { type UserConfig, defaultRootDir, readUserConfig, resolveConfigDir } from '../user-config';
 import type { PlanSummary } from './builderdev';
 import { planView } from './plan-view';
 import { memoryView } from './memory-view';
@@ -72,11 +73,41 @@ export async function startServer({
   const token = randomBytes(24).toString('base64url');
   let currentRoot = resolve(root);
   let pending: Promise<Scan> | null = null;
+  let lastScan: { value: Scan; at: number } | null = null;
   let scanGen = 0;
+
+  // Cache SWR para /api/projects: serve imediatamente se recente e revalida em background quando envelhece.
+  const SCAN_FRESH_MS = 10_000;
+  const SCAN_STALE_MS = 60_000;
+  const scanSnapshotFile = (): string | null => {
+    try { return join(resolveConfigDir(configDir, env), 'last-scan-v1.json'); }
+    catch { return null; }
+  };
+
+  // Carrega o último snapshot em disco (se for da mesma pasta raiz) como stale para abertura instantânea.
+  try {
+    const snapFile = scanSnapshotFile();
+    if (snapFile && existsSync(snapFile)) {
+      const saved = JSON.parse(readFileSync(snapFile, 'utf8')) as Scan;
+      if (saved && saved.root === currentRoot && Array.isArray(saved.projects)) {
+        lastScan = { value: saved, at: 0 };
+      }
+    }
+  } catch { /* snapshot opcional */ }
+
+  const saveScanSnapshot = (result: Scan): void => {
+    const snapFile = scanSnapshotFile();
+    if (!snapFile) return;
+    try {
+      mkdirSync(dirname(snapFile), { recursive: true });
+      writeFileSync(snapFile, JSON.stringify(result), 'utf8');
+    } catch { /* snapshot opcional */ }
+  };
 
   const invalidateScan = () => {
     scanGen++;
     pending = null;
+    lastScan = null;
   };
 
   const setRoot = (newRoot: string) => {
@@ -84,14 +115,37 @@ export async function startServer({
     invalidateScan();
   };
 
-  const scan = () => {
+  const runScan = (): Promise<Scan> => {
     if (!pending) {
       const gen = scanGen;
-      pending = scanRoot(currentRoot).finally(() => {
-        if (gen === scanGen) pending = null;
-      });
+      pending = scanRoot(currentRoot)
+        .then((result) => {
+          if (gen === scanGen) {
+            lastScan = { value: result, at: Date.now() };
+            saveScanSnapshot(result);
+          }
+          return result;
+        })
+        .finally(() => {
+          if (gen === scanGen) pending = null;
+        });
     }
     return pending;
+  };
+
+  const scan = (fresh = false): Promise<Scan> => {
+    if (!fresh && lastScan) {
+      const age = Date.now() - lastScan.at;
+      if (age < SCAN_FRESH_MS) return Promise.resolve(lastScan.value);
+      if (lastScan.at === 0 || age < SCAN_STALE_MS) {
+        if (!pending) {
+          const gen = scanGen;
+          setTimeout(() => { if (gen === scanGen && !pending) void runScan().catch(() => undefined); }, 300).unref();
+        }
+        return Promise.resolve(lastScan.value);
+      }
+    }
+    return runScan();
   };
   // Uma escrita por vez: duas aprovações simultâneas disputariam o mesmo HEAD.
   let writing: Promise<unknown> = Promise.resolve();
@@ -135,7 +189,7 @@ export async function startServer({
     port: actualPort,
     token,
     server,
-    scan,
+    scan: () => runScan(),
     setRoot,
     close: () =>
       new Promise((done) => {
@@ -153,7 +207,7 @@ interface Context {
   onWrite?: (event: { pathname: string }) => void;
   port: number;
   ui: string;
-  scan: () => Promise<Scan>;
+  scan: (fresh?: boolean) => Promise<Scan>;
   invalidateScan: () => void;
   token: string;
   env: NodeJS.ProcessEnv;
@@ -214,25 +268,26 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
     return sendJson(res, 200, { ...readUserConfig(ctx.configDir, ctx.env), defaultRootDir: defaultRootDir() });
   }
   if (pathname === '/api/projects') {
-    return send(res, 200, CONTENT_TYPES['.json']!, JSON.stringify(await ctx.scan()));
+    const fresh = reqUrl.searchParams.get('fresh') === '1';
+    return send(res, 200, CONTENT_TYPES['.json']!, JSON.stringify(await ctx.scan(fresh)));
   }
   if (pathname === '/api/memory' || pathname === '/api/memory/') {
     if (!sameToken(req.headers[TOKEN_HEADER], ctx.token) || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
       return send(res, 403, 'text/plain; charset=utf-8', 'proibido');
     }
-    return sendJson(res, 200, { entries: await ctx.serial(() => memoryView(ctx.getRoot())) });
+    return sendJson(res, 200, { entries: await memoryView(ctx.getRoot()) });
   }
   if (pathname === '/api/agents' || pathname === '/api/agents/') {
     if (!sameToken(req.headers[TOKEN_HEADER], ctx.token) || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
       return send(res, 403, 'text/plain; charset=utf-8', 'proibido');
     }
-    return sendJson(res, 200, await ctx.serial(() => agentsView(ctx.getRoot(), ctx.env, readUserConfig(ctx.configDir, ctx.env).pricing)));
+    return sendJson(res, 200, await agentsView(ctx.getRoot(), ctx.env, readUserConfig(ctx.configDir, ctx.env).pricing));
   }
   if (pathname === '/api/capabilities' || pathname === '/api/capabilities/') {
     if (!sameToken(req.headers[TOKEN_HEADER], ctx.token) || (req.headers.origin !== undefined && req.headers.origin !== `http://${host}`)) {
       return send(res, 403, 'text/plain; charset=utf-8', 'proibido');
     }
-    return sendJson(res, 200, await ctx.serial(() => capabilitiesView(ctx.getRoot(), ctx.env)));
+    return sendJson(res, 200, await capabilitiesView(ctx.getRoot(), ctx.env));
   }
   if (pathname === '/api/tasks' || pathname === '/api/tasks/') {
     return tasksListRoute(res, ctx.getRoot(), reqUrl.searchParams.get('project'));

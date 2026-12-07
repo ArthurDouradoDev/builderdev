@@ -1,5 +1,6 @@
-import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { resolveConfigDir } from '../user-config';
 import { lostTrailers, type LostTrailer } from '../git/log';
 import { METRICS_FILE, textList } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
@@ -8,7 +9,7 @@ import { listPlans, planPhases, type PlanEntry } from '../plan/find';
 import { missingGateAudits, type Gate } from '../plan/gates';
 import { lintPlanFile, type Priority } from '../plan/lint';
 import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
-import { noteHeadline, notesFor, readResumeNote, type Confidence } from '../plan/notes';
+import { noteHeadline, notesFor, readResumeNote, type Confidence, type PhaseNotes } from '../plan/notes';
 import { outlook, type DeadlineStatus } from '../plan/pace';
 import { changedFiles, outOfScope } from '../plan/scope';
 import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus, type PlanLog } from '../plan/status';
@@ -164,7 +165,12 @@ export interface SyncVersions {
  * Plano ilegível vira um item com `error`; lança só quando o próprio git falha (o card já mostra o erro dele).
  * `now` é o instante da previsão de entrega.
  */
-export function builderdevInfo(dir: string, now: Date = new Date(), head?: string | null): BuilderdevInfo {
+export function builderdevInfo(
+  dir: string,
+  now: Date = new Date(),
+  head?: string | null,
+  gitChanged?: { paths: string[]; hasUntrackedDir: boolean } | null,
+): BuilderdevInfo {
   const cachedHistory = head ? historyFor(dir, head) : null;
   const log = cachedHistory ? { ...cachedHistory.log, approvalSince: readApprovalSince(dir) } : readPlanLog(dir);
   const { steps, dates } = log;
@@ -220,7 +226,7 @@ export function builderdevInfo(dir: string, now: Date = new Date(), head?: strin
   const audited = statuses.flatMap((s) => s.phases
     .filter((p) => isDelivered(p) && p.gates.length)
     .map((p) => ({ ref: `${s.id}/${p.id}`, gates: p.gates, commit: p.commits[0]! })));
-  const notes = notesFor(dir, audited.map(({ commit }) => commit));
+  const notes = cachedNotesFor(dir, audited.map(({ commit }) => commit), cachedHistory);
   const auditGaps = audited.flatMap(({ ref, gates, commit }) => {
     const missing = missingGateAudits(gates, notes.get(commit)?.audit);
     return missing.length ? [{ ref, gates: missing }] : [];
@@ -252,7 +258,7 @@ export function builderdevInfo(dir: string, now: Date = new Date(), head?: strin
     currentPlan,
     active,
     next,
-    outOfScope: active?.status === 'ativa' ? changesOutsideScope(dir, entries, active) : [],
+    outOfScope: active?.status === 'ativa' ? changesOutsideScope(dir, entries, active, gitChanged) : [],
     note: active?.status === 'ativa' ? activeNote(dir, active) : null,
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
@@ -269,11 +275,18 @@ export function builderdevInfo(dir: string, now: Date = new Date(), head?: strin
 }
 
 /** Mudanças sem commit fora dos `files` da fase ativa; vazio quando a fase não declara `files`. */
-function changesOutsideScope(dir: string, entries: PlanEntry[], active: Pick<ActivePhase, 'plan' | 'phase'>): string[] {
+function changesOutsideScope(
+  dir: string,
+  entries: PlanEntry[],
+  active: Pick<ActivePhase, 'plan' | 'phase'>,
+  gitChanged?: { paths: string[]; hasUntrackedDir: boolean } | null,
+): string[] {
   const entry = entries.find((e) => e.id === active.plan);
   const phase = entry?.plan && planPhases(entry.plan).find((p) => p.id === active.phase);
   const files = phase ? textList(phase.yaml.data.files) : [];
-  return files.length ? outOfScope(files, changedFiles(dir)) : [];
+  if (!files.length) return [];
+  const changed = gitChanged && !gitChanged.hasUntrackedDir ? gitChanged.paths : changedFiles(dir);
+  return outOfScope(files, changed);
 }
 
 /** A nota de retomada da fase ativa, em resumo; `null` sem nota ou sem nada que dizer nela. */
@@ -317,8 +330,103 @@ const cacheCounters = { plans: 0, lint: 0, history: 0 };
 /** Métricas em memória para diagnóstico do cache de leitura. */
 export function scanCacheStats(): Readonly<typeof cacheCounters> { return { ...cacheCounters }; }
 
-interface CachedHistory { stamp: string; log: PlanLog; lost: LostTrailer[] }
+interface CachedHistory { stamp: string; log: PlanLog; lost: LostTrailer[]; notes: Map<string, PhaseNotes | null> }
+interface SerializedHistory {
+  stamp: string;
+  log: {
+    steps: Array<[string, string[]]>;
+    approvals: Array<[string, string[]]>;
+    dates: Array<[string, string]>;
+    order: Array<[string, number]>;
+    elsewhere: Array<[string, string]>;
+    approvalSince: string | null;
+  };
+  lost: LostTrailer[];
+  notes: Array<[string, PhaseNotes | null]>;
+}
 const historyCache = new Map<string, CachedHistory>();
+let historyDiskLoaded = false;
+let historyDiskPath = '';
+let historyDiskTimer: NodeJS.Timeout | null = null;
+
+function historyCacheFile(): string | null {
+  try { return join(resolveConfigDir(), 'git-history-cache-v1.json'); }
+  catch { return null; }
+}
+
+function ensureHistoryDiskLoaded(): void {
+  const file = historyCacheFile();
+  if (!file || (historyDiskLoaded && historyDiskPath === file)) return;
+  historyDiskLoaded = true;
+  historyDiskPath = file;
+  try {
+    if (!existsSync(file)) return;
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, SerializedHistory>;
+    if (!raw || typeof raw !== 'object') return;
+    for (const [k, v] of Object.entries(raw)) {
+      if (!v || typeof v.stamp !== 'string' || !v.log || historyCache.has(k)) continue;
+      historyCache.set(k, {
+        stamp: v.stamp,
+        log: {
+          steps: new Map(v.log.steps),
+          approvals: new Map(v.log.approvals),
+          dates: new Map(v.log.dates),
+          order: new Map(v.log.order),
+          elsewhere: new Map(v.log.elsewhere),
+          approvalSince: v.log.approvalSince ?? null,
+        },
+        lost: Array.isArray(v.lost) ? v.lost : [],
+        notes: new Map(Array.isArray(v.notes) ? v.notes : []),
+      });
+    }
+  } catch { /* cache opcional */ }
+}
+
+function scheduleHistoryDiskSave(): void {
+  const file = historyCacheFile();
+  if (!file || historyDiskTimer) return;
+  historyDiskTimer = setTimeout(() => {
+    historyDiskTimer = null;
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      const obj: Record<string, SerializedHistory> = {};
+      for (const [k, v] of historyCache.entries()) {
+        obj[k] = {
+          stamp: v.stamp,
+          log: {
+            steps: [...v.log.steps.entries()],
+            approvals: [...v.log.approvals.entries()],
+            dates: [...v.log.dates.entries()],
+            order: [...v.log.order.entries()],
+            elsewhere: [...v.log.elsewhere.entries()],
+            approvalSince: v.log.approvalSince,
+          },
+          lost: v.lost,
+          notes: [...v.notes.entries()],
+        };
+      }
+      writeFileSync(file, JSON.stringify(obj), 'utf8');
+    } catch { /* cache opcional */ }
+  }, 400);
+  historyDiskTimer.unref();
+}
+
+function cachedNotesFor(dir: string, hashes: string[], cachedHistory: CachedHistory | null): Map<string, PhaseNotes> {
+  if (!hashes.length) return new Map();
+  if (!cachedHistory) return notesFor(dir, hashes);
+  const missing = [...new Set(hashes)].filter((h) => !cachedHistory.notes.has(h));
+  if (missing.length) {
+    const fetched = notesFor(dir, missing);
+    for (const h of missing) cachedHistory.notes.set(h, fetched.get(h) ?? null);
+    scheduleHistoryDiskSave();
+  }
+  const out = new Map<string, PhaseNotes>();
+  for (const h of hashes) {
+    const note = cachedHistory.notes.get(h);
+    if (note) out.set(h, note);
+  }
+  return out;
+}
 /** Recusa cache se não puder identificar as fontes Git de um checkout ou worktree. */
 function historyStamp(root: string, head: string): string | null {
   if (['GIT_REPLACE_REF_BASE', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_OBJECT_DIRECTORY', 'GIT_GRAFT_FILE', 'GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG'].some((key) => process.env[key])) return null;
@@ -339,15 +447,17 @@ function historyStamp(root: string, head: string): string | null {
   } catch { return null; }
 }
 function historyFor(root: string, head: string): CachedHistory | null {
+  ensureHistoryDiskLoaded();
   const stamp = historyStamp(root, head);
   if (!stamp) return null;
   const cached = historyCache.get(root);
   if (cached?.stamp === stamp) { cacheCounters.history++; return cached; }
   const log = readPlanLog(root);
   const lost = lostTrailers(root, log);
-  const value = { stamp, log, lost };
+  const value = { stamp, log, lost, notes: new Map<string, PhaseNotes | null>() };
   if (historyCache.size >= 256) historyCache.delete(historyCache.keys().next().value!);
   historyCache.set(root, value);
+  scheduleHistoryDiskSave();
   return value;
 }
 

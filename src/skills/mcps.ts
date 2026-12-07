@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -15,9 +15,22 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
+const jsonFileCache = new Map<string, { sig: string; data: Record<string, unknown> }>();
+
 function read(path: string): Record<string, unknown> {
-  try { return record(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as unknown); }
-  catch { return {}; }
+  try {
+    const st = statSync(path);
+    const sig = `${st.mtimeMs}:${st.size}`;
+    const cached = jsonFileCache.get(path);
+    if (cached?.sig === sig) return cached.data;
+    const data = record(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as unknown);
+    if (jsonFileCache.size >= 128) jsonFileCache.delete(jsonFileCache.keys().next().value!);
+    jsonFileCache.set(path, { sig, data });
+    return data;
+  } catch {
+    jsonFileCache.delete(path);
+    return {};
+  }
 }
 
 /** Read-only discovery. Do not return command, args, URL, env, headers or raw errors. */

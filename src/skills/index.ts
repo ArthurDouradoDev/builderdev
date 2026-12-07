@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readEntry } from '../memory/schema';
@@ -14,12 +14,42 @@ export interface IndexedSkill {
 
 export const SKILLS_INDEX = '.dev/.local/skills.md';
 
+const skillFrontmatterCache = new Map<string, { sig: string; name: string; description: string } | null>();
+const jsonCache = new Map<string, { sig: string; data: Record<string, unknown> }>();
+
 function readJson(file: string): Record<string, unknown> {
   try {
+    const st = statSync(file);
+    const sig = `${st.mtimeMs}:${st.size}`;
+    const cached = jsonCache.get(file);
+    if (cached?.sig === sig) return cached.data;
     const data: unknown = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-    return asRecord(data);
+    const rec = asRecord(data);
+    if (jsonCache.size >= 256) jsonCache.delete(jsonCache.keys().next().value!);
+    jsonCache.set(file, { sig, data: rec });
+    return rec;
   } catch {
+    jsonCache.delete(file);
     return {};
+  }
+}
+
+function readSkillMeta(path: string, fallbackName: string): { name: string; description: string } | null {
+  try {
+    const st = statSync(path);
+    const sig = `${st.mtimeMs}:${st.size}`;
+    const cached = skillFrontmatterCache.get(path);
+    if (cached && cached.sig === sig) return { name: cached.name, description: cached.description };
+    const { frontmatter } = readEntry(path);
+    const name = oneLine(frontmatter.name ?? fallbackName);
+    const description = oneLine(frontmatter.description);
+    if (!name || !description || /\s/.test(name)) return null;
+    if (skillFrontmatterCache.size >= 1024) skillFrontmatterCache.delete(skillFrontmatterCache.keys().next().value!);
+    skillFrontmatterCache.set(path, { sig, name, description });
+    return { name, description };
+  } catch {
+    skillFrontmatterCache.delete(path);
+    return null;
   }
 }
 
@@ -64,19 +94,14 @@ export function discoverSkills(root: string, configDir = process.env.CLAUDE_CONF
   const seen = new Set<string>();
   const add = (directory: string, origin: IndexedSkill['origin'], plugin?: string) => {
     const path = resolve(directory, 'SKILL.md');
-    try {
-      const { frontmatter } = readEntry(path);
-      const name = oneLine(frontmatter.name ?? basename(directory));
-      const description = oneLine(frontmatter.description);
-      if (!name || !description || /\s/.test(name)) return;
-      const id = plugin ? `${plugin.split('@')[0]}:${name}` : name;
-      const key = JSON.stringify([origin, plugin, path]);
-      if (seen.has(key)) return;
-      seen.add(key);
-      skills.push({ id, name, description, origin, ...(plugin ? { plugin } : {}), path });
-    } catch {
-      // Pasta sem SKILL.md, instalação removida ou frontmatter ilegível.
-    }
+    const meta = readSkillMeta(path, basename(directory));
+    if (!meta) return;
+    const { name, description } = meta;
+    const id = plugin ? `${plugin.split('@')[0]}:${name}` : name;
+    const key = JSON.stringify([origin, plugin, path]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    skills.push({ id, name, description, origin, ...(plugin ? { plugin } : {}), path });
   };
 
   const personal = join(configDir, 'skills');

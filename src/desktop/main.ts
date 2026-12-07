@@ -1,8 +1,8 @@
 import { BrowserWindow, Notification, app, dialog, ipcMain, shell } from 'electron';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { type DashboardServer, startServer } from '../dashboard/server';
 import type { Scan } from '../dashboard/scan';
+import { type HostedServer, startHostedServer } from './server-client';
 import {
   EDITORS,
   type EditorKind,
@@ -140,7 +140,7 @@ function setupExternalNavigationGuard(win: BrowserWindow, serverUrl: string): vo
 
 if (gotSingleInstanceLock) {
   let mainWindow: BrowserWindow | null = null;
-  let server: DashboardServer | null = null;
+  let server: HostedServer | null = null;
   let tray: TrayController | null = null;
   let pollTimer: NodeJS.Timeout | null = null;
   let awaitingCount = 0;
@@ -344,11 +344,22 @@ if (gotSingleInstanceLock) {
       }
     };
 
-    server = await startServer({
+    // O servidor roda num utilityProcess: a varredura usa git síncrono e, aqui no processo principal,
+    // congelaria a janela (cliques e pintura) enquanto durasse.
+    server = await startHostedServer({
+      hostPath: join(__dirname, 'server-host.cjs'),
       root: ensureSafeInitialRoot(initialConfig, configDir),
       port: 0,
       uiDir,
       configDir,
+      onUnexpectedExit(code) {
+        console.error(`builderdev desktop: servidor do painel saiu (código ${code})`);
+        if (!isQuitting) {
+          dialog.showErrorBox('BuilderDev', `O servidor do painel parou inesperadamente (código ${code}). Abra o app de novo.`);
+          isQuitting = true;
+          app.quit();
+        }
+      },
       onConfigChange(updated) {
         applyAutoLaunchSetting(updated.openAtLogin);
         tray?.update(awaitingCount, updated.openAtLogin);
@@ -423,7 +434,7 @@ if (gotSingleInstanceLock) {
     const startUrl = initialConfig.onboardingDone ? server.url : `${server.url}/?onboarding=1`;
     await mainWindow.loadURL(startUrl);
 
-    void pollStatus(false);
+    setTimeout(() => { if (!isQuitting) void pollStatus(false); }, 1_500).unref();
     pollTimer = setInterval(() => {
       void pollStatus(true);
     }, POLL_INTERVAL_MS);

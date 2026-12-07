@@ -18,6 +18,8 @@ export function git(args: string[], cwd: string): string {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
+      windowsHide: true,
+      timeout: GIT_ASYNC_TIMEOUT_MS,
     });
   } catch (err) {
     throw new GitError(`git ${args[0]}: ${gitReason(err)}`, args);

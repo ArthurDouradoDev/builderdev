@@ -53,7 +53,7 @@ import {
 import { openReviewSequenceDrawer, openTaskDrawer } from './task-drawer';
 
 const AUTO_REFRESH_MS = 60_000;
-const STALE_ON_FOCUS_MS = 5_000;
+const STALE_ON_FOCUS_MS = 30_000;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
@@ -196,9 +196,15 @@ function renderPlanosIndexView(): void {
   host.replaceChildren(head, list);
 }
 
+// Cada leitura de tarefas recebe um número; só a mais recente grava `state.tasks`. Sem isso, a lista lida no início
+// de uma varredura lenta sobrescrevia, ao fim dela, mutações feitas no meio-tempo (ex.: arquivar logo após delegar).
+let tasksSeq = 0;
+
 async function refreshTasks(alsoScan = false): Promise<void> {
+  const seq = ++tasksSeq;
   try {
     const res = await fetchTasks();
+    if (seq !== tasksSeq) return;
     state.tasks = res.tasks;
     renderShell();
     if (route.view === 'quadro') renderQuadro();
@@ -342,6 +348,15 @@ function renderProjectOrPlanPage(): void {
 
   if (page.key !== pageKey(r)) {
     document.title = `${r.view === 'plan' ? r.plan : r.name} · BuilderDev`;
+    if (r.view === 'project' && state.scan) {
+      const cached = state.scan.projects.find((p) => p.name === r.name);
+      if (cached) {
+        const plans = [...(cached.builderdev?.plans ?? [])].sort((a, b) => (b.created ?? '').localeCompare(a.created ?? ''));
+        view.replaceChildren(renderProjectPage({ project: cached, plans }, now));
+        view.setAttribute('aria-busy', 'true');
+        return;
+      }
+    }
     view.replaceChildren(
       h(
         'div',
@@ -471,16 +486,17 @@ async function refreshHome(force = false): Promise<void> {
   const controller = new AbortController();
   scanAbort = controller;
   state.loading = true;
+  const seq = ++tasksSeq;
   try {
     const [nextScan, tasksRes] = await Promise.all([
-      fetchProjects(controller.signal),
+      fetchProjects(controller.signal, force),
       fetchTasks(undefined, controller.signal).catch(() => ({ tasks: state.tasks })),
     ]);
     if (gen !== scanGen) return;
     const rootChanged = state.scan?.root !== nextScan.root;
     state.scan = nextScan;
     if (rootChanged) { memoryPage.invalidate(); agentsPage.invalidate(); capabilitiesPage.invalidate(); if (route.view === 'memoria') void memoryPage.reload(); if (route.view === 'agentes') void agentsPage.reload(); if (route.view === 'capacidades') void capabilitiesPage.reload(); }
-    state.tasks = tasksRes.tasks;
+    if (seq === tasksSeq) state.tasks = tasksRes.tasks;
     state.receivedAt = Date.now();
     const off = el('offline');
     if (off) off.hidden = true;

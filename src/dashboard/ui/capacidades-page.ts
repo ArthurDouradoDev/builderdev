@@ -77,18 +77,23 @@ export function createCapabilitiesPage(host: HTMLElement, active: () => boolean,
     const byOrigin = p.get('group') === 'origem';
     const grouping: ReadonlyArray<readonly [string, string]> = byOrigin ? [['projeto', 'Projeto'], ['usuario', 'Usuário'], ['plugin', 'Plugin']] : groups;
     const search = h('input', { class: 'f7-select', type: 'search', placeholder: 'Buscar skills ou papéis', 'aria-label': 'Buscar skills', value: query });
-    search.addEventListener('input', () => { const pos = search.selectionStart; query = search.value; render(); const next = host.querySelector<HTMLInputElement>('[aria-label="Buscar skills"]'); next?.focus(); if (pos !== null) next?.setSelectionRange(pos, pos); });
-    const term = query.trim().toLocaleLowerCase();
     const toggle = h('div', { class: 'memory-tabs f7-group-tabs', role: 'group', 'aria-label': 'Agrupar skills' }, ...[['tipo', 'Tipo'], ['origem', 'Origem']].map(([id, label]) => {
       const button = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String((byOrigin ? 'origem' : 'tipo') === id) }, label);
       button.addEventListener('click', () => change({ group: id! }));
       return button;
     }));
-    const list = h('section', { class: 'card memory-list f7-skill-list' }, search, toggle, ...grouping.flatMap(([type, label]) => {
-      const items = skills.filter(s => (byOrigin ? s.origin : s.type) === type && `${s.name} ${s.id} ${s.description} ${s.origin} ${s.role ?? ''}`.toLocaleLowerCase().includes(term));
-      const roles = type === 'portao' ? h('p', {}, `Papéis cobertos: ${['design', 'identidade-visual', 'ux', 'seguranca', 'performance', 'testes', 'docs'].map(role => `${role} ${items.some(s => s.role === role) ? '✓' : '· sem skill'}`).join(' · ')}`) : null;
-      return [h('h2', {}, `${label} · ${items.length} · ~${Math.ceil(items.reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens`), roles, ...items.map(s => { const b = h('button', { class: 'memory-item', type: 'button', 'aria-pressed': String(s === selected) }, h('strong', {}, s.name), h('span', {}, `${s.origin} · ${s.project} · instalação ${s.key.split('#')[1]?.slice(0, 12)} · ${s.bytes} bytes${s.role ? ` · ${s.role}` : ''} · uso recente indisponível`), h('span', {}, s.description)); b.addEventListener('click', () => change({ skill: s.selection })); return b; })];
-    }));
+    const listBody = h('div', {});
+    const drawList = () => {
+      const term = query.trim().toLocaleLowerCase();
+      listBody.replaceChildren(...grouping.flatMap(([type, label]) => {
+        const items = skills.filter(s => (byOrigin ? s.origin : s.type) === type && (!term || `${s.name} ${s.id} ${s.description} ${s.origin} ${s.role ?? ''}`.toLocaleLowerCase().includes(term)));
+        const roles = type === 'portao' ? h('p', {}, `Papéis cobertos: ${['design', 'identidade-visual', 'ux', 'seguranca', 'performance', 'testes', 'docs'].map(role => `${role} ${items.some(s => s.role === role) ? '✓' : '· sem skill'}`).join(' · ')}`) : null;
+        return [h('h2', {}, `${label} · ${items.length} · ~${Math.ceil(items.reduce((sum, s) => sum + s.bytes, 0) / 4)} tokens`), ...(roles ? [roles] : []), ...items.map(s => { const b = h('button', { class: 'memory-item', type: 'button', 'aria-pressed': String(s === selected) }, h('strong', {}, s.name), h('span', {}, `${s.origin} · ${s.project} · instalação ${s.key.split('#')[1]?.slice(0, 12)} · ${s.bytes} bytes${s.role ? ` · ${s.role}` : ''} · uso recente indisponível`), h('span', {}, s.description)); b.addEventListener('click', () => change({ skill: s.selection })); return b; })];
+      }));
+    };
+    search.addEventListener('input', () => { query = search.value; drawList(); });
+    drawList();
+    const list = h('section', { class: 'card memory-list f7-skill-list' }, search, toggle, listBody);
     const project = selected && projects.find(x => x.name === selected.project);
     const select = selected && project ? h('select', { class: 'f7-select', 'aria-label': 'Tipo da skill' }, ...groups.map(([value, label]) => h('option', { value, selected: selected.type === value }, label))) : null;
     if (select && selected && project) select.addEventListener('change', () => void changeSkill('type', { project: project.name, key: selected.key, type: select.value }));

@@ -3,6 +3,15 @@ import { writeToken } from './api';
 import { h, markdown } from './dom';
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const foldedText = new WeakMap<MemoryEntry, string>();
+const searchHaystack = (e: MemoryEntry): string => {
+  let cached = foldedText.get(e);
+  if (cached === undefined) {
+    cached = fold(`${e.project} ${e.name} ${e.content}`);
+    foldedText.set(e, cached);
+  }
+  return cached;
+};
 const keyOf = (e: MemoryEntry) => `${e.project}/${e.kind}/${e.name}`;
 
 export function createMemoryPage(host: HTMLElement, isActive: () => boolean, getRoot: () => string) {
@@ -32,7 +41,7 @@ export function createMemoryPage(host: HTMLElement, isActive: () => boolean, get
     const reader = h('article', { class: 'card memory-reader' });
     const update = () => {
       const term = fold(query.trim());
-      const items = entries!.filter(e => (kind === 'all' || e.kind === kind) && (!project || e.project === project) && (!term || fold(`${e.project} ${e.name} ${e.content}`).includes(term)));
+      const items = entries!.filter(e => (kind === 'all' || e.kind === kind) && (!project || e.project === project) && (!term || searchHaystack(e).includes(term)));
       const current = items.find(e => keyOf(e) === selected) ?? items[0];
       selected = current ? keyOf(current) : '';
       list.replaceChildren(...items.map(e => {

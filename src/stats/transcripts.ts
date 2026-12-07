@@ -1,7 +1,8 @@
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { METRICS_FILE } from '../hooks/common';
+import { resolveConfigDir } from '../user-config';
 
 /** Ferramentas que contam como a primeira edição da sessão. `MultiEdit` existiu em versões antigas do Claude Code. */
 export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
@@ -102,6 +103,60 @@ export type SessionReading = Omit<SessionStats, 'compactions' | 'compactionsEsti
 
 const sessionCache = new Map<string, { signature: string; value: SessionReading | null }>();
 const cwdCache = new Map<string, { signature: string; value: string | null }>();
+let diskCacheLoaded = false;
+let diskCachePath = '';
+let diskCacheDirty = false;
+let diskSaveTimer: NodeJS.Timeout | null = null;
+
+function resolveTranscriptCachePath(): string | null {
+  try {
+    return join(resolveConfigDir(), 'transcripts-cache-v1.json');
+  } catch {
+    return null;
+  }
+}
+
+function ensureDiskCacheLoaded(): void {
+  const path = resolveTranscriptCachePath();
+  if (!path) return;
+  if (diskCacheLoaded && diskCachePath === path) return;
+  diskCacheLoaded = true;
+  diskCachePath = path;
+  try {
+    if (!existsSync(path)) return;
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { signature?: unknown; value?: unknown }>;
+    if (!raw || typeof raw !== 'object') return;
+    for (const [file, entry] of Object.entries(raw)) {
+      if (entry && typeof entry.signature === 'string' && !sessionCache.has(file)) {
+        sessionCache.set(file, { signature: entry.signature, value: (entry.value ?? null) as SessionReading | null });
+      }
+    }
+  } catch {
+    // Cache em disco ausente ou corrompido: segue normalmente com cache em memória.
+  }
+}
+
+function scheduleDiskCacheSave(): void {
+  const path = resolveTranscriptCachePath();
+  if (!path) return;
+  diskCacheDirty = true;
+  if (diskSaveTimer) return;
+  diskSaveTimer = setTimeout(() => {
+    diskSaveTimer = null;
+    if (!diskCacheDirty) return;
+    diskCacheDirty = false;
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      const obj: Record<string, { signature: string; value: SessionReading | null }> = {};
+      for (const [file, entry] of sessionCache.entries()) obj[file] = entry;
+      writeFileSync(path, JSON.stringify(obj), 'utf8');
+    } catch {
+      // Falha ao gravar cache opcional não afeta a leitura.
+    }
+  }, 500);
+  diskSaveTimer.unref();
+}
+
 function fileSignature(file: string): string {
   const stat = statSync(file);
   return `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}`;
@@ -112,13 +167,92 @@ function fileSignature(file: string): string {
  * e as respostas sintéticas de erro da API. `null` quando a sessão não tem nenhuma resposta do modelo.
  */
 export function readSession(file: string): SessionReading | null {
+  ensureDiskCacheLoaded();
   const signature = fileSignature(file);
   const cached = sessionCache.get(file);
   if (cached?.signature === signature) return structuredClone(cached.value);
   const value = parseSession(file);
   if (sessionCache.size >= 2048) sessionCache.delete(sessionCache.keys().next().value!);
   sessionCache.set(file, { signature, value });
+  scheduleDiskCacheSave();
   return structuredClone(value);
+}
+
+/**
+ * `openingTokens` da sessão mais recente do projeto, sem ler nem parsear todo o histórico.
+ * Usa cache se a sessão já foi lida; caso contrário lê apenas o início do `.jsonl` mais recente.
+ */
+export function latestOpeningTokens(projectRoot: string, projectsDir = defaultProjectsDir()): number | null {
+  ensureDiskCacheLoaded();
+  const dirs = findTranscriptDirs(projectRoot, projectsDir);
+  const files = dirs.flatMap(sessionFiles);
+  if (!files.length) return null;
+  const withMtime = files
+    .map((file) => {
+      try { return { file, mtimeMs: statSync(file).mtimeMs }; }
+      catch { return null; }
+    })
+    .filter((x): x is { file: string; mtimeMs: number } => x !== null)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  for (const { file } of withMtime) {
+    try {
+      const signature = fileSignature(file);
+      const cached = sessionCache.get(file);
+      if (cached?.signature === signature) {
+        if (cached.value) return cached.value.openingTokens;
+        continue;
+      }
+      const tokens = readFirstOpeningTokens(file);
+      if (tokens !== null) return tokens;
+    } catch {
+      // Arquivo removido ou ilegível durante a leitura.
+    }
+  }
+  return null;
+}
+
+function readFirstOpeningTokens(file: string): number | null {
+  const fd = openSync(file, 'r');
+  try {
+    const chunk = Buffer.alloc(64 * 1024);
+    let offset = 0;
+    let carry = '';
+    // Lê em blocos de 64 KB até encontrar a primeira resposta válida do modelo (até 512 KB).
+    while (offset < 512 * 1024) {
+      const bytes = readSync(fd, chunk, 0, chunk.length, offset);
+      if (bytes <= 0) break;
+      offset += bytes;
+      const text = carry + chunk.toString('utf8', 0, bytes);
+      const lines = text.split(/\r?\n/);
+      carry = lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const r = JSON.parse(line) as TranscriptRecord;
+          if (!r || typeof r !== 'object' || r.isSidechain || r.type !== 'assistant' || r.isApiErrorMessage || !r.message || r.message.model === '<synthetic>') continue;
+          const ctx = contextTokens(r.message.usage);
+          if (ctx > 0) return ctx;
+        } catch {
+          // linha incompleta
+        }
+      }
+    }
+    if (carry.trim()) {
+      try {
+        const r = JSON.parse(carry) as TranscriptRecord;
+        if (r && typeof r === 'object' && !r.isSidechain && r.type === 'assistant' && !r.isApiErrorMessage && r.message && r.message.model !== '<synthetic>') {
+          const ctx = contextTokens(r.message.usage);
+          if (ctx > 0) return ctx;
+        }
+      } catch {
+        // linha incompleta
+      }
+    }
+    return null;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function parseSession(file: string): SessionReading | null {
