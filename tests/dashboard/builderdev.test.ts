@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { alertsFor } from '../../src/dashboard/alerts';
-import { METRICS_TAIL_BYTES, builderdevInfo, lastVerify } from '../../src/dashboard/builderdev';
+import { METRICS_TAIL_BYTES, builderdevInfo, builderdevInfoAsync, lastVerify } from '../../src/dashboard/builderdev';
 import { NOTES_DIR, notePath } from '../../src/plan/notes';
 import { clearState, writeState } from '../../src/state';
 import { commit, git, removeRepo, useIsolatedGit, writePlan } from '../helpers/repo';
@@ -357,5 +357,30 @@ describe('builderdevInfo', { timeout: 30_000 }, () => {
     expect(builderdevInfo(dir).memory).toEqual({ knowledge: 2, bugs: 2, repeated: 1 });
     writeFileSync(join(dir, '.dev/errors/sem-frontmatter.md'), '# sem frontmatter\n');
     expect(builderdevInfo(dir).memory).toEqual({ knowledge: 2, bugs: 3, repeated: 1 });
+  });
+});
+
+describe('builderdevInfoAsync', { timeout: 30_000 }, () => {
+  const NOW = new Date('2026-10-09T09:00:00Z');
+  it('dá o mesmo que a versão síncrona, com fase ativa, mudança fora do escopo e cache de histórico', async () => {
+    writeState(dir, { plan: 'relatorios', phase: 'f2', startedAt: '2026-10-08T09:00:00.000Z' });
+    writeFileSync(join(dir, 'README.md'), 'b\n');
+    const head = git(dir, 'rev-parse', 'HEAD').trim();
+    const sync = builderdevInfo(dir, NOW);
+    const cold = await builderdevInfoAsync(dir, NOW, head);
+    expect(cold).toEqual(sync);
+    expect(cold.outOfScope).toContain('README.md');
+    expect(await builderdevInfoAsync(dir, NOW, head)).toEqual(sync); // agora do cache
+  });
+
+  it('repositório sem commits: sem git de histórico e mesmo resultado', async () => {
+    const empty = mkdtempSync(join(tmpdir(), 'builderdev bd vazio '));
+    try {
+      cpSync(join(FIXTURE, '.dev'), join(empty, '.dev'), { recursive: true });
+      git(empty, 'init', '-q', '-b', 'main');
+      expect(await builderdevInfoAsync(empty, NOW, null)).toEqual(builderdevInfo(empty, NOW, null));
+    } finally {
+      removeRepo(empty);
+    }
   });
 });

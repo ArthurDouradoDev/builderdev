@@ -2,7 +2,7 @@
 // retomada da fase ativa. O texto é da IA; aqui ficam só o formato, o tamanho e onde ler e gravar.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from '../git/log';
+import { git, gitAsync } from '../git/log';
 import type { FileReport, Problem } from './lint';
 
 /** Caracteres de cada linha de nota do commit; o que passar disso é cortado na leitura. */
@@ -108,12 +108,50 @@ export function notesFor(cwd: string, hashes: string[]): Map<string, PhaseNotes>
         })
         .join('');
     }
-    for (const record of text.split('\x1e')) {
-      const at = record.indexOf('\x1f');
-      if (at < 0) continue;
-      const notes = parsePhaseNotes(record.slice(at + 1));
-      if (hasNotes(notes)) out.set(record.slice(0, at).trim(), notes);
+    for (const [hash, notes] of parseNoteRecords(text)) if (notes) out.set(hash, notes);
+  }
+  return out;
+}
+
+/** Hash e notas (`null` sem nota) de cada registro `%H%x1f%B%x1e`. */
+function parseNoteRecords(text: string): Array<[string, PhaseNotes | null]> {
+  const out: Array<[string, PhaseNotes | null]> = [];
+  for (const record of text.split('\x1e')) {
+    const at = record.indexOf('\x1f');
+    if (at < 0) continue;
+    const notes = parsePhaseNotes(record.slice(at + 1));
+    out.push([record.slice(0, at).trim(), hasNotes(notes) ? notes : null]);
+  }
+  return out;
+}
+
+// O corpo de um commit não muda com o hash: o que já foi lido vale para sempre. Chave: repositório + hash.
+const notesCache = new Map<string, PhaseNotes | null>();
+const NOTES_CACHE_MAX = 8192;
+
+/**
+ * Como `notesFor`, sem bloquear, para o painel: os commits já lidos antes vêm de um cache em memória (o corpo de um
+ * commit não muda), e os outros saem de um `git log --no-walk` por lote. Hash que sumiu fica de fora, sem erro.
+ */
+export async function notesForAsync(
+  cwd: string,
+  hashes: string[],
+): Promise<Map<string, PhaseNotes>> {
+  const key = (hash: string) => `${cwd}\0${hash}`;
+  const missing = [...new Set(hashes)].filter((hash) => !notesCache.has(key(hash)));
+  for (let i = 0; i < missing.length; i += HASHES_PER_CALL) {
+    const batch = missing.slice(i, i + HASHES_PER_CALL);
+    const read = (list: string[]) => gitAsync(['log', '--no-walk=unsorted', '--format=%H%x1f%B%x1e', ...list, '--'], cwd);
+    const text = await read(batch).catch(async () => (await Promise.all(batch.map((hash) => read([hash]).catch(() => '')))).join(''));
+    for (const [hash, notes] of parseNoteRecords(text)) {
+      if (notesCache.size >= NOTES_CACHE_MAX) notesCache.delete(notesCache.keys().next().value!);
+      notesCache.set(key(hash), notes);
     }
+  }
+  const out = new Map<string, PhaseNotes>();
+  for (const hash of hashes) {
+    const notes = notesCache.get(key(hash));
+    if (notes) out.set(hash, notes);
   }
   return out;
 }

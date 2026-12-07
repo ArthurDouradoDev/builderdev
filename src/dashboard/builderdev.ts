@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { lostTrailers, type LostTrailer } from '../git/log';
+import { lostTrailers, lostTrailersAsync, readPlanStepLogAsync, settledAll, type LostTrailer } from '../git/log';
 import { METRICS_FILE, textList } from '../hooks/common';
 import { listEntryFiles, readEntry, TRACK_DIRS } from '../memory/schema';
 import { humanChecks } from '../plan/checklist';
@@ -8,9 +8,9 @@ import { listPlans, planPhases, type PlanEntry } from '../plan/find';
 import { missingGateAudits, type Gate } from '../plan/gates';
 import { lintPlanFile, type Priority } from '../plan/lint';
 import { nextPhases, nextPlans, type NextPhase } from '../plan/next';
-import { noteHeadline, notesFor, readResumeNote, type Confidence } from '../plan/notes';
+import { noteHeadline, notesFor, notesForAsync, readResumeNote, type Confidence, type PhaseNotes } from '../plan/notes';
 import { outlook, type DeadlineStatus } from '../plan/pace';
-import { changedFiles, outOfScope } from '../plan/scope';
+import { changedFiles, changedFilesAsync, outOfScope } from '../plan/scope';
 import { isDelivered, pacePlan, planStatusSafe, readPace, readPlanLog, type PhaseStatus, type PlanLog } from '../plan/status';
 import { readState } from '../state';
 import { currentPlugin, readApprovalSince, readSyncRecord } from '../sync';
@@ -167,6 +167,47 @@ export interface SyncVersions {
 export function builderdevInfo(dir: string, now: Date = new Date(), head?: string | null): BuilderdevInfo {
   const cachedHistory = head ? historyFor(dir, head) : null;
   const log = cachedHistory ? { ...cachedHistory.log, approvalSince: readApprovalSince(dir) } : readPlanLog(dir);
+  const read = readPlans(dir, now, log);
+  const files = read.active?.status === 'ativa' ? scopeFiles(read.entries, read.active) : [];
+  return finishInfo(dir, now, read, {
+    lost: cachedHistory ? cachedHistory.lost : lostTrailers(dir, log),
+    notes: notesFor(dir, read.audited.map(({ commit }) => commit)),
+    changed: files.length ? changedFiles(dir) : [],
+  });
+}
+
+/**
+ * Como `builderdevInfo`, para a varredura do painel: as leituras do git não bloqueiam e correm juntas, e assim vários
+ * projetos são lidos ao mesmo tempo. `head` é o hash de `HEAD` já lido pelo `gitInfo` (`null`: repositório sem
+ * commits), o que poupa as conferências de `HEAD`. Mesmo resultado da versão síncrona.
+ */
+export async function builderdevInfoAsync(dir: string, now: Date, head: string | null): Promise<BuilderdevInfo> {
+  const approvalSince = readApprovalSince(dir);
+  const history: Pick<CachedHistory, 'log' | 'lost'> = head
+    ? await historyForAsync(dir, head)
+    : { log: { steps: new Map(), approvals: new Map(), dates: new Map(), order: new Map(), approvalSince: null, elsewhere: new Map() }, lost: [] };
+  const log: PlanLog = { ...history.log, approvalSince };
+  const read = readPlans(dir, now, log);
+  const files = read.active?.status === 'ativa' ? scopeFiles(read.entries, read.active) : [];
+  const [notes, changed] = await Promise.all([
+    head ? notesForAsync(dir, read.audited.map(({ commit }) => commit)) : new Map<string, PhaseNotes>(),
+    files.length ? changedFilesAsync(dir) : [],
+  ]);
+  return finishInfo(dir, now, read, { lost: history.lost, notes, changed });
+}
+
+/** O que `builderdevInfo` lê do git depois dos planos: trailers fora do lugar, notas dos commits e mudanças sem commit. */
+interface GitExtras {
+  lost: LostTrailer[];
+  notes: Map<string, PhaseNotes>;
+  /** Mudanças sem commit; só lidas quando a fase ativa declara `files`. */
+  changed: string[];
+}
+
+type ReadPlans = ReturnType<typeof readPlans>;
+
+/** Planos, status, ritmo e fase ativa de `dir` a partir do `log` já lido; só arquivos (e git só no caso raro do ritmo). */
+function readPlans(dir: string, now: Date, log: PlanLog) {
   const { steps, dates } = log;
   const state = readState(dir);
 
@@ -220,7 +261,12 @@ export function builderdevInfo(dir: string, now: Date = new Date(), head?: strin
   const audited = statuses.flatMap((s) => s.phases
     .filter((p) => isDelivered(p) && p.gates.length)
     .map((p) => ({ ref: `${s.id}/${p.id}`, gates: p.gates, commit: p.commits[0]! })));
-  const notes = notesFor(dir, audited.map(({ commit }) => commit));
+  return { entries, plans, active, currentPlan, next, awaiting, audited, pace };
+}
+
+/** O resto do `BuilderdevInfo`, a partir dos planos já lidos e do que veio do git. */
+function finishInfo(dir: string, now: Date, read: ReadPlans, { lost, notes, changed }: GitExtras): BuilderdevInfo {
+  const { entries, plans, active, currentPlan, next, awaiting, audited, pace } = read;
   const auditGaps = audited.flatMap(({ ref, gates, commit }) => {
     const missing = missingGateAudits(gates, notes.get(commit)?.audit);
     return missing.length ? [{ ref, gates: missing }] : [];
@@ -252,7 +298,7 @@ export function builderdevInfo(dir: string, now: Date = new Date(), head?: strin
     currentPlan,
     active,
     next,
-    outOfScope: active?.status === 'ativa' ? changesOutsideScope(dir, entries, active) : [],
+    outOfScope: active?.status === 'ativa' ? outOfScopeFor(entries, active, changed) : [],
     note: active?.status === 'ativa' ? activeNote(dir, active) : null,
     lastVerify: active ? lastVerify(dir, `${active.plan}/${active.phase}`) : null,
     memory: memoryCounts(dir),
@@ -260,7 +306,7 @@ export function builderdevInfo(dir: string, now: Date = new Date(), head?: strin
     pace,
     awaiting,
     auditGaps,
-    lostTrailers: cachedHistory ? cachedHistory.lost : lostTrailers(dir, log),
+    lostTrailers: lost,
     meta,
     health,
     appetite,
@@ -268,12 +314,17 @@ export function builderdevInfo(dir: string, now: Date = new Date(), head?: strin
   };
 }
 
-/** Mudanças sem commit fora dos `files` da fase ativa; vazio quando a fase não declara `files`. */
-function changesOutsideScope(dir: string, entries: PlanEntry[], active: Pick<ActivePhase, 'plan' | 'phase'>): string[] {
+/** `files` da fase ativa; vazio quando a fase não os declara (e então nada fica fora do escopo). */
+function scopeFiles(entries: PlanEntry[], active: Pick<ActivePhase, 'plan' | 'phase'>): string[] {
   const entry = entries.find((e) => e.id === active.plan);
   const phase = entry?.plan && planPhases(entry.plan).find((p) => p.id === active.phase);
-  const files = phase ? textList(phase.yaml.data.files) : [];
-  return files.length ? outOfScope(files, changedFiles(dir)) : [];
+  return phase ? textList(phase.yaml.data.files) : [];
+}
+
+/** Mudanças sem commit (`changed`) fora dos `files` da fase ativa; vazio quando a fase não declara `files`. */
+function outOfScopeFor(entries: PlanEntry[], active: Pick<ActivePhase, 'plan' | 'phase'>, changed: string[]): string[] {
+  const files = scopeFiles(entries, active);
+  return files.length ? outOfScope(files, changed) : [];
 }
 
 /** A nota de retomada da fase ativa, em resumo; `null` sem nota ou sem nada que dizer nela. */
@@ -345,10 +396,26 @@ function historyFor(root: string, head: string): CachedHistory | null {
   if (cached?.stamp === stamp) { cacheCounters.history++; return cached; }
   const log = readPlanLog(root);
   const lost = lostTrailers(root, log);
-  const value = { stamp, log, lost };
+  return remember(root, { stamp, log, lost });
+}
+function remember(root: string, value: CachedHistory): CachedHistory {
   if (historyCache.size >= 256) historyCache.delete(historyCache.keys().next().value!);
   historyCache.set(root, value);
   return value;
+}
+/**
+ * Como `historyFor`, sem bloquear: os dois `git log` (entregas e trailers fora do lugar) correm juntos e sem a
+ * conferência de `HEAD`, que `head` já responde. Sem carimbo confiável, lê sem guardar no cache.
+ */
+async function historyForAsync(root: string, head: string): Promise<Pick<CachedHistory, 'log' | 'lost'>> {
+  const stamp = historyStamp(root, head);
+  const cached = stamp ? historyCache.get(root) : undefined;
+  if (stamp && cached?.stamp === stamp) { cacheCounters.history++; return cached; }
+  const steps = readPlanStepLogAsync(root, { hasCommits: true });
+  const [stepLog, lost] = await settledAll([steps, lostTrailersAsync(root, steps)] as const);
+  // Como o `readPlanLog` sem `elsewhere`; o `approvalSince` é lido a cada varredura por quem usa o log.
+  const log: PlanLog = { ...stepLog, approvalSince: null, elsewhere: new Map() };
+  return stamp ? remember(root, { stamp, log, lost }) : { log, lost };
 }
 
 // Apenas arquivos de planos são cacheados. Git, estado, tarefas e cálculos de relógio
