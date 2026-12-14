@@ -3,7 +3,6 @@ import { type AwaitingItem, type NextItem, type Project, type Scan, type ThemeMo
 import { ago } from './cards';
 import { h, plural } from './dom';
 import { type IconName, createIcon, createLogo } from './icons';
-import { showToast } from './overlays';
 import { type Route, activeShellView, routeHash } from './router';
 import {
   buildBreadcrumbs,
@@ -44,8 +43,8 @@ export interface NavItemSpec {
 
 export const PRIMARY_NAV_ITEMS: readonly NavItemSpec[] = [
   { view: 'agora', label: 'Agora', icon: 'agora' },
-  { view: 'quadro', label: 'Quadro', icon: 'quadro', shortcut: 'G Q' },
-  { view: 'carteira', label: 'Carteira', icon: 'carteira', shortcut: 'G C' },
+  { view: 'quadro', label: 'Tarefas', icon: 'quadro', shortcut: 'G Q' },
+  { view: 'carteira', label: 'Projetos', icon: 'carteira', shortcut: 'G C' },
   { view: 'plano', label: 'Planos', icon: 'plano', shortcut: 'G P', separatedAfter: true },
   { view: 'agentes', label: 'Agentes', icon: 'agentes', shortcut: 'G E' },
   { view: 'capacidades', label: 'Capacidades', icon: 'capacidades', shortcut: 'G S' },
@@ -365,46 +364,16 @@ function renderDock(scan: Scan | null, todayCostUsd?: number | null, mcpCount?: 
   const costLabel =
     todayCostUsd != null
       ? `hoje US$ ${todayCostUsd.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-      : 'hoje US$ 0,00';
-  const mcpLabel = mcpCount != null ? `MCPs: ${mcpCount}` : 'MCPs: Fase 2';
-
-  const delegateBtn = h(
-    'button',
-    {
-      type: 'button',
-      class: 'pill add',
-      id: 'dock-delegate',
-      disabled: true,
-      'aria-disabled': 'true',
-      title: 'Delegação via ACP chega na Fase 2',
-    },
-    '+ Delegar',
-  );
-  const delegateWrap = h(
-    'span',
-    {
-      class: 'dock-tip-wrap',
-      tabindex: 0,
-      role: 'group',
-      title: 'Delegação via ACP chega na Fase 2',
-      'data-tip': 'Delegação via ACP chega na Fase 2',
-      'aria-label': 'Delegar para agente: delegação via ACP chega na Fase 2',
-    },
-    delegateBtn,
-  );
-  delegateWrap.addEventListener('click', () => {
-    showToast('Delegação via ACP chega na Fase 2');
-  });
+      : 'Custo de hoje indisponível';
 
   dock.replaceChildren(
     h('span', { class: 'lbl' }, 'Agentes'),
-    h('span', { class: 'none' }, 'Nenhum agente rodando'),
-    delegateWrap,
+    h('span', { class: 'none' }, 'Status ao vivo indisponível'),
     h(
       'div',
       { class: 'r' },
       h('span', {}, costLabel),
-      h('span', {}, h('i', { class: `led ${gitLed}`, 'aria-hidden': 'true' }), `${gitLabel} · ${mcpLabel}`),
+      h('span', {}, h('i', { class: `led ${gitLed}`, 'aria-hidden': 'true' }), mcpCount == null ? gitLabel : `${gitLabel} · MCPs: ${mcpCount}`),
     ),
   );
 }

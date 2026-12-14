@@ -1,5 +1,5 @@
 import type { PhaseStatus } from '../../plan/status';
-import type { ProjectMetaPatch, ProjectPriority } from '../../project-meta';
+import type { ProjectMeta, ProjectMetaPatch, ProjectPriority } from '../../project-meta';
 import type { WipLimit } from '../../user-config';
 import { type Project, type Scan, type TaskRecord, createPlanApi, saveProjectMeta } from './api';
 import { h } from './dom';
@@ -59,15 +59,19 @@ export interface ProjectsSideContext {
   onOpenProjectTasks: (projectName: string) => void;
   onStateChange: () => void;
   onProjectsMutated: () => Promise<void>;
+  onProjectMetasCommitted: (projects: Array<{ name: string; meta: ProjectMeta }>) => void;
   onNavigate: (route: Route) => void;
 }
 
 let draggedProject: Project | null = null;
+let projectDropTarget: HTMLElement | null = null;
+let savingPriority = false;
 
-function clearProjectDropIndicators(root: ParentNode, keep?: Element | null): void {
-  for (const node of root.querySelectorAll('.pcol.over')) {
-    if (node !== keep) node.classList.remove('over');
-  }
+function setProjectDropTarget(target: HTMLElement | null): void {
+  if (projectDropTarget === target) return;
+  projectDropTarget?.classList.remove('over');
+  projectDropTarget = target;
+  projectDropTarget?.classList.add('over');
 }
 
 function phaseCode(status: PhaseStatus): 'c' | 'e' | 'a' | 'b' | 'p' {
@@ -119,15 +123,21 @@ async function applyPriorityChange(
   target: ProjectPriority,
   quiet = false,
 ): Promise<void> {
+  if (savingPriority) return;
   const from = priorityOf(project);
   const patch: ProjectMetaPatch = { projectPriority: target };
   if ((target === 'foco' || target === 'ativo') && !project.meta?.startedAt) {
     patch.startedAt = localYmd(ctx.now);
   }
-  await saveProjectMeta(project.name, patch);
-  await ctx.onProjectsMutated();
-  if (!quiet) {
-    showToast(`${project.name}: ${PROJECT_COL_INFO[from].label} → ${PROJECT_COL_INFO[target].label} · .dev/builderdev.json`);
+  savingPriority = true;
+  try {
+    const meta = await saveProjectMeta(project.name, patch);
+    ctx.onProjectMetasCommitted([{ name: project.name, meta }]);
+    if (!quiet) {
+      showToast(`${project.name}: ${PROJECT_COL_INFO[from].label} → ${PROJECT_COL_INFO[target].label} · .dev/builderdev.json`);
+    }
+  } finally {
+    savingPriority = false;
   }
 }
 
@@ -137,7 +147,7 @@ function moveProjectWithWipCheck(
   target: PortfolioColumn,
   anchor: HTMLElement,
 ): void {
-  if (priorityOf(project) === target) return;
+  if (savingPriority || priorityOf(project) === target) return;
   const live = liveBuilderdevProjects(ctx.scan);
   const chk = checkWipMove(live, project.name, target, ctx.wipLimit);
 
@@ -154,17 +164,25 @@ function moveProjectWithWipCheck(
         attrs: { 'data-pswap': `${project.name}|${occ.name}|${target}|${chk.fallbackTarget}` },
         onSelect: () => {
           void (async () => {
+            if (savingPriority) return;
+            savingPriority = true;
+            const committed: Array<{ name: string; meta: ProjectMeta }> = [];
             try {
-              await saveProjectMeta(occ.name, { projectPriority: chk.fallbackTarget });
+              const outgoing = await saveProjectMeta(occ.name, { projectPriority: chk.fallbackTarget });
+              committed.push({ name: occ.name, meta: outgoing });
               const enterPatch: ProjectMetaPatch = { projectPriority: target };
               if (!project.meta?.startedAt) enterPatch.startedAt = localYmd(ctx.now);
-              await saveProjectMeta(project.name, enterPatch);
-              await ctx.onProjectsMutated();
+              const incoming = await saveProjectMeta(project.name, enterPatch);
+              committed.push({ name: project.name, meta: incoming });
               showToast(
                 `${project.name} entrou em ${PROJECT_COL_INFO[target].label}; ${occ.name} foi para ${PROJECT_COL_INFO[chk.fallbackTarget].label}`,
               );
             } catch (err) {
-              showToast((err as Error).message || 'Não foi possível trocar projetos');
+              const message = (err as Error).message || 'Não foi possível trocar projetos';
+              showToast(committed.length ? `${occ.name} saiu da coluna. ${project.name} não entrou. ${message}` : message);
+            } finally {
+              savingPriority = false;
+              if (committed.length) ctx.onProjectMetasCommitted(committed);
             }
           })();
         },
@@ -207,9 +225,9 @@ function openEditGoalAsk(ctx: ProjectsSideContext, project: Project, markReviewe
     placeholder: 'Ex.: lembretes por e-mail funcionando para 10 usuários',
     onConfirm: async (val) => {
       try {
-        await saveProjectMeta(project.name, { goal: val });
+        const meta = await saveProjectMeta(project.name, { goal: val });
         if (markReviewed) ctx.reviewedProjects.add(project.name);
-        await ctx.onProjectsMutated();
+        ctx.onProjectMetasCommitted([{ name: project.name, meta }]);
         showToast(`Marco salvo em ${project.name}/.dev/builderdev.json`);
       } catch (err) {
         showToast((err as Error).message || 'Não foi possível salvar o marco');
@@ -225,8 +243,8 @@ function openArchiveAsk(ctx: ProjectsSideContext, project: Project): void {
     okLabel: 'Arquivar',
     onConfirm: async () => {
       try {
-        await saveProjectMeta(project.name, { projectPriority: 'arquivado' });
-        await ctx.onProjectsMutated();
+        const meta = await saveProjectMeta(project.name, { projectPriority: 'arquivado' });
+        ctx.onProjectMetasCommitted([{ name: project.name, meta }]);
         showToast(`${project.name} arquivado · .dev/builderdev.json`);
       } catch (err) {
         showToast((err as Error).message || 'Não foi possível arquivar o projeto');
@@ -367,9 +385,9 @@ export function openProjectPlanDrawer(ctx: ProjectsSideContext, project: Project
     };
     saveBtn.disabled = true;
     try {
-      await saveProjectMeta(project.name, patch);
-      await ctx.onProjectsMutated();
+      const meta = await saveProjectMeta(project.name, patch);
       closeOverlays();
+      ctx.onProjectMetasCommitted([{ name: project.name, meta }]);
       showToast(`Planejamento salvo em ${project.name}/.dev/builderdev.json`);
     } catch (err) {
       showToast((err as Error).message || 'Não foi possível salvar o planejamento');
@@ -555,7 +573,7 @@ function renderProjectCard(p: Project, ctx: ProjectsSideContext): HTMLElement {
 
   card.addEventListener('dragend', () => {
     card.classList.remove('dragging');
-    clearProjectDropIndicators(ctx.host);
+    setProjectDropTarget(null);
     draggedProject = null;
   });
 
@@ -631,14 +649,13 @@ function renderPortfolioView(ctx: ProjectsSideContext): HTMLElement[] {
     colEl.addEventListener('dragover', (ev) => {
       if (!draggedProject) return;
       ev.preventDefault();
-      clearProjectDropIndicators(ctx.host, colEl);
-      colEl.classList.add('over');
+      setProjectDropTarget(colEl);
       if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
     });
 
     colEl.addEventListener('dragleave', (ev) => {
       if (!colEl.contains(ev.relatedTarget as Node | null)) {
-        colEl.classList.remove('over');
+        if (projectDropTarget === colEl) setProjectDropTarget(null);
       }
     });
 
@@ -647,7 +664,7 @@ function renderPortfolioView(ctx: ProjectsSideContext): HTMLElement[] {
       ev.preventDefault();
       const moving = draggedProject;
       draggedProject = null;
-      clearProjectDropIndicators(ctx.host);
+      setProjectDropTarget(null);
       moveProjectWithWipCheck(ctx, moving, col.key, colHead);
     });
 
@@ -873,9 +890,9 @@ function handleReviewAction(
         try {
           const patch: ProjectMetaPatch = { apetite: nextApetite };
           if (!project.meta?.startedAt) patch.startedAt = localYmd(ctx.now);
-          await saveProjectMeta(project.name, patch);
+          const meta = await saveProjectMeta(project.name, patch);
           ctx.reviewedProjects.add(project.name);
-          await ctx.onProjectsMutated();
+          ctx.onProjectMetasCommitted([{ name: project.name, meta }]);
           showToast(`${project.name}: apetite ${nextApetite} sem · .dev/builderdev.json`);
         } catch (err) {
           showToast((err as Error).message || 'Não foi possível atualizar o apetite');

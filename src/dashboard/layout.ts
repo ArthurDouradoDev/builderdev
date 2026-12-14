@@ -43,6 +43,8 @@ export const NODE_HEIGHT = 84;
 /** Espaço horizontal entre camadas: cabe a curva e a ponta da seta. */
 export const LAYER_GAP = 52;
 export const ROW_GAP = 20;
+/** Deixa a ponta da seta livre da borda do cartão e de seu anel de foco. */
+export const ARROW_CLEARANCE = 6;
 /** Margem em volta do desenho, para o anel de foco e a sombra não serem cortados. */
 export const PADDING = 8;
 
@@ -127,7 +129,7 @@ export function layoutGraph(phases: LayoutInput[], nodeHeight = NODE_HEIGHT): Gr
 function curve(from: LayoutNode, to: LayoutNode): string {
   const x1 = from.x + from.width;
   const y1 = from.y + from.height / 2;
-  const x2 = to.x;
+  const x2 = to.x - ARROW_CLEARANCE;
   const y2 = to.y + to.height / 2;
   const bend = Math.min(LAYER_GAP, (x2 - x1) / 2);
   const r = (n: number) => Math.round(n * 10) / 10;

@@ -86,11 +86,17 @@ export function showToast(message: string, durationMs = 3200): void {
 }
 
 /** Fecha o menu contextual de card/skill. */
+let contextAnchor: HTMLElement | null = null;
+
 export function closeContextMenu(): void {
   const menu = byId('cmenu');
   if (!menu) return;
+  const restore = menu.contains(document.activeElement);
   menu.classList.remove('on');
   menu.replaceChildren();
+  contextAnchor?.setAttribute('aria-expanded', 'false');
+  if (restore && contextAnchor?.isConnected) contextAnchor.focus();
+  contextAnchor = null;
 }
 
 /** Abre o menu contextual ancorado a um botão ou elemento. */
@@ -138,6 +144,9 @@ export function openContextMenu(anchor: HTMLElement, items: ContextMenuItem[]): 
     }),
   );
 
+  contextAnchor?.setAttribute('aria-expanded', 'false');
+  contextAnchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
   menu.classList.add('on');
   const a = anchor.getBoundingClientRect();
   const r = app.getBoundingClientRect();
@@ -147,6 +156,16 @@ export function openContextMenu(anchor: HTMLElement, items: ContextMenuItem[]): 
     top = Math.max(8, a.top - r.top - menu.offsetHeight - 4);
   }
   positionOverlay('cmenu', Math.max(8, left), Math.max(8, top));
+  menu.querySelector<HTMLElement>('button')?.focus();
+  menu.onkeydown = (event) => {
+    const buttons = [...menu.querySelectorAll('button')];
+    const at = buttons.findIndex((button) => button === document.activeElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      buttons[(at + step + buttons.length) % buttons.length]?.focus();
+    }
+  };
 }
 
 /** Abre a gaveta lateral unificada. */

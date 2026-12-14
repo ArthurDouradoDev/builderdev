@@ -3,6 +3,7 @@ import {
   type ConfigResponse,
   type PlanSummary,
   type PlanView,
+  type ProjectMeta,
   type ProjectPage,
   type Scan,
   type TaskRecord,
@@ -26,13 +27,14 @@ import { closeAsk, closeContextMenu, closeOverlays, initOverlays, showAsk, showT
 import { type PaletteContext, initPalette, openPalette } from './palette';
 import { renderPlanPage } from './plan-page';
 import { renderProjectPage } from './project-page';
-import { DEFAULT_WIP_LIMIT } from './projects-model';
+import { appetiteOfProject, DEFAULT_WIP_LIMIT, healthOfProject } from './projects-model';
 import { renderAgoraView } from './agora-page';
 import { renderCarteiraView } from './carteira-page';
 import { createMemoryPage } from './memoria-page';
 import { createAgentsPage } from './agentes-page';
 import { createCapabilitiesPage } from './capacidades-page';
 import { createQuadroState, readQuadroHash, renderQuadroView } from './quadro-tasks';
+import { taskKey } from './quadro-model';
 import {
   type Route,
   type TorreView,
@@ -172,6 +174,14 @@ function activeProjectName(): string | null {
   return state.scan?.projects.find((p) => p.kind === 'builderdev')?.name ?? null;
 }
 
+function captureProjectName(): string | undefined {
+  if (route.view === 'project' || route.view === 'plan') return route.name;
+  if (route.view === 'quadro' && state.quadro.side === 'tarefas' && state.quadro.project !== 'todos') {
+    return state.quadro.project;
+  }
+  return undefined;
+}
+
 function awaitingTasksCount(): number {
   return state.tasks.filter((t) => t.status === 'aguardando-validacao').length;
 }
@@ -291,6 +301,46 @@ function renderPlanosIndexView(): void {
 // Cada leitura de tarefas recebe um número; só a mais recente grava `state.tasks`. Sem isso, a lista lida no início
 // de uma varredura lenta sobrescrevia, ao fim dela, mutações feitas no meio-tempo (ex.: arquivar logo após delegar).
 let tasksSeq = 0;
+let projectMetaRevision = 0;
+
+function applyCommittedTasks(tasks: TaskRecord[]): void {
+  ++tasksSeq;
+  const updates = new Map(tasks.map((task) => [taskKey(task), task]));
+  state.tasks = state.tasks.map((task) => updates.get(taskKey(task)) ?? task);
+  lastTasksJson = JSON.stringify(state.tasks);
+  renderShell();
+  if (route.view === 'quadro' || route.view === 'agora' || route.view === 'carteira') renderCurrentView();
+}
+
+function applyCommittedProjectMetas(updates: Array<{ name: string; meta: ProjectMeta }>): void {
+  if (!state.scan) return;
+  ++projectMetaRevision;
+  const root = currentRootDir();
+  const metas = new Map(updates.map(({ name, meta }) => [name, meta]));
+  const now = Date.now();
+  state.scan.projects = state.scan.projects.map((project) => {
+    const meta = metas.get(project.name);
+    if (!meta) return project;
+    const updated = { ...project, meta, health: undefined, appetite: undefined };
+    return { ...updated, health: healthOfProject(updated, now), appetite: appetiteOfProject(updated, now) };
+  });
+  renderShell();
+  if (route.view === 'quadro' || route.view === 'agora' || route.view === 'carteira') renderCurrentView();
+
+  for (const { name, meta } of updates) {
+    pageCache.delete(pageKey({ view: 'project', name }));
+    void fetchProject(name).then(({ project }) => {
+      const scan = state.scan;
+      if (!scan || currentRootDir() !== root) return;
+      const index = scan.projects.findIndex((item) => item.name === name && item.meta === meta);
+      if (index < 0 || !project.builderdev) return;
+      scan.projects[index] = project;
+      renderShell();
+      if (route.view === 'quadro' && el('v-quadro')?.querySelector('.dragging')) return;
+      if (route.view === 'quadro' || route.view === 'agora' || route.view === 'carteira') renderCurrentView();
+    }).catch(() => undefined);
+  }
+}
 
 async function refreshTasks(alsoScan = false): Promise<void> {
   const seq = ++tasksSeq;
@@ -329,6 +379,7 @@ function openReviewSequence(): void {
 function renderQuadro(): void {
   const host = el('v-quadro');
   if (!host) return;
+  const root = currentRootDir();
   renderQuadroView({
     host,
     state: state.quadro,
@@ -338,11 +389,15 @@ function renderQuadro(): void {
     now: Date.now(),
     onStateChange: () => renderQuadro(),
     onMutated: () => refreshTasks(false),
+    onTasksCommitted: (tasks) => {
+      if (root === currentRootDir()) applyCommittedTasks(tasks);
+    },
     onProjectsMutated: () => refreshHome(true),
+    onProjectMetasCommitted: (updates) => {
+      if (root === currentRootDir()) applyCommittedProjectMetas(updates);
+    },
     onOpenTask: (task) => openTaskDetail(task),
     onOpenReviewSequence: () => openReviewSequence(),
-    onOpenCapture: (defaultProj) =>
-      openCaptureModal(state.scan?.projects ?? [], defaultProj ?? activeProjectName() ?? undefined),
     onNavigate: (next) => navigateRoute(next),
   });
 }
@@ -553,9 +608,14 @@ function renderCurrentView(): void {
     case 'quadro':
       renderQuadro();
       break;
-    case 'carteira':
-      { const host = el('v-carteira'); if (host) renderCarteiraView(host, state.scan, state.tasks, state.config, currentRootDir(), () => refreshHome(true), navigateRoute); }
+    case 'carteira': {
+      const host = el('v-carteira');
+      const root = currentRootDir();
+      if (host) renderCarteiraView(host, state.scan, state.tasks, state.config, root, () => refreshHome(true), (updates) => {
+        if (root === currentRootDir()) applyCommittedProjectMetas(updates);
+      }, navigateRoute);
       break;
+    }
     case 'plano':
       renderPlanosIndexView();
       break;
@@ -580,6 +640,7 @@ function renderCurrentView(): void {
 async function refreshHome(force = false): Promise<void> {
   if (state.loading && !force) return;
   const gen = ++scanGen;
+  const revision = projectMetaRevision;
   scanAbort?.abort();
   const controller = new AbortController();
   scanAbort = controller;
@@ -591,7 +652,8 @@ async function refreshHome(force = false): Promise<void> {
       fetchProjects(controller.signal, force),
       fetchTasks(undefined, controller.signal).catch(() => ({ tasks: state.tasks })),
     ]);
-    if (gen !== scanGen) return;
+    if (gen !== scanGen || revision !== projectMetaRevision) return;
+    const previousRoot = currentRootDir();
     const rootChanged = state.scan !== null && state.scan.root !== nextScan.root;
     const nextScanJson = JSON.stringify(nextScan);
     const nextTasksJson = JSON.stringify(tasksRes.tasks);
@@ -605,11 +667,9 @@ async function refreshHome(force = false): Promise<void> {
       memoryPage.invalidate();
       agentsPage.invalidate();
       capabilitiesPage.invalidate();
-      if (route.view === 'memoria') void memoryPage.reload();
-      if (route.view === 'agentes') void agentsPage.reload();
-      if (route.view === 'capacidades') void capabilitiesPage.reload();
       changed = true;
     }
+    if (rootChanged || currentRootDir() !== previousRoot) reloadActiveInventory();
     if (seq === tasksSeq) {
       if (nextTasksJson !== lastTasksJson) {
         lastTasksJson = nextTasksJson;
@@ -726,7 +786,7 @@ function getPaletteContext(): PaletteContext {
     theme: state.theme,
     railCollapsed: state.railCollapsed,
     onNavigate: (next) => navigateRoute(next),
-    onOpenCapture: () => openCaptureModal(state.scan?.projects ?? [], activeProjectName() ?? undefined),
+    onOpenCapture: () => openCaptureModal(state.scan?.projects ?? [], captureProjectName()),
     onOpenTask: (task) => openTaskDetail(task),
     onToggleRail: () => toggleRail(),
     onCycleTheme: () => cycleTheme(),
@@ -746,11 +806,19 @@ function refreshIfStale(): void {
   if (document.visibilityState === 'visible' && Date.now() - at > STALE_ON_FOCUS_MS) refresh();
 }
 
+function reloadActiveInventory(): void {
+  if (route.view === 'memoria') void memoryPage.reload();
+  if (route.view === 'agentes') void agentsPage.reload();
+  if (route.view === 'capacidades') void capabilitiesPage.reload();
+}
+
 async function loadInitialConfig(): Promise<void> {
   try {
     const res = await fetchConfig();
+    const previousRoot = currentRootDir();
     state.config = res.config;
     state.defaultRootDir = res.defaultRootDir;
+    if (currentRootDir() !== previousRoot) reloadActiveInventory();
 
     if (!initialQuery.has('theme')) {
       state.theme = res.config.theme;
@@ -823,7 +891,7 @@ function wireEvents(): void {
 
     const capBtn = target.closest('[data-capture]');
     if (capBtn) {
-      openCaptureModal(state.scan?.projects ?? [], activeProjectName() ?? undefined);
+      openCaptureModal(state.scan?.projects ?? [], captureProjectName());
       return;
     }
 
@@ -963,7 +1031,7 @@ function wireEvents(): void {
 
     if (k === 'n') {
       ev.preventDefault();
-      openCaptureModal(state.scan?.projects ?? [], activeProjectName() ?? undefined);
+      openCaptureModal(state.scan?.projects ?? [], captureProjectName());
       return;
     }
 

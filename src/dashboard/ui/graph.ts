@@ -41,7 +41,7 @@ export function renderGraph(phases: PhaseView[], selected: string, onSelect: (id
       'defs',
       {},
       arrowMarker('graph-arrow', 'graph__arrow'),
-      arrowMarker('graph-arrow-pending', 'graph__arrow graph__arrow--pending'),
+      arrowMarker('graph-arrow-related', 'graph__arrow graph__arrow--related'),
     ),
   );
 
@@ -52,7 +52,7 @@ export function renderGraph(phases: PhaseView[], selected: string, onSelect: (id
       svg('path', {
         class: `graph__edge${!done ? ' graph__edge--pending' : ''}${done ? ' graph__edge--done' : ''}`,
         d: edge.path,
-        'marker-end': `url(#${done ? 'graph-arrow' : 'graph-arrow-pending'})`,
+        'marker-end': 'url(#graph-arrow)',
         'data-from': edge.from,
         'data-to': edge.to,
       }),
@@ -81,7 +81,9 @@ export function renderGraph(phases: PhaseView[], selected: string, onSelect: (id
       b.classList.toggle('node--selected', key === id);
     }
     for (const path of edges.querySelectorAll<SVGPathElement>('.graph__edge')) {
-      path.classList.toggle('graph__edge--related', path.dataset.from === id || path.dataset.to === id);
+      const related = path.dataset.from === id || path.dataset.to === id;
+      path.classList.toggle('graph__edge--related', related);
+      path.setAttribute('marker-end', related ? 'url(#graph-arrow-related)' : 'url(#graph-arrow)');
     }
     setTabStop(id);
   };
@@ -148,8 +150,8 @@ function nodeButton(phase: PhaseView): HTMLButtonElement {
 function arrowMarker(id: string, className: string): SVGMarkerElement {
   return svg(
     'marker',
-    { id, class: className, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
-    svg('path', { d: 'M 0 0 L 10 5 L 0 10 z' }),
+    { id, class: className, viewBox: '0 0 16 10', refX: 16, refY: 5, markerWidth: 16, markerHeight: 10, markerUnits: 'userSpaceOnUse', orient: 'auto' },
+    svg('path', { d: 'M 0 4.25 H 9 V 1 L 16 5 L 9 9 V 5.75 H 0 Z' }),
   );
 }
 

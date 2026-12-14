@@ -90,16 +90,16 @@ describe('QA regressões e caminhos negativos do Quadro Tarefas (f4)', { timeout
       const page = await app.firstWindow();
       await page.waitForSelector('.nav button[data-go="quadro"]');
       await page.click('.nav button[data-go="quadro"]');
-      await page.waitForSelector('[data-confer="wait-ag"]');
+      await page.click('[data-confer="wait-ag"]');
 
       const [approveRes] = await Promise.all([
         page.waitForResponse((r) => r.url().includes('/tasks/wait-ag/review')),
-        page.click('[data-confer="wait-ag"]'),
+        page.click('[data-drawer-confer="wait-ag"]'),
       ]);
       expect(approveRes.status()).toBe(403);
       expect(readTask(dir, 'wait-ag').status).toBe('aguardando-validacao');
 
-      await page.click('[data-reject="wait-ag"]');
+      await page.click('[data-drawer-reject="wait-ag"]');
       await page.waitForSelector('.app.ask-open #ask-in');
       await page.fill('#ask-in', 'Tentativa automatizada');
       const [rejectRes] = await Promise.all([
@@ -113,7 +113,7 @@ describe('QA regressões e caminhos negativos do Quadro Tarefas (f4)', { timeout
     }
   });
 
-  it('bloqueia rejeição sem motivo na UI, permite reordenar card para o fim da mesma coluna e reverte select inline ao cancelar', async () => {
+  it('bloqueia rejeição sem motivo na UI, permite reordenar card para o fim da mesma coluna e protege a atribuição em andamento', async () => {
     expect(existsSync(mainEntry), 'rode npm run build antes do teste').toBe(true);
 
     const base = mkdtempSync(join(tmpdir(), 'builderdev-qa-f4-reg-'));
@@ -176,10 +176,11 @@ describe('QA regressões e caminhos negativos do Quadro Tarefas (f4)', { timeout
       const page = await app.firstWindow();
       await page.waitForSelector('.nav button[data-go="quadro"]');
       await page.click('.nav button[data-go="quadro"]');
-      await page.waitForSelector('[data-reject="wait-1"]');
+      await page.waitForSelector('[data-confer="wait-1"]');
 
       // 1. Rejeitar sem motivo mantém o diálogo aberto e não altera o arquivo
-      await page.click('[data-reject="wait-1"]');
+      await page.click('[data-confer="wait-1"]');
+      await page.click('[data-drawer-reject="wait-1"]');
       await page.waitForSelector('.app.ask-open #ask-ok');
       await page.click('#ask-ok');
       expect(await page.locator('.app.ask-open').count()).toBe(1);
@@ -188,6 +189,8 @@ describe('QA regressões e caminhos negativos do Quadro Tarefas (f4)', { timeout
       await page.click('#ask-cancel');
       await page.waitForSelector('.app:not(.ask-open)');
 
+      await page.keyboard.press('Escape');
+
       // 2. Regressão: arrastar primeiro card para a área vazia da mesma célula reordena para o fim
       await page.evaluate(() => {
         const w = globalThis as unknown as {
@@ -195,8 +198,8 @@ describe('QA regressões e caminhos negativos do Quadro Tarefas (f4)', { timeout
           DataTransfer: new () => unknown;
           DragEvent: new (t: string, i?: { bubbles?: boolean; cancelable?: boolean; dataTransfer?: unknown }) => unknown;
         };
-        const src = w.document.querySelector('[data-drop="pronto|humano"] [data-card="item-a"]');
-        const dst = w.document.querySelector('[data-drop="pronto|humano"]');
+        const src = w.document.querySelector('[data-drop="pronto"] [data-card="item-a"]');
+        const dst = w.document.querySelector('[data-drop="pronto"]');
         if (!src || !dst) return;
         const dt = new w.DataTransfer();
         src.dispatchEvent(new w.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
@@ -206,20 +209,16 @@ describe('QA regressões e caminhos negativos do Quadro Tarefas (f4)', { timeout
       });
       await page.waitForTimeout(300);
       const orderAfterDropEnd = await page
-        .locator('[data-drop="pronto|humano"] [data-card]')
+        .locator('[data-drop="pronto"] [data-card]')
         .evaluateAll((els) => els.map((e) => e.getAttribute('data-card')));
       expect(orderAfterDropEnd).toEqual(['item-b', 'item-a']);
       expect(readTask(dir, 'item-b').order).toBe(1);
       expect(readTask(dir, 'item-a').order).toBe(2);
 
-      // 3. Regressão: na Lista, cancelar confirmação ao mudar dono inline reverte o <select>
+      // 3. Tarefas em andamento mostram o responsável sem seletor de edição.
       await page.click('[data-qmode="lista"]');
-      await page.waitForSelector('select[data-lowner="hum-doing"]');
-      await page.selectOption('select[data-lowner="hum-doing"]', 'agente');
-      await page.waitForSelector('.app.ask-open #ask-cancel');
-      await page.click('#ask-cancel');
-      await page.waitForSelector('.app:not(.ask-open)');
-      expect(await page.locator('select[data-lowner="hum-doing"]').inputValue()).toBe('humano');
+      await page.waitForSelector('[data-row="hum-doing"] .owner');
+      expect(await page.locator('[data-row="hum-doing"] .owner').textContent()).toContain('Você');
       expect(readTask(dir, 'hum-doing').owner).toBe('humano');
     } finally {
       await app.close();

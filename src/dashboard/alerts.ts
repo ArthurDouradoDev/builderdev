@@ -39,6 +39,7 @@ export type AlertCode =
 
 export interface Alert {
   code: AlertCode;
+  plan?: string;
   severity: 'atencao' | 'info';
   message: string;
 }
@@ -152,7 +153,7 @@ function builderdevAlerts(bd: BuilderdevInfo, lastActivity: string | null, now: 
   for (const plan of bd.plans) {
     if (plan.deadline !== 'atrasado' && plan.deadline !== 'em-risco') continue;
     const code = plan.deadline === 'atrasado' ? 'plano-atrasado' : 'plano-em-risco';
-    alerts.push({ code, severity: 'atencao', message: `plano ${plan.id} ${deadlineText(plan, now)}` });
+    alerts.push({ code, severity: 'atencao', plan: plan.id, message: `plano ${plan.id} ${deadlineText(plan, now)}` });
   }
 
   for (const plan of bd.plans) {
@@ -162,7 +163,7 @@ function builderdevAlerts(bd: BuilderdevInfo, lastActivity: string | null, now: 
     const since = plan.lastStep ?? (plan.created ? `${plan.created}T00:00:00Z` : null);
     const idle = since === null ? Number.NaN : now.getTime() - Date.parse(since);
     if (idle > IDLE_PLAN_MS) {
-      alerts.push({ code: 'plano-parado', severity: 'info', message: `plano ${plan.id} parado: sem commit de fase há ${formatAge(idle)}` });
+      alerts.push({ code: 'plano-parado', severity: 'info', plan: plan.id, message: `plano ${plan.id} parado: sem commit de fase há ${formatAge(idle)}` });
     }
   }
 

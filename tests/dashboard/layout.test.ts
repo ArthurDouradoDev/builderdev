@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type LayoutInput, LAYER_GAP, NODE_HEIGHT, NODE_WIDTH, PADDING, ROW_GAP, layoutGraph } from '../../src/dashboard/layout';
+import { type LayoutInput, ARROW_CLEARANCE, LAYER_GAP, NODE_HEIGHT, NODE_WIDTH, PADDING, ROW_GAP, layoutGraph } from '../../src/dashboard/layout';
 
 const at = (layout: ReturnType<typeof layoutGraph>) => Object.fromEntries(layout.nodes.map((n) => [n.id, [n.layer, n.row]]));
 const ys = (layout: ReturnType<typeof layoutGraph>) => Object.fromEntries(layout.nodes.map((n) => [n.id, n.y]));
@@ -64,7 +64,7 @@ describe('layoutGraph', () => {
     expect(at(layout).f3).toEqual([2, 0]);
   });
 
-  it('aresta sai do lado direito da origem e chega no lado esquerdo do destino', () => {
+  it('aresta sai do lado direito da origem e termina antes da borda esquerda do destino', () => {
     const layout = layoutGraph([
       { id: 'f1', dependsOn: [] },
       { id: 'f2', dependsOn: ['f1'] },
@@ -72,7 +72,7 @@ describe('layoutGraph', () => {
     const [edge] = layout.edges;
     const [f1, f2] = layout.nodes;
     expect(edge!.path.startsWith(`M ${f1!.x + NODE_WIDTH} ${f1!.y + NODE_HEIGHT / 2} C`)).toBe(true);
-    expect(edge!.path.endsWith(`${f2!.x} ${f2!.y + NODE_HEIGHT / 2}`)).toBe(true);
+    expect(edge!.path.endsWith(`${f2!.x - ARROW_CLEARANCE} ${f2!.y + NODE_HEIGHT / 2}`)).toBe(true);
   });
 
   it('saída idêntica em duas execuções', () => {

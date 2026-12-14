@@ -2,7 +2,7 @@ import { type Project, type Scan, type TaskRecord, type UserConfig, desktopBridg
 import { formatDate, h, plural } from './dom';
 import { showToast } from './overlays';
 import { DEFAULT_WIP_LIMIT, pickCurrentPlan, priorityOf } from './projects-model';
-import { openProjectCardMenu } from './quadro-projects';
+import { type ProjectsSideContext, openProjectCardMenu } from './quadro-projects';
 import { type Route, routeHash } from './router';
 import { projectDotState } from './shell-model';
 
@@ -28,19 +28,15 @@ export function renderCarteiraView(
   config: UserConfig | null,
   root: string,
   onRefresh: () => Promise<void>,
+  onProjectMetasCommitted: ProjectsSideContext['onProjectMetasCommitted'],
   onNavigate: (route: Route) => void,
 ): void {
   const bdCount = scan ? scan.projects.filter((p) => p.kind === 'builderdev').length : 0;
   const gitCount = scan ? scan.projects.filter((p) => p.kind === 'git').length : 0;
 
-  const planProjBtn = h(
-    'button',
-    { type: 'button', class: 'btn sec sm', title: 'Abrir Portfólio, Linha do tempo e Revisão de projetos' },
-    'Planejar projetos →',
-  );
-  planProjBtn.addEventListener('click', () => {
-    location.hash = '#/quadro?side=projetos';
-  });
+  const viewNav = h('nav', { class: 'agent-tabs', 'aria-label': 'Visões de projetos' },
+    h('a', { href: '#/carteira', 'aria-current': 'page' }, 'Saúde'),
+    h('a', { href: '#/quadro?side=projetos' }, 'Planejamento'));
 
   const head = h(
     'div',
@@ -48,7 +44,7 @@ export function renderCarteiraView(
     h(
       'div',
       {},
-      h('h1', {}, 'Carteira'),
+      h('h1', {}, 'Projetos'),
       h(
         'p',
         {},
@@ -59,7 +55,7 @@ export function renderCarteiraView(
         '.',
       ),
     ),
-    h('div', { class: 'actions' }, planProjBtn),
+    viewNav,
   );
 
   const search = h('input', {
@@ -121,7 +117,7 @@ export function renderCarteiraView(
           ['todos', 'Todos'],
           ['foco', 'Foco'],
           ['aguardando', 'Aguardando'],
-          ['executando', 'Executando'],
+          ['executando', 'Em andamento'],
           ['pausados', 'Pausados'],
         ] as const
       ).map(([id, label]) => {
@@ -130,7 +126,7 @@ export function renderCarteiraView(
           {
             type: 'button',
             'aria-pressed': String(filter === id),
-            title: id === 'executando' ? 'Estado registrado em fases ou tarefas; não indica execução ao vivo' : '',
+            title: id === 'executando' ? 'Estado registrado em fases ou tarefas' : '',
           },
           `${label} ${bd.filter((p) => belongs(p, id)).length}`,
         );
@@ -170,6 +166,7 @@ export function renderCarteiraView(
             },
             onStateChange: () => {},
             onProjectsMutated: onRefresh,
+            onProjectMetasCommitted,
             onNavigate,
           });
         });
@@ -242,19 +239,11 @@ export function renderCarteiraView(
               : h('span', { class: 'muted' }, 'Sem plano'),
             plan ? phases : null,
           ),
-          h(
-            'td',
-            { class: 'col-nowrap' },
-            h('div', { class: 'mono' }, plural(p.git?.commitsLast7Days ?? 0, 'commit', 'commits')),
-            h('small', { class: 'muted' }, `${plural(updated7d, 'att.', 'att.')} · ${plural(projectTasks.length, 'tarefa', 'tarefas')}`),
-          ),
-          h(
-            'td',
-            { class: 'col-nowrap' },
-            plan?.forecast ? h('span', { class: 'readout' }, formatDate(plan.forecast)) : h('span', { class: 'muted' }, 'Sem previsão'),
-          ),
-          h('td', { class: 'col-signals' }, signalsWrap),
-          h('td', { class: 'col-nowrap' }, actionsWrap),
+          h('td', { class: 'col-signals' }, signalsWrap,
+            h('details', { class: 'inventory-details' }, h('summary', {}, 'Uso e ações'),
+              h('p', {}, `${plural(p.git?.commitsLast7Days ?? 0, 'commit', 'commits')} · ${updated7d} tarefas atualizadas em 7 dias`),
+              h('p', {}, plan?.forecast ? `Previsão de entrega · ${formatDate(plan.forecast)}` : 'Sem previsão de entrega'),
+              actionsWrap)),
         );
       });
 
@@ -264,7 +253,7 @@ export function renderCarteiraView(
       h(
         'thead',
         {},
-        h('tr', {}, ...['Projeto', 'Prioridade', 'Plano', 'Uso 7d', 'Previsão', 'Sinais', 'Abrir'].map((x) => h('th', { scope: 'col' }, x))),
+        h('tr', {}, ...['Projeto', 'Prioridade', 'Plano', 'Sinais'].map((x) => h('th', { scope: 'col' }, x))),
       ),
       h('tbody', {}, ...rows),
     );

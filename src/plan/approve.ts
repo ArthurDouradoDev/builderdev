@@ -75,7 +75,7 @@ function notDelivered(ref: string, phase: PhaseState, approvalSince: string | nu
  * `builderdev approve <plano>/<fase>`, ou `<plano> --all` para todas as fases entregues do plano: um commit vazio
  * `chore: aprova ...` com um trailer `Plan-Approve` por fase. Recusa fase que não está entregue e sessão de agente.
  */
-export function approvePhases(root: string, target: string, { all = false, env = process.env }: { all?: boolean; env?: NodeJS.ProcessEnv } = {}): ApproveResult {
+export function approvePhases(root: string, target: string, { all = false, env = process.env, expectedCommit }: { all?: boolean; env?: NodeJS.ProcessEnv; expectedCommit?: string } = {}): ApproveResult {
   assertHuman('aprovar fase', env);
   let refs: string[];
   if (all) {
@@ -89,6 +89,9 @@ export function approvePhases(root: string, target: string, { all = false, env =
     const { plan, phase, approvalSince } = phaseStatus(root, target);
     const ref = `${plan}/${phase.id}`;
     if (phase.status !== 'entregue') throw new ProjectError(notDelivered(ref, phase, approvalSince));
+    if (expectedCommit && phase.commits[0] !== expectedCommit) {
+      throw new ProjectError('A entrega mudou. Reabra a fase para conferir o commit atual.');
+    }
     refs = [ref];
   }
 
@@ -113,13 +116,16 @@ export interface RejectResult {
  * `builderdev reject <plano>/<fase> "<motivo>"`: grava o motivo no topo da nota de retomada e reativa a fase. É local:
  * sem aprovação, a fase já não está concluída para ninguém.
  */
-export function rejectPhase(root: string, target: string, reason: string, { env = process.env, now = new Date() }: { env?: NodeJS.ProcessEnv; now?: Date } = {}): RejectResult {
+export function rejectPhase(root: string, target: string, reason: string, { env = process.env, now = new Date(), expectedCommit }: { env?: NodeJS.ProcessEnv; now?: Date; expectedCommit?: string } = {}): RejectResult {
   assertHuman('rejeitar fase', env);
   const motive = reason.replace(/\s+/g, ' ').trim();
   if (!motive) throw new ProjectError('diga o motivo da rejeição: builderdev reject <plano>/<fase> "<motivo>"');
   const { plan, phase, approvalSince } = phaseStatus(root, target);
   const ref = `${plan}/${phase.id}`;
   if (phase.status !== 'entregue') throw new ProjectError(notDelivered(ref, phase, approvalSince));
+  if (expectedCommit && phase.commits[0] !== expectedCommit) {
+    throw new ProjectError('A entrega mudou. Reabra a fase para conferir o commit atual.');
+  }
 
   const note = notePath(plan, phase.id);
   const file = join(root, note);

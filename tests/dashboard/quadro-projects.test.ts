@@ -547,7 +547,7 @@ describe('Quadro lado Projetos E2E no app desktop (f5)', { timeout: 240_000 }, (
       // KanBan: tarefa de alpha (pausado) tem classe .dim e vem depois de beta (foco)
       const kanbanCheck = await page.evaluate(() => {
         const w = globalThis as unknown as BrowserWin;
-        const cards = Array.from(w.document.querySelectorAll('[data-drop="pronto|humano"] [data-card]'));
+        const cards = Array.from(w.document.querySelectorAll('[data-drop="pronto"] [data-card]'));
         return cards.map((c) => ({
           id: c.getAttribute('data-card'),
           dim: (c.getAttribute('class') ?? '').includes('dim'),

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { assertHuman } from '../plan/approve';
@@ -9,6 +9,7 @@ import { reindexTasks } from './index';
 import {
   SLUG_RE,
   TASKS_DIR,
+  TASK_INDEX_FILE,
   TASK_LEVELS,
   TASK_OWNERS,
   TASK_STATUSES,
@@ -57,6 +58,77 @@ export interface UpdateTaskPatch {
   order?: number | null;
   rejectionReason?: string | null;
   body?: string;
+}
+
+interface TaskTarget {
+  root: string;
+  id: string;
+  updated: string | null;
+}
+
+/** Valida o movimento e a ordem da célula antes de gravar, com um índice por projeto. */
+export function moveTasksInBoard(
+  moving: TaskTarget & { status: TaskStatus; owner: TaskOwner },
+  order: readonly (TaskTarget & { order: number })[],
+  opts: TaskMoveOptions & { now?: Date },
+): Array<Task & { root: string }> {
+  const { status, owner } = moving;
+  const current = findTask(moving.root, moving.id);
+  const stale = () => new TaskConflictError('a ordem da célula mudou. Atualize o Quadro e tente novamente.');
+  if ((current.updated ?? null) !== moving.updated) throw stale();
+  validateTaskMove(current, { status, owner }, opts);
+
+  const targets = new Map<string, TaskTarget & { patch: UpdateTaskPatch }>();
+  const movingKey = `${moving.root}\0${moving.id}`;
+  targets.set(movingKey, { ...moving, patch: { status, owner } });
+  const seen = new Set<string>();
+  for (const item of order) {
+    const key = `${item.root}\0${item.id}`;
+    if (seen.has(key)) throw new TaskValidationError('tarefa repetida na ordem da célula');
+    seen.add(key);
+    const existing = targets.get(key);
+    const task = existing ? current : findTask(item.root, item.id);
+    if ((task.updated ?? null) !== item.updated || (!existing && task.status !== status)) {
+      throw stale();
+    }
+    targets.set(key, { ...item, patch: { ...existing?.patch, order: item.order } });
+  }
+
+  const updatedIso = (opts.now ?? new Date()).toISOString();
+  const writes = [...targets.values()].map(({ root, id, patch }) => {
+    validatePatchFields(patch);
+    const file = taskFilePath(root, id);
+    const original = readFileSync(file, 'utf8');
+    return { root, id, file, original, next: applyTaskPatch(original, buildYamlPatch(patch, updatedIso)) };
+  });
+  const indexes = [...new Set(writes.map(({ root }) => root))].map((root) => {
+    const file = join(root, TASKS_DIR, TASK_INDEX_FILE);
+    return { root, file, original: existsSync(file) ? readFileSync(file, 'utf8') : null };
+  });
+  const attempted: Array<{ file: string; original: string | null }> = [];
+  try {
+    for (const write of writes) {
+      attempted.push(write);
+      writeFileSync(write.file, write.next, 'utf8');
+    }
+    for (const index of indexes) {
+      attempted.push(index);
+      reindexTasks(index.root);
+    }
+    return writes.map(({ root, id, file }) => ({ ...readTaskFile(file, `${TASKS_DIR}/${id}.md`), root }));
+  } catch (err) {
+    const failures = [];
+    for (const { file, original } of attempted.reverse()) {
+      try {
+        if (original !== null) writeFileSync(file, original, 'utf8');
+        else if (existsSync(file)) unlinkSync(file);
+      } catch (restoreError) {
+        failures.push(restoreError);
+      }
+    }
+    if (failures.length) throw new AggregateError([err, ...failures], 'Falha ao restaurar a ordem das tarefas');
+    throw err;
+  }
 }
 
 export interface PromoteTaskOptions {
@@ -316,10 +388,18 @@ export function moveTask(
 export function reviewTask(
   root: string,
   id: string,
-  review: { action: 'approve' | 'reject'; motivo?: string },
+  review: { action: 'approve' | 'reject'; motivo?: string; expected?: { updated: string | null; title?: string; body?: string } },
   opts: { env?: NodeJS.ProcessEnv; now?: Date } = {},
 ): Task {
   assertHuman('validar tarefa', opts.env);
+  if (review.expected) {
+    const { updated, title, body } = review.expected;
+    const current = findTask(root, id);
+    if ((current.updated ?? null) !== updated || (title !== undefined && current.title !== title) ||
+        (body !== undefined && current.body !== body)) {
+      throw new TaskConflictError('A entrega mudou. Reabra a tarefa para conferir a versão atual.');
+    }
+  }
   if (review.action !== 'approve' && review.action !== 'reject') {
     throw new TaskValidationError(`ação de revisão inválida ("${String(review.action)}"): use approve ou reject`);
   }

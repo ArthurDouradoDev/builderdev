@@ -7,7 +7,7 @@ import {
   createTaskApi,
 } from './api';
 import { h } from './dom';
-import { closeCaptureModal, closeOverlays, rememberFocus, showToast } from './overlays';
+import { closeOverlays, rememberFocus, showToast } from './overlays';
 
 export interface CaptureContext {
   projects: Project[];
@@ -22,6 +22,7 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null =>
 
 /** Abre o modal de captura rápida (`N` / `+ Capturar`) preenchendo projetos BuilderDev reais. */
 export function openCaptureModal(projects: Project[], defaultProject?: string): void {
+  if (saving) return;
   const app = byId('app');
   const title = byId<HTMLInputElement>('cap-title');
   const desc = byId<HTMLTextAreaElement>('cap-desc');
@@ -35,12 +36,14 @@ export function openCaptureModal(projects: Project[], defaultProject?: string): 
   closeOverlays();
   rememberFocus();
 
-  const bdProjects = projects.filter((p) => p.kind === 'builderdev');
+  const bdProjects = projects.filter((p) => p.kind === 'builderdev').sort((a, b) => a.name.localeCompare(b.name));
   if (bdProjects.length) {
-    proj.replaceChildren(...bdProjects.map((p) => h('option', { value: p.name }, p.name)));
+    proj.replaceChildren(h('option', { value: '', disabled: true }, 'Escolha o projeto'),
+      ...bdProjects.map((p) => h('option', { value: p.name }, p.name)));
     proj.disabled = false;
     proj.value =
-      defaultProject && bdProjects.some((p) => p.name === defaultProject) ? defaultProject : bdProjects[0]!.name;
+      defaultProject && bdProjects.some((p) => p.name === defaultProject)
+        ? defaultProject : bdProjects.length === 1 ? bdProjects[0]!.name : '';
     if (saveBtn) saveBtn.disabled = false;
   } else {
     proj.replaceChildren(h('option', { value: '' }, 'Nenhum projeto BuilderDev encontrado'));
@@ -53,6 +56,8 @@ export function openCaptureModal(projects: Project[], defaultProject?: string): 
   if (status) status.value = 'ideia';
   if (owner) owner.value = 'humano';
   if (quad) quad.value = 'baixa-baixa';
+  const details = byId<HTMLDetailsElement>('cap-details');
+  if (details) details.open = false;
 
   app.classList.add('cap-open');
   setTimeout(() => title.focus(), 20);
@@ -77,7 +82,8 @@ async function submitCapture(): Promise<void> {
 
   const project = projEl?.value ?? '';
   if (!project) {
-    showToast('Selecione um projeto BuilderDev para salvar a tarefa');
+    showToast('Selecione o projeto onde deseja salvar');
+    projEl?.focus();
     return;
   }
 
@@ -90,6 +96,9 @@ async function submitCapture(): Promise<void> {
 
   saving = true;
   if (saveBtn) saveBtn.disabled = true;
+  const modal = byId('capture-modal');
+  const fields = modal?.querySelectorAll<HTMLInputElement>('input, textarea, select');
+  fields?.forEach((field) => { field.disabled = true; });
 
   try {
     const res = await createTaskApi(project, {
@@ -100,7 +109,11 @@ async function submitCapture(): Promise<void> {
       importance,
       body: body || undefined,
     });
-    closeCaptureModal();
+    if (titleEl) titleEl.value = '';
+    if (descEl) descEl.value = '';
+    if (statusEl) statusEl.value = 'ideia';
+    if (ownerEl) ownerEl.value = 'humano';
+    if (quadEl) quadEl.value = 'baixa-baixa';
     await captureContextGetter?.().onCreated(res.task);
     showToast(`Salvo em ${project} · .dev/tasks/${res.task.id}.md`);
   } catch (err) {
@@ -108,6 +121,8 @@ async function submitCapture(): Promise<void> {
   } finally {
     saving = false;
     if (saveBtn) saveBtn.disabled = false;
+    fields?.forEach((field) => { field.disabled = false; });
+    if (byId('app')?.classList.contains('cap-open')) titleEl?.focus();
   }
 }
 
@@ -122,7 +137,8 @@ export function initCaptureModal(getContext: () => CaptureContext): void {
   document.addEventListener('keydown', (ev) => {
     const app = byId('app');
     if (!app?.classList.contains('cap-open')) return;
-    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+    if (ev.key === 'Enter' && !ev.isComposing &&
+        (ev.target === byId('cap-title') || ev.ctrlKey || ev.metaKey)) {
       ev.preventDefault();
       void submitCapture();
     }

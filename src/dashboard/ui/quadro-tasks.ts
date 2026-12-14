@@ -6,14 +6,14 @@ import {
   type TaskStatus,
   type WipLimit,
   batchTasksApi,
-  createTaskApi,
+  moveTasksInBoardApi,
+  type ProjectMeta,
   promoteTaskApi,
-  reviewTaskApi,
   updateTaskApi,
 } from './api';
 import { h } from './dom';
 import { createIcon } from './icons';
-import { openContextMenu, showAsk, showToast } from './overlays';
+import { type ContextMenuItem, openContextMenu, showAsk, showToast } from './overlays';
 import { DEFAULT_WIP_LIMIT, type ProjectViewMode } from './projects-model';
 import {
   type ProjectsSideContext,
@@ -35,7 +35,7 @@ import {
   computeReorderUpdates,
   filterBoardTasks,
   formatTaskWhen,
-  meterStepClass,
+  PRIORITY_WEIGHT,
   moveCheck,
   projectPriorityOf,
   quadOf,
@@ -46,17 +46,20 @@ import {
   taskSummaryLine,
 } from './quadro-model';
 import type { Route } from './router';
+import { renderAwaiting } from './awaiting';
 
 export interface QuadroState {
   side: QuadroSide;
   mode: QuadroMode;
   projMode: ProjectViewMode;
   project: string;
+  owner: TaskOwner | 'todos';
   quad: QuadFilter;
   search: string;
   listSort: ListSort;
   listSel: Set<string>;
   reviewedProjects: Set<string>;
+  historyOpen: boolean;
 }
 
 export interface QuadroRenderContext {
@@ -68,10 +71,11 @@ export interface QuadroRenderContext {
   now: number;
   onStateChange: () => void;
   onMutated: () => Promise<void>;
+  onTasksCommitted: (tasks: TaskRecord[]) => void;
   onProjectsMutated: () => Promise<void>;
+  onProjectMetasCommitted: (projects: Array<{ name: string; meta: ProjectMeta }>) => void;
   onOpenTask: (task: TaskRecord) => void;
   onOpenReviewSequence: () => void;
-  onOpenCapture: (defaultProject?: string) => void;
   onNavigate: (route: Route) => void;
 }
 
@@ -87,27 +91,32 @@ export function createQuadroState(initialSearch = ''): QuadroState {
     mode: qmode === 'eis' || qmode === 'lista' || qmode === 'raias' ? qmode : 'raias',
     projMode: pmode === 'tempo' || pmode === 'rev' || pmode === 'port' ? pmode : 'port',
     project: proj || 'todos',
+    owner: qs.get('owner') === 'humano' ? 'humano' : qs.get('owner') === 'agente' ? 'agente' : 'todos',
     quad: quad === '1' || quad === '2' || quad === '3' || quad === '4' ? quad : 'todos',
     search: '',
     listSort: null,
     listSel: new Set<string>(),
     reviewedProjects: new Set<string>(),
+    historyOpen: false,
   };
 }
 
 /** Lê parâmetros `qmode`, `pmode`, `side`, `proj`, `quad` do hash (`#/quadro?...`). */
 export function readQuadroHash(st: QuadroState, hash: string): void {
-  const query = hash.split('?')[1];
-  if (!query) return;
-  const params = new URLSearchParams(query);
+  const params = new URLSearchParams(hash.split('?')[1]);
+  st.side = params.get('side') === 'projetos' ? 'projetos' : 'tarefas';
+  if (st.side === 'tarefas' && params.has('proj')) st.owner = 'todos';
   const qmode = params.get('qmode');
   if (qmode === 'raias' || qmode === 'eis' || qmode === 'lista') st.mode = qmode;
   const pmode = params.get('pmode');
   if (pmode === 'port' || pmode === 'tempo' || pmode === 'rev') st.projMode = pmode;
   const side = params.get('side');
   if (side === 'tarefas' || side === 'projetos') st.side = side;
+  const owner = params.get('owner');
+  if (owner === 'todos' || owner === 'humano' || owner === 'agente') st.owner = owner;
   const proj = params.get('proj');
   if (proj) st.project = proj;
+  else if (params.has('owner')) st.project = 'todos';
   const quad = params.get('quad');
   if (quad === 'todos' || quad === '1' || quad === '2' || quad === '3' || quad === '4') st.quad = quad;
 }
@@ -121,6 +130,7 @@ export function writeQuadroHash(st: QuadroState): void {
   } else {
     if (st.mode !== 'raias') params.set('qmode', st.mode);
     if (st.project !== 'todos') params.set('proj', st.project);
+    if (st.owner !== 'todos') params.set('owner', st.owner);
     if (st.quad !== 'todos') params.set('quad', st.quad);
   }
   const q = params.toString();
@@ -129,11 +139,13 @@ export function writeQuadroHash(st: QuadroState): void {
 }
 
 let draggedTask: TaskRecord | null = null;
+let taskDropTarget: HTMLElement | null = null;
 
-function clearDropIndicators(root: ParentNode, keep?: Element | null): void {
-  for (const node of root.querySelectorAll('.over, .deny')) {
-    if (node !== keep) node.classList.remove('over', 'deny');
-  }
+function setTaskDropTarget(target: HTMLElement | null, allowed = true): void {
+  if (taskDropTarget === target) return;
+  taskDropTarget?.classList.remove('over', 'deny');
+  taskDropTarget = target;
+  taskDropTarget?.classList.add(allowed ? 'over' : 'deny');
 }
 
 function ownerPill(owner: TaskOwner): HTMLElement {
@@ -156,8 +168,18 @@ async function batchByProject(
     list.push(t.id);
     byProject.set(t.project, list);
   }
+  let changed = 0;
+  const failures: string[] = [];
   for (const [project, ids] of byProject) {
-    await batchTasksApi(project, payloadForProject(ids));
+    try {
+      await batchTasksApi(project, payloadForProject(ids));
+      changed += ids.length;
+    } catch (err) {
+      failures.push(project + ' · ' + (err as Error).message);
+    }
+  }
+  if (failures.length) {
+    throw new Error(`${changed} de ${tasks.length} atualizadas. ${failures.join(' / ')}`);
   }
 }
 
@@ -178,91 +200,88 @@ async function applyTaskMove(
   }
 
   const sameCell = task.status === nextStatus && task.owner === nextOwner;
-  const runMove = async (startedAgent: boolean) => {
+  const focused = document.activeElement;
+  const restoreFocus = focused instanceof HTMLElement && Boolean(focused.closest('[data-card], [data-row]'));
+  const runMove = async () => {
     try {
-      if (sameCell && cellTasksForReorder) {
-        const updates = computeReorderUpdates(cellTasksForReorder, task, beforeKey ?? null);
-        if (!updates.length) return;
-        const previousOrders = updates.map((u) => u.task.order);
-        updates.forEach((u) => {
-          u.task.order = u.order;
-        });
-        ctx.onStateChange();
-        try {
-          const results = await Promise.all(
-            updates.map((u) => updateTaskApi(u.task.project, u.task.id, { order: u.order })),
-          );
-          results.forEach((res, idx) => {
-            Object.assign(updates[idx]!.task, res.task);
-          });
-          ctx.onStateChange();
-          showToast(`Prioridade ajustada em ${TASK_STATUS_LABELS[nextStatus]}`);
-        } catch (err) {
-          updates.forEach((u, idx) => {
-            u.task.order = previousOrders[idx];
-          });
-          ctx.onStateChange();
-          throw err;
-        }
-        return;
+      const updates = cellTasksForReorder
+        ? computeReorderUpdates(cellTasksForReorder, task, beforeKey ?? null)
+        : [];
+      if (sameCell && !updates.length) return;
+      const result = await moveTasksInBoardApi(
+        { project: task.project, id: task.id, updated: task.updated ?? null, status: nextStatus, owner: nextOwner },
+        updates.map(({ task: { project, id, updated }, order }) => ({ project, id, updated: updated ?? null, order })),
+      );
+      ctx.onTasksCommitted(result.tasks);
+
+      if (restoreFocus && !focused?.isConnected) {
+        const id = CSS.escape(task.id);
+        const project = CSS.escape(task.project);
+        const activeCard = ctx.host.querySelector<HTMLElement>(`[data-card="${id}"][data-project="${project}"]`);
+        const anchor = activeCard?.querySelector<HTMLElement>('.task-open') ?? activeCard ??
+          ctx.host.querySelector<HTMLElement>('#q-owner');
+        if (ctx.host.getClientRects().length) anchor?.focus({ preventScroll: true });
       }
 
-      const patch: { status?: TaskStatus; owner?: TaskOwner; order?: number } = {};
-      if (task.status !== nextStatus) patch.status = nextStatus;
-      if (task.owner !== nextOwner) patch.owner = nextOwner;
-
-      await updateTaskApi(task.project, task.id, patch);
-
-      if (cellTasksForReorder && beforeKey) {
-        const movedCopy: TaskRecord = { ...task, status: nextStatus, owner: nextOwner };
-        const updates = computeReorderUpdates([...cellTasksForReorder, movedCopy], movedCopy, beforeKey);
-        for (const u of updates) {
-          await updateTaskApi(u.task.project, u.task.id, { order: u.order });
-        }
-      }
-
-      await ctx.onMutated();
-      if (startedAgent) {
-        showToast(
-          `Tarefa marcada em andamento para o agente em .dev/tasks/${task.id}.md · execução automática via ACP chega na Fase 2`,
-        );
+      if (sameCell) {
+        showToast(`Posição ajustada em ${TASK_STATUS_LABELS[nextStatus]}`);
       } else if (task.status !== nextStatus) {
         showToast(`Movida para ${TASK_STATUS_LABELS[nextStatus]} · .dev/tasks/${task.id}.md`);
       } else if (task.owner !== nextOwner) {
-        showToast(`Dono agora: ${nextOwner === 'agente' ? 'agente' : 'você'}`);
+        const label = nextOwner === 'agente' ? 'Agente' : 'Você';
+        const hidden = ctx.state.owner !== 'todos' && ctx.state.owner !== nextOwner;
+        showToast(`Responsável atualizado para ${label}${hidden ? '. Veja a tarefa no filtro ' + label + '.' : ''}`);
       }
     } catch (err) {
       onAbort?.();
       showToast((err as Error).message || 'Não foi possível mover a tarefa');
+      void ctx.onMutated();
     }
   };
 
   if (chk.start) {
     showAsk({
-      title: 'Iniciar o agente nesta tarefa?',
-      body: `"${task.title}" vai para Em andamento para o agente em .dev/tasks/${task.id}.md. A execução automática via ACP chega na Fase 2.`,
-      okLabel: 'Iniciar agente',
-      onConfirm: () => runMove(true),
+      title: 'Marcar como em andamento?',
+      body: `"${task.title}" vai para Em andamento para o agente em .dev/tasks/${task.id}.md. A etapa será atualizada no quadro.`,
+      okLabel: 'Marcar em andamento',
+      onConfirm: runMove,
       onCancel: () => onAbort?.(),
     });
     return;
   }
 
-  await runMove(false);
+  await runMove();
 }
 
-function openTaskCardMenu(anchor: HTMLElement, task: TaskRecord, ctx: QuadroRenderContext): void {
+function openTaskCardMenu(
+  anchor: HTMLElement,
+  task: TaskRecord,
+  ctx: QuadroRenderContext,
+  group: TaskRecord[] = [],
+): void {
+  const position = group.findIndex((item) => taskKey(item) === taskKey(task));
+  const positionActions: ContextMenuItem[] = [];
+  if (position > 0) {
+    positionActions.push({
+      type: 'item', label: 'Subir uma posição',
+      onSelect: () => void applyTaskMove(ctx, task, task.status, task.owner, group, taskKey(group[position - 1]!)),
+    });
+  }
+  if (position >= 0 && position < group.length - 1) {
+    positionActions.push({
+      type: 'item', label: 'Descer uma posição',
+      onSelect: () => void applyTaskMove(ctx, task, task.status, task.owner, group,
+        group[position + 2] ? taskKey(group[position + 2]!) : null),
+    });
+  }
   const currentQ = quadOf(task);
   openContextMenu(anchor, [
-    { type: 'label', text: 'Dono' },
-    {
-      type: 'item',
-      label: task.owner === 'agente' ? 'Passar para você' : 'Passar para o agente',
-      hint: task.owner === 'agente' ? 'agente → você' : 'você → agente',
-      onSelect: () => {
-        void applyTaskMove(ctx, task, task.status, task.owner === 'agente' ? 'humano' : 'agente');
-      },
-    },
+    { type: 'label', text: 'Mover para' },
+    ...BOARD_COLS.filter((col) => col.id !== task.status && moveCheck(task, col.id, task.owner).ok)
+      .map((col): ContextMenuItem => ({
+        type: 'item', label: col.label, onSelect: () => void applyTaskMove(ctx, task, col.id, task.owner),
+      })),
+    ...positionActions,
     { type: 'label', text: 'Quadrante' },
     {
       type: 'quadRow',
@@ -271,8 +290,8 @@ function openTaskCardMenu(anchor: HTMLElement, task: TaskRecord, ctx: QuadroRend
         if (q === currentQ) return;
         const { urgency, importance } = quadToLevels(q);
         void updateTaskApi(task.project, task.id, { urgency, importance })
-          .then(async () => {
-            await ctx.onMutated();
+          .then(({ task: updated }) => {
+            ctx.onTasksCommitted([updated]);
             showToast(`Quadrante Q${q} · .dev/tasks/${task.id}.md`);
           })
           .catch((err: Error) => showToast(err.message || 'Erro ao atualizar quadrante'));
@@ -320,237 +339,97 @@ function openTaskCardMenu(anchor: HTMLElement, task: TaskRecord, ctx: QuadroRend
   ]);
 }
 
-function renderWaitingBand(baseTasks: TaskRecord[], ctx: QuadroRenderContext): HTMLElement {
-  const waiting = baseTasks.filter((t) => t.status === 'aguardando-validacao');
-  const totalReviews =
-    ctx.tasks.filter((t) => t.status === 'aguardando-validacao').length + (ctx.scan?.awaiting.length ?? 0);
+function renderWaitingBand(visible: TaskRecord[], ctx: QuadroRenderContext): HTMLElement | null {
+  const waiting = visible.filter((task) => task.status === 'aguardando-validacao');
+  const phases = ctx.scan?.awaiting ?? [];
+  const scopedPhases = phases.filter((phase) =>
+    ctx.state.project === 'todos' || phase.project === ctx.state.project);
+  const total = ctx.tasks.filter((task) => task.status === 'aguardando-validacao').length + phases.length;
+  if (!total) return null;
 
-  const band = h('div', { class: waiting.length ? 'band' : 'band empty', id: 'q-band' });
+  const here = waiting.length + scopedPhases.length;
+  const sequence = h('button', { type: 'button', class: 'link r', 'data-review-seq': 'true' },
+    `Conferir todas · ${total} `, h('span', { class: 'kbd' }, 'R'));
+  sequence.addEventListener('click', ctx.onOpenReviewSequence);
+  const first = [...waiting].sort((a, b) => (a.updated || a.created).localeCompare(b.updated || b.created))[0];
+  const task = first ? h('button', { type: 'button', class: 'review-preview', 'data-confer': first.id },
+    h('strong', {}, first.title), h('small', {}, first.project), h('span', {}, taskSummaryLine(first)), 'Conferir tarefa') : null;
+  task?.addEventListener('click', () => ctx.onOpenTask(first!));
 
-  // Regra §4.3: soltar qualquer card na faixa "Aguardando você" é bloqueado com toast explicativo.
-  band.addEventListener('dragover', (ev) => {
+  const band = h('section', { class: 'band', id: 'q-band', 'aria-label': 'Aguardando você' },
+    h('div', { class: 'band-h' },
+      h('i', { class: 'led e', 'aria-hidden': 'true' }), 'Aguardando você',
+      h('span', { class: 'sub' }, `${here} neste recorte${here < total ? ` · ${total - here} fora do recorte` : ''}`),
+      sequence),
+    task ?? (scopedPhases[0] ? h('div', { class: 'review-phase' }, ...renderAwaiting(scopedPhases.slice(0, 1), ctx.now)) : null));
+  band.addEventListener('dragover', (event) => { if (draggedTask) event.preventDefault(); });
+  band.addEventListener('drop', (event) => {
     if (!draggedTask) return;
-    ev.preventDefault();
-    clearDropIndicators(ctx.host, band);
-    band.classList.add('deny');
-  });
-  band.addEventListener('dragleave', (ev) => {
-    if (!band.contains(ev.relatedTarget as Node | null)) {
-      band.classList.remove('deny');
-    }
-  });
-  band.addEventListener('drop', (ev) => {
-    if (!draggedTask) return;
-    ev.preventDefault();
-    band.classList.remove('deny');
+    event.preventDefault();
     draggedTask = null;
+    setTaskDropTarget(null);
     showToast('Só um agente põe uma tarefa em Aguardando você, quando entrega.');
   });
-
-  if (!waiting.length) {
-    band.append(document.createTextNode('Nada aguardando sua conferência.'));
-    if (totalReviews > 0) {
-      const seqBtn = h(
-        'button',
-        { type: 'button', class: 'link r', 'data-review-seq': 'true' },
-        'Conferir em sequência ',
-        h('span', { class: 'kbd' }, 'R'),
-      );
-      seqBtn.addEventListener('click', () => ctx.onOpenReviewSequence());
-      band.append(seqBtn);
-    }
-    return band;
-  }
-
-  const head = h(
-    'div',
-    { class: 'band-h' },
-    h('i', { class: 'led e', 'aria-hidden': 'true' }),
-    'Aguardando você ',
-    h('span', { class: 'n' }, String(waiting.length)),
-    h('span', { class: 'sub' }, 'agentes entregaram · só você conclui'),
-  );
-
-  if (totalReviews > 0) {
-    const seqBtn = h(
-      'button',
-      { type: 'button', class: 'link r', 'data-review-seq': 'true' },
-      'Conferir em sequência ',
-      h('span', { class: 'kbd' }, 'R'),
-    );
-    seqBtn.addEventListener('click', () => ctx.onOpenReviewSequence());
-    head.append(seqBtn);
-  }
-
-  const row = h(
-    'div',
-    { class: 'band-row' },
-    ...waiting.map((t) => {
-      const q = quadOf(t);
-      const rejectBtn = h(
-        'button',
-        { type: 'button', class: 'btn sec sm', 'data-reject': t.id },
-        'Rejeitar',
-      );
-      rejectBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        showAsk({
-          title: 'Rejeitar e devolver ao agente?',
-          body: `"${t.title}" volta para Em andamento com o motivo abaixo.`,
-          okLabel: 'Devolver',
-          input: true,
-          requireInput: true,
-          emptyInputMessage: 'Digite o motivo da rejeição',
-          onConfirm: async (motivo) => {
-            try {
-              await reviewTaskApi(t.project, t.id, 'reject', motivo);
-              await ctx.onMutated();
-              showToast(`Devolvida ao agente com motivo · ${t.id}`);
-            } catch (err) {
-              showToast((err as Error).message || 'Não foi possível rejeitar');
-            }
-          },
-        });
-      });
-
-      const conferBtn = h(
-        'button',
-        { type: 'button', class: 'btn go sm', 'data-confer': t.id },
-        'Conferir',
-      ) as HTMLButtonElement;
-      conferBtn.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        conferBtn.disabled = true;
-        try {
-          await reviewTaskApi(t.project, t.id, 'approve');
-          await ctx.onMutated();
-          showToast(`Tarefa concluída · ${t.id}`);
-        } catch (err) {
-          showToast((err as Error).message || 'Não foi possível concluir');
-          conferBtn.disabled = false;
-        }
-      });
-
-      const card = h(
-        'article',
-        {
-          class: 'tc waitc',
-          'data-card': t.id,
-          'data-project': t.project,
-        },
-        h(
-          'div',
-          { class: 'body' },
-          h(
-            'div',
-            { class: 'top' },
-            h('i', { class: 'pdot e', 'aria-hidden': 'true' }),
-            `${t.project} · ${t.plan ? `plano ${t.plan}` : 'tarefa leve'}`,
-            h('span', { class: `qb${q === 1 ? ' q1' : ''}` }, `Q${q}`),
-          ),
-          h('h4', {}, t.title),
-          h('div', { class: 'note' }, taskSummaryLine(t)),
-        ),
-        h('div', { class: 'act' }, rejectBtn, conferBtn),
-      );
-      card.addEventListener('click', (ev) => {
-        if ((ev.target as HTMLElement | null)?.closest('button')) return;
-        ctx.onOpenTask(t);
-      });
-      return card;
-    }),
-  );
-
-  band.append(head, row);
   return band;
 }
 
-function renderTaskCard(t: TaskRecord, ctx: QuadroRenderContext): HTMLElement {
+function renderOwnerSelect(t: TaskRecord, ctx: QuadroRenderContext, use: 'card' | 'list'): HTMLElement {
+  const isIdea = t.status === 'ideia';
+  const label = isIdea ? 'Triagem' : 'Responsável';
+  if (!moveCheck(t, t.status, t.owner === 'humano' ? 'agente' : 'humano').ok) return ownerPill(t.owner);
+  const select = h('select', {
+    class: 'select task-owner',
+    [use === 'card' ? 'data-card-owner' : 'data-lowner']: t.id,
+    'aria-label': `${label} de ${t.title}`,
+  },
+    h('option', { value: 'humano', selected: t.owner === 'humano' }, 'Você'),
+    h('option', { value: 'agente', selected: t.owner === 'agente' }, 'Agente'),
+  ) as HTMLSelectElement;
+  select.addEventListener('change', async () => {
+    select.disabled = true;
+    await applyTaskMove(ctx, t, t.status, select.value as TaskOwner, undefined, undefined, () => {
+      select.value = t.owner;
+    });
+    select.disabled = false;
+  });
+  return use === 'card' ? h('label', { class: 'task-assignment' }, label, select) : select;
+}
+
+function taskOpenButton(t: TaskRecord, ctx: QuadroRenderContext): HTMLElement {
+  const button = h('button', { type: 'button', class: 'task-open', 'aria-label': `Abrir tarefa ${t.title}` }, t.title);
+  button.addEventListener('click', () => ctx.onOpenTask(t));
+  return button;
+}
+
+function renderTaskCard(t: TaskRecord, ctx: QuadroRenderContext, group: TaskRecord[]): HTMLElement {
   const q = quadOf(t);
   const paused = projectPriorityOf(ctx.scan, t.project) === 'pausado';
-
-  if (t.status === 'concluida') {
-    const mini = h(
-      'article',
-      {
-        class: `tc mini${paused ? ' dim' : ''}`,
-        draggable: 'true',
-        'data-card': t.id,
-        'data-project': t.project,
-      },
-      h('div', { class: 'top' }, h('i', { class: 'pdot', 'aria-hidden': 'true' }), t.project),
-      h('h4', {}, t.title),
-    );
-    attachCardInteractions(mini, t, ctx);
-    return mini;
-  }
-
-  const moreBtn = h(
-    'button',
-    { type: 'button', class: 'more', 'data-cmenu': t.id, 'aria-label': 'Mais ações' },
-    createIcon('more'),
-  );
-  moreBtn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    openTaskCardMenu(moreBtn, t, ctx);
-  });
-
-  const skillsNodes = t.skills.slice(0, 2).map((s) =>
-    h('span', { class: 'skill-chip' }, s.replace(/^builderdev:/, '')),
-  );
-  const planNode = t.plan
-    ? h('span', { class: 'plan' }, createIcon('plan'), t.plan)
+  const more = h('button', { type: 'button', class: 'more', 'data-cmenu': t.id, 'aria-label': `Ações de ${t.title}` },
+    createIcon('more'));
+  more.addEventListener('click', () => openTaskCardMenu(more, t, ctx, group));
+  const open = taskOpenButton(t, ctx);
+  const start = t.status === 'pronto'
+    ? h('button', { type: 'button', class: 'btn sec sm', 'data-q-start': t.id }, 'Marcar em andamento')
     : null;
+  start?.addEventListener('click', () => void applyTaskMove(ctx, t, 'em-andamento', t.owner));
   const when = formatTaskWhen(t.updated || t.created, ctx.now);
-
-  const foot =
-    skillsNodes.length || planNode || when
-      ? h('div', { class: 'ft' }, planNode, ...skillsNodes, when ? h('span', { class: 'when' }, when) : null)
-      : null;
-
-  const quickButtons: HTMLElement[] = [];
-  if (t.status === 'pronto') {
-    const startBtn = h('button', { type: 'button', class: 'btn sec sm', 'data-q-start': t.id }, 'Iniciar');
-    startBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      void applyTaskMove(ctx, t, 'em-andamento', t.owner);
-    });
-    quickButtons.push(startBtn);
-  }
-  if (t.owner === 'humano' && t.status !== 'em-andamento') {
-    const delBtn = h('button', { type: 'button', class: 'btn ghost sm', 'data-q-delegate': t.id }, 'Delegar');
-    delBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      if (t.status === 'pronto') {
-        void applyTaskMove(ctx, t, 'em-andamento', 'agente');
-      } else {
-        void applyTaskMove(ctx, t, t.status, 'agente');
-      }
-    });
-    quickButtons.push(delBtn);
-  }
-
-  const openButton = h('button', { type: 'button', class: 'task-open', 'aria-label': `Abrir tarefa ${t.title}` }, t.title);
-  openButton.addEventListener('click', () => ctx.onOpenTask(t));
-  const card = h(
-    'article',
-    {
-      class: `tc${paused ? ' dim' : ''}`,
-      draggable: 'true',
-      'data-card': t.id,
-      'data-project': t.project,
-    },
-    moreBtn,
-    h(
-      'div',
-      { class: 'top' },
-      h('i', { class: 'pdot', 'aria-hidden': 'true' }),
-      t.project,
-      h('span', { class: `qb${q === 1 ? ' q1' : ''}` }, `Q${q}`),
-    ),
-    h('h4', {}, openButton),
-    foot,
-    quickButtons.length ? h('div', { class: 'quick' }, ...quickButtons) : null,
+  const card = h('article', {
+    class: `tc${paused ? ' dim' : ''}`,
+    draggable: 'true',
+    'data-card': t.id,
+    'data-project': t.project,
+  },
+    more,
+    h('div', { class: 'top' }, h('i', { class: 'pdot', 'aria-hidden': 'true' }), t.project,
+      t.status !== 'ideia' ? h('span', { class: `qb${q === 1 ? ' q1' : ''}` }, `Q${q}`) : null),
+    h('h4', {}, open),
+    renderOwnerSelect(t, ctx, 'card'),
+    t.status === 'em-andamento' && t.owner === 'agente' ? h('small', { class: 'muted' }, 'Sem sessão vinculada') : null,
+    t.rejectionReason && t.status === 'em-andamento' ? h('small', { class: 'muted' }, `Devolvida · ${t.rejectionReason}`) : null,
+    t.plan || when ? h('div', { class: 'ft' },
+      t.plan ? h('span', { class: 'plan' }, createIcon('plan'), t.plan) : null,
+      when ? h('span', { class: 'when' }, when) : null) : null,
+    start,
   );
   attachCardInteractions(card, t, ctx);
   return card;
@@ -572,170 +451,68 @@ function attachCardInteractions(card: HTMLElement, t: TaskRecord, ctx: QuadroRen
   });
   card.addEventListener('dragend', () => {
     card.classList.remove('dragging');
-    clearDropIndicators(ctx.host);
+    setTaskDropTarget(null);
     draggedTask = null;
   });
 }
 
 function renderKanbanView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLElement[] {
   const board = h('div', { class: 'board' });
-  board.append(h('div', { class: 'colh corner' }));
+  const canReorder = ctx.state.project === 'todos' && ctx.state.owner === 'todos' && ctx.state.quad === 'todos' && !ctx.state.search.trim();
+  const weight = (task: TaskRecord) => PRIORITY_WEIGHT[projectPriorityOf(ctx.scan, task.project)];
 
   for (const col of BOARD_COLS) {
-    const count = items.filter((t) => t.status === col.id).length;
-    board.append(
-      h(
-        'div',
-        { class: 'colh' },
-        col.label,
-        col.id === 'em-andamento' ? h('span', { class: 'wip' }, 'lim. 3') : null,
-        h('span', { class: 'n' }, String(count)),
-        col.sub ? h('span', { class: 'sub' }, col.sub) : null,
-      ),
+    const tasks = sortKanbanCell(items.filter((task) => task.status === col.id), ctx.scan);
+    const groupFor = (task: TaskRecord) => tasks.filter((neighbor) => weight(neighbor) === weight(task));
+    const done = col.id === 'concluida';
+    const display = done ? [...tasks].sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created)) : tasks;
+    const older = done ? display.slice(6) : [];
+    const cell = h('div', { class: 'cell', 'data-drop': col.id },
+      ...display.slice(0, display.length - older.length)
+        .map((task) => renderTaskCard(task, ctx, canReorder && !done ? groupFor(task) : [])),
+      tasks.length ? null : h('p', { class: 'empty' }, 'Nenhuma tarefa nesta etapa.'),
     );
-  }
-
-  const lanes: ReadonlyArray<{ owner: TaskOwner; label: string; icon: 'user' | 'bot' }> = [
-    { owner: 'humano', label: 'Você', icon: 'user' },
-    { owner: 'agente', label: 'Agentes', icon: 'bot' },
-  ];
-
-  const bdProjects = (ctx.scan?.projects ?? []).filter((p) => p.kind === 'builderdev');
-
-  lanes.forEach((lane, laneIdx) => {
-    if (laneIdx > 0) board.append(h('div', { class: 'lane-sep' }));
-    const mine = items.filter(
-      (t) => t.owner === lane.owner && t.status !== 'concluida' && t.status !== 'aguardando-validacao',
-    );
-    const doing = mine.filter((t) => t.status === 'em-andamento').length;
-
-    const laneHeader = h(
-      'div',
-      { class: `lane-h${lane.owner === 'agente' ? ' ag' : ''}` },
-      h('div', { class: 'who' }, h('span', { class: 'av' }, createIcon(lane.icon)), lane.label),
-      h(
-        'small',
-        {},
-        `${mine.length} aberta${mine.length === 1 ? '' : 's'}`,
-        h('br'),
-        `${doing} em andamento`,
-      ),
-      h(
-        'div',
-        { class: 'meter', title: `${doing} em andamento / limite 3` },
-        h('i', { class: `${lane.owner === 'agente' ? 'a ' : ''}${meterStepClass(doing, 3)}` }),
-      ),
-    );
-    board.append(laneHeader);
-
-    for (const col of BOARD_COLS) {
-      const cellItems = sortKanbanCell(
-        items.filter((t) => t.status === col.id && t.owner === lane.owner),
-        ctx.scan,
-      );
-      const cell = h('div', {
-        class: `cell${col.id === 'concluida' ? ' done' : ''}`,
-        'data-drop': `${col.id}|${lane.owner}`,
-      });
-
-      if (col.id === 'ideia' && lane.owner === 'humano') {
-        const quickInput = h('input', {
-          id: 'k-quick-in',
-          type: 'text',
-          placeholder: 'Ideia rápida… ↵',
-          'aria-label': 'Adicionar ideia rápida',
-          autocomplete: 'off',
-        }) as HTMLInputElement;
-        const quickForm = h('form', { class: 'capture', id: 'k-quick-form' }, createIcon('plus'), quickInput);
-        quickForm.addEventListener('submit', async (ev) => {
-          ev.preventDefault();
-          const title = quickInput.value.trim();
-          if (!title) return;
-          const targetProject =
-            ctx.state.project !== 'todos' ? ctx.state.project : bdProjects[0]?.name ?? '';
-          if (!targetProject) {
-            showToast('Nenhum projeto BuilderDev encontrado na pasta raiz');
-            return;
-          }
-          quickInput.disabled = true;
-          try {
-            const res = await createTaskApi(targetProject, {
-              title,
-              status: 'ideia',
-              owner: 'humano',
-              urgency: 'baixa',
-              importance: 'baixa',
-            });
-            quickInput.value = '';
-            await ctx.onMutated();
-            showToast(`Ideia salva em ${targetProject} · .dev/tasks/${res.task.id}.md`);
-          } catch (err) {
-            showToast((err as Error).message || 'Não foi possível criar a ideia');
-          } finally {
-            quickInput.disabled = false;
-          }
-        });
-        cell.append(quickForm);
-      }
-
-      for (const t of cellItems) {
-        cell.append(renderTaskCard(t, ctx));
-      }
-
-      if (!cellItems.length && col.id === 'concluida') {
-        cell.append(h('div', { class: 'lane-done' }, 'Chega aqui depois da sua conferência ↑'));
-      }
-
-      cell.addEventListener('dragover', (ev) => {
-        if (!draggedTask) return;
-        ev.preventDefault();
-        clearDropIndicators(ctx.host, cell);
-        const chk = moveCheck(draggedTask, col.id, lane.owner);
-        cell.classList.toggle('deny', !chk.ok);
-        cell.classList.toggle('over', chk.ok);
-      });
-
-      cell.addEventListener('drop', (ev) => {
-        if (!draggedTask) return;
-        ev.preventDefault();
-        const moving = draggedTask;
-        draggedTask = null;
-        clearDropIndicators(ctx.host);
-
-        const targetCard = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-card]');
-        const overKey =
-          targetCard?.dataset.project && targetCard.dataset.card
-            ? `${targetCard.dataset.project}\0${targetCard.dataset.card}`
-            : null;
-        const movingKey = taskKey(moving);
-        const beforeKey = overKey && overKey !== movingKey ? overKey : null;
-
-        if (col.id === moving.status && lane.owner === moving.owner) {
-          if (overKey === movingKey) return;
-          if (!beforeKey) {
-            const lastItem = cellItems[cellItems.length - 1];
-            if (!lastItem || taskKey(lastItem) === movingKey) return;
-          }
-        }
-        void applyTaskMove(ctx, moving, col.id, lane.owner, cellItems, beforeKey);
-      });
-
-      board.append(cell);
+    if (older.length) {
+      const history = h('details', { class: 'board-history', open: ctx.state.historyOpen },
+        h('summary', {}, 'Ver histórico (' + older.length + ')'),
+        h('div', {}, ...older.map((task) => renderTaskCard(task, ctx, []))));
+      history.addEventListener('toggle', () => { ctx.state.historyOpen = history.open; });
+      cell.append(history);
     }
-  });
-
-  const legend = h(
-    'div',
-    { class: 'legend-row' },
-    h('span', { class: 'row' }, h('span', { class: 'qb q1' }, 'Q1'), ' quadrante Eisenhower'),
-    h(
-      'span',
-      { class: 'r' },
-      'Arraste para mudar etapa, dono ou prioridade · tarefa de agente só conclui pela conferência',
-    ),
-  );
-
-  return [board, legend];
+    cell.addEventListener('dragover', (ev) => {
+      if (!draggedTask) return;
+      ev.preventDefault();
+      const allowed = (!done || draggedTask.status !== col.id) && moveCheck(draggedTask, col.id, draggedTask.owner).ok;
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = allowed ? 'move' : 'none';
+      setTaskDropTarget(cell, allowed);
+    });
+    cell.addEventListener('dragleave', (ev) => {
+      if (taskDropTarget === cell && !cell.contains(ev.relatedTarget as Node | null)) setTaskDropTarget(null);
+    });
+    cell.addEventListener('drop', (ev) => {
+      if (!draggedTask) return;
+      ev.preventDefault();
+      const moving = draggedTask;
+      draggedTask = null;
+      setTaskDropTarget(null);
+      const target = (ev.target as HTMLElement).closest<HTMLElement>('[data-card]');
+      const group = groupFor(moving);
+      const neighbor = group.find((item) => item.id === target?.dataset.card && item.project === target.dataset.project);
+      if (neighbor && taskKey(neighbor) === taskKey(moving)) return;
+      if (moving.status === col.id) {
+        if (done) return;
+        if (!canReorder) return showToast('Limpe os filtros para reordenar.');
+        if (target && !neighbor) return showToast('A ordem respeita a prioridade dos projetos.');
+        const last = group.at(-1);
+        if (!neighbor && last && taskKey(last) === taskKey(moving)) return;
+      }
+      void applyTaskMove(ctx, moving, col.id, moving.owner, canReorder && !done ? group : undefined,
+        neighbor ? taskKey(neighbor) : null);
+    });
+    board.append(h('section', { class: 'board-column', 'aria-label': col.label },
+      h('h2', { class: 'colh' }, col.label, h('span', { class: 'n' }, String(tasks.length))), cell));
+  }
+  return [board];
 }
 
 function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLElement[] {
@@ -746,7 +523,7 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
   const quads: ReadonlyArray<{ q: QuadrantNumber; name: string; sub: string; cls: string }> = [
     { q: 1, name: 'Fazer agora', sub: 'urgente e importante', cls: 'q1 b-r b-b' },
     { q: 2, name: 'Agendar', sub: 'importante, sem pressa', cls: 'b-b' },
-    { q: 3, name: 'Delegar', sub: 'urgente, pouco importante', cls: 'b-r' },
+    { q: 3, name: 'Atribuir', sub: 'urgente, pouco importante', cls: 'b-r' },
     { q: 4, name: 'Descartar ou adiar', sub: 'nem urgente nem importante', cls: '' },
   ];
 
@@ -768,36 +545,31 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
             showToast(`${ideas.length} ideia${ideas.length > 1 ? 's' : ''} de Q2 foram para A fazer`);
           } catch (err) {
             showToast((err as Error).message || 'Não foi possível planejar Q2');
+            await ctx.onMutated();
           }
         });
         batchBtn = btn;
       }
     } else if (spec.q === 3) {
-      const mine = list.filter((t) => t.owner === 'humano');
+      const mine = list.filter((t) => t.owner === 'humano' && t.status !== 'em-andamento');
       if (mine.length) {
-        const btn = h(
-          'button',
-          { type: 'button', class: 'btn sec sm', 'data-eis-delegate': 'true' },
-          `Delegar ${mine.length} ao agente`,
-        );
-        btn.addEventListener('click', async () => {
-          try {
-            const inProgress = mine.filter((t) => t.status === 'em-andamento');
-            const others = mine.filter((t) => t.status !== 'em-andamento');
-            if (inProgress.length) {
-              await batchByProject(inProgress, (ids) => ({ ids, owner: 'agente', status: 'pronto' }));
+        const btn = h('button', { type: 'button', class: 'btn sec sm', 'data-eis-delegate': 'true' },
+          `Atribuir ao agente (${mine.length})`);
+        btn.addEventListener('click', () => showAsk({
+          title: 'Atribuir tarefas ao agente?',
+          body: mine.map((task) => `${task.project} · ${task.title}`).join('\n'),
+          okLabel: 'Atribuir ao agente',
+          onConfirm: async () => {
+            try {
+              await batchByProject(mine, (ids) => ({ ids, owner: 'agente' }));
+              showToast(`${mine.length} tarefas atribuídas ao agente`);
+            } catch (err) {
+              showToast((err as Error).message || 'Não foi possível atribuir todas as tarefas');
+            } finally {
+              await ctx.onMutated();
             }
-            if (others.length) {
-              await batchByProject(others, (ids) => ({ ids, owner: 'agente' }));
-            }
-            await ctx.onMutated();
-            showToast(
-              `${mine.length} tarefa${mine.length > 1 ? 's' : ''} de Q3 delegada${mine.length > 1 ? 's' : ''} ao agente`,
-            );
-          } catch (err) {
-            showToast((err as Error).message || 'Não foi possível delegar Q3');
-          }
-        });
+          },
+        }));
         batchBtn = btn;
       }
     } else if (spec.q === 4 && list.length) {
@@ -813,6 +585,7 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
           showToast(`${list.length} arquivada${list.length > 1 ? 's' : ''} de Q4`);
         } catch (err) {
           showToast((err as Error).message || 'Não foi possível arquivar Q4');
+          await ctx.onMutated();
         }
       });
       batchBtn = btn;
@@ -851,7 +624,7 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
             'data-project': t.project,
           },
           h('i', { class: `pdot${t.status === 'em-andamento' && t.owner === 'agente' ? ' a' : ''}`, 'aria-hidden': 'true' }),
-          h('span', { class: 't' }, t.title, h('small', {}, ...smallNodes)),
+          h('span', { class: 't' }, taskOpenButton(t, ctx), h('small', {}, ...smallNodes)),
           h('span', { class: 'st' }, TASK_STATUS_SHORT[t.status] ?? ''),
           ownerPill(t.owner),
         );
@@ -863,8 +636,7 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
     eq.addEventListener('dragover', (ev) => {
       if (!draggedTask) return;
       ev.preventDefault();
-      clearDropIndicators(ctx.host, eq);
-      eq.classList.add('over');
+      setTaskDropTarget(eq);
       if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
     });
 
@@ -873,12 +645,12 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
       ev.preventDefault();
       const moving = draggedTask;
       draggedTask = null;
-      clearDropIndicators(ctx.host);
+      setTaskDropTarget(null);
       if (quadOf(moving) === spec.q) return;
       const { urgency, importance } = quadToLevels(spec.q);
       void updateTaskApi(moving.project, moving.id, { urgency, importance })
-        .then(async () => {
-          await ctx.onMutated();
+        .then(({ task: updated }) => {
+          ctx.onTasksCommitted([updated]);
           showToast(`Quadrante Q${spec.q} · urgência ${urgency}, importância ${importance}`);
         })
         .catch((err: Error) => showToast(err.message || 'Não foi possível mover quadrante'));
@@ -1012,6 +784,7 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
         );
       } catch (err) {
         showToast((err as Error).message || 'Não foi possível aplicar ação em lote');
+        await ctx.onMutated();
       }
     };
 
@@ -1029,6 +802,7 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
         showToast(`${count} arquivada${count === 1 ? '' : 's'}`);
       } catch (err) {
         showToast((err as Error).message || 'Não foi possível arquivar seleção');
+        await ctx.onMutated();
       }
     });
 
@@ -1132,18 +906,7 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
         if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ctx.onOpenTask(t); }
       });
 
-      const ownerSel = h(
-        'select',
-        { class: 'inl', 'data-lowner': t.id, 'aria-label': `Dono de ${t.title}` },
-        h('option', { value: 'humano', selected: t.owner === 'humano' }, 'Você'),
-        h('option', { value: 'agente', selected: t.owner === 'agente' }, 'Agente'),
-      ) as HTMLSelectElement;
-      ownerSel.addEventListener('change', () => {
-        const nextOwner = ownerSel.value as TaskOwner;
-        void applyTaskMove(ctx, t, t.status, nextOwner, undefined, undefined, () => {
-          ownerSel.value = t.owner;
-        });
-      });
+      const ownerSel = renderOwnerSelect(t, ctx, 'list');
 
       const quadSel = h(
         'select',
@@ -1222,7 +985,7 @@ function renderListaView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEle
     h('span', { class: 'r' }, 'Clique no cabeçalho para ordenar'),
   );
 
-  out.push(table, legend);
+  out.push(h('div', { class: 'task-list-scroll', tabindex: 0, 'aria-label': 'Lista de tarefas' }, table), legend);
   return out;
 }
 
@@ -1259,6 +1022,7 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     },
     onStateChange: ctx.onStateChange,
     onProjectsMutated: ctx.onProjectsMutated,
+    onProjectMetasCommitted: ctx.onProjectMetasCommitted,
     onNavigate: ctx.onNavigate,
   };
 
@@ -1322,17 +1086,11 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
         state.mode = id;
         writeQuadroHash(state);
         ctx.onStateChange();
+        host.querySelector<HTMLElement>(`[data-qmode="${id}"]`)?.focus({ preventScroll: true });
       });
       modeSeg.append(btn);
     }
   }
-
-  const newTaskBtn = h(
-    'button',
-    { type: 'button', class: 'btn pri only-t', 'data-capture': 'true' },
-    'Nova tarefa ',
-    h('span', { class: 'kbd' }, 'N'),
-  );
 
   const newProjectBtn = h(
     'button',
@@ -1345,24 +1103,12 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
 
   const baseTasks = filterBoardTasks(ctx.tasks, {
     project: state.project,
+    owner: state.owner,
     quad: state.quad,
     search: state.search,
     ignoreQuad: true,
   });
-  const waitingCount = baseTasks.filter((t) => t.status === 'aguardando-validacao').length;
-  const agentWorkCount = baseTasks.filter(
-    (t) => t.owner === 'agente' && (t.status === 'pronto' || t.status === 'em-andamento'),
-  ).length;
-
-  const subText = isProjectsSide
-    ? renderProjectsSub(projectsCtx)
-    : h(
-        'p',
-        { id: 'q-sub' },
-        `${baseTasks.length} ${baseTasks.length === 1 ? 'item' : 'itens'} em `,
-        h('span', { class: 'mono' }, '.dev/tasks/'),
-        ` · ${waitingCount} aguardando sua conferência · agentes com ${agentWorkCount} em execução ou fila`,
-      );
+  const subText = isProjectsSide ? renderProjectsSub(projectsCtx) : null;
 
   const pageHead = h(
     'div',
@@ -1373,12 +1119,17 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
       h(
         'div',
         { class: 'qtitle' },
-        h('h1', {}, 'Quadro'),
-        h('div', { class: 'segmented side', id: 'quadro-side', role: 'group', 'aria-label': 'Planejar' }, sideTareasBtn, sideProjBtn),
+        h('h1', {}, isProjectsSide ? 'Projetos' : 'Tarefas'),
+        isProjectsSide
+          ? h('nav', { class: 'agent-tabs', 'aria-label': 'Visões de projetos' },
+              h('a', { href: '#/carteira' }, 'Saúde'),
+              h('a', { href: '#/quadro?side=projetos', 'aria-current': 'page' }, 'Planejamento'))
+          : null,
+        h('div', { class: 'segmented side', id: 'quadro-side', role: 'group', 'aria-label': 'Alternar área' }, sideTareasBtn, sideProjBtn),
       ),
       subText,
     ),
-    h('div', { class: 'actions' }, modeSeg, newTaskBtn, newProjectBtn),
+    h('div', { class: 'actions' }, modeSeg, newProjectBtn),
   );
 
   const wasSearchFocused = document.activeElement?.id === 'q-search';
@@ -1433,11 +1184,24 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
   if (state.project !== 'todos' && !projNames.has(state.project)) {
     state.project = 'todos';
     projSelect.value = 'todos';
+    writeQuadroHash(state);
   }
   projSelect.addEventListener('change', () => {
     state.project = projSelect.value;
     writeQuadroHash(state);
     ctx.onStateChange();
+  });
+
+  const ownerSelect = h('select', { class: 'select', id: 'q-owner', 'aria-label': 'Filtrar por responsável' },
+    h('option', { value: 'todos', selected: state.owner === 'todos' }, 'Todos os responsáveis'),
+    h('option', { value: 'humano', selected: state.owner === 'humano' }, 'Você'),
+    h('option', { value: 'agente', selected: state.owner === 'agente' }, 'Agente'),
+  ) as HTMLSelectElement;
+  ownerSelect.addEventListener('change', () => {
+    state.owner = ownerSelect.value as QuadroState['owner'];
+    writeQuadroHash(state);
+    ctx.onStateChange();
+    host.querySelector<HTMLElement>('#q-owner')?.focus();
   });
 
   const openBase = baseTasks.filter((t) => t.status !== 'concluida');
@@ -1470,21 +1234,32 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     quadSeg.append(btn);
   }
 
+  const hasFilters = state.project !== 'todos' || state.owner !== 'todos' || state.quad !== 'todos' || Boolean(state.search.trim());
+  const clear = hasFilters ? h('button', { type: 'button', class: 'link' }, 'Limpar filtros') : null;
+  clear?.addEventListener('click', () => {
+    Object.assign(state, { project: 'todos', owner: 'todos', quad: 'todos', search: '' });
+    writeQuadroHash(state);
+    ctx.onStateChange();
+    host.querySelector<HTMLElement>('#q-proj')?.focus();
+  });
   const toolbar = h(
     'div',
     { class: 'toolbar' },
     projSelect,
+    ownerSelect,
     quadSeg,
+    clear,
     h('div', { class: 'right' }, h('label', { class: 'filter' }, createIcon('search'), searchInput, h('span', { class: 'kbd' }, '/'))),
   );
 
   const visible = filterBoardTasks(ctx.tasks, {
     project: state.project,
+    owner: state.owner,
     quad: state.quad,
     search: state.search,
   });
 
-  const band = renderWaitingBand(baseTasks, ctx);
+  const band = renderWaitingBand(visible, ctx);
   const stage = h('div', { id: 'quadro-stage' });
   const stageChildren =
     state.mode === 'eis'

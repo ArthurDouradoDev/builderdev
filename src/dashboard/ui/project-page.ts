@@ -33,10 +33,6 @@ export function renderProjectPage(
     head.append(changes);
   }
   if (p.error) head.append(h('p', { class: 'card__error' }, p.error));
-  const alerts = h('ul', { class: 'card__alerts page__alerts' });
-  renderAlerts(alerts, p.alerts);
-  head.append(alerts);
-
   const page = h('div', { class: 'page' }, head);
 
   if (p.kind !== 'builderdev') {
@@ -45,6 +41,37 @@ export function renderProjectPage(
   }
 
   const activePlan = p.builderdev?.active?.plan ?? null;
+  const currentPlan = plans.find((plan) => plan.id === activePlan) ??
+    plans.find((plan) => plan.phases.some((phase) => phase.status === 'entregue' || phase.status === 'pendente' || phase.status === 'bloqueada'));
+  const next = currentPlan?.phases.find((phase) => phase.status === 'entregue') ??
+    currentPlan?.phases.find((phase) => phase.status === 'ativa') ??
+    currentPlan?.phases.find((phase) => phase.status === 'pendente') ??
+    currentPlan?.phases.find((phase) => phase.status === 'bloqueada');
+  if (currentPlan && next) {
+    const label = next.status === 'entregue' ? 'Conferir entrega' :
+      next.status === 'bloqueada' ? 'Fase bloqueada' : 'Próximo passo';
+    page.append(h('section', { class: 'card agora-col project-next' }, h('h2', {}, label),
+      h('a', { href: routeHash({ view: 'plan', name: p.name, plan: currentPlan.id, phase: next.id }) },
+        next.title || next.id)));
+  }
+
+  const alerts = h('ul', { class: 'card__alerts page__alerts' });
+  renderAlerts(alerts, p.alerts.filter((alert) => !alert.plan));
+  const byCause = new Map<string, typeof p.alerts>();
+  for (const alert of p.alerts) {
+    if (alert.plan) byCause.set(alert.code, [...(byCause.get(alert.code) ?? []), alert]);
+  }
+  const causeLabels = { 'plano-atrasado': 'Planos atrasados', 'plano-em-risco': 'Planos em risco', 'plano-parado': 'Planos parados' };
+  for (const [cause, items] of byCause) {
+    alerts.append(h('li', {}, h('details', {},
+      h('summary', {}, (causeLabels[cause as keyof typeof causeLabels] ?? 'Atenção') + ' · ' + items.length),
+      h('ul', {}, ...items.map((alert) => h('li', {}, h('a', {
+        href: routeHash({ view: 'plan', name: p.name, plan: alert.plan!, phase: null }),
+      }, alert.message)))),
+    )));
+  }
+  if (alerts.childElementCount) page.append(alerts);
+
   const list = h('ul', { class: 'plans' }, ...plans.map((plan) => planRow(p.name, plan, plan.id === activePlan ? p.builderdev!.active!.phase : null, now)));
   const newPlanBtn = h('button', { type: 'button', class: 'btn pri sm' }, '+ Novo plano');
   newPlanBtn.addEventListener('click', () => {

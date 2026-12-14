@@ -162,6 +162,10 @@ export async function saveConfig(patch: UserConfigPatch): Promise<ConfigResponse
   return toConfigResponse(raw);
 }
 
+export function previewRootProjects(rootDir: string): Promise<{ projects: string[] }> {
+  return postJson('/api/config/preview', { rootDir });
+}
+
 export async function savePricing(pricing: UserConfig['pricing']): Promise<ConfigResponse> {
   return toConfigResponse(await postJson<RawConfigPayload>('/api/config/pricing', { pricing }));
 }
@@ -217,13 +221,13 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 /** Aprova a fase entregue: commit vazio com o trailer `Plan-Approve`, feito pelo servidor. */
-export function approvePhase(name: string, plan: string, phase: string): Promise<{ refs: string[]; hash: string }> {
-  return postJson(`${planPath(name, plan)}/phases/${encodeURIComponent(phase)}/approve`, {});
+export function approvePhase(name: string, plan: string, phase: string, commit?: string): Promise<{ refs: string[]; hash: string }> {
+  return postJson(`${planPath(name, plan)}/phases/${encodeURIComponent(phase)}/approve`, { commit });
 }
 
 /** Rejeita a fase entregue: o motivo vai para o topo da nota de retomada e a fase volta a ficar ativa. */
-export function rejectPhase(name: string, plan: string, phase: string, motivo: string): Promise<{ ref: string; note: string }> {
-  return postJson(`${planPath(name, plan)}/phases/${encodeURIComponent(phase)}/reject`, { motivo });
+export function rejectPhase(name: string, plan: string, phase: string, motivo: string, commit?: string): Promise<{ ref: string; note: string }> {
+  return postJson(`${planPath(name, plan)}/phases/${encodeURIComponent(phase)}/reject`, { motivo, commit });
 }
 
 /** Grava meta e prioridade no frontmatter; `null` remove o campo. Não commita. */
@@ -254,15 +258,24 @@ export function updateTaskApi(project: string, id: string, patch: UpdateTaskPayl
   return postJson<{ task: TaskRecord }>(`${projectTasksPath(project)}/${encodeURIComponent(id)}`, patch);
 }
 
+type TaskRevision = Pick<TaskRecord, 'project' | 'id'> & { updated: string | null };
+
+export function moveTasksInBoardApi(
+  task: TaskRevision & Pick<TaskRecord, 'status' | 'owner'>,
+  order: Array<TaskRevision & { order: number }>,
+): Promise<{ tasks: TaskRecord[] }> {
+  return postJson('/api/tasks/order', { task, order });
+}
+
 /** Confere (aprova -> `concluida`) ou rejeita (com motivo -> `em-andamento`) tarefa aguardando validação. */
 export function reviewTaskApi(
-  project: string,
-  id: string,
+  task: TaskRecord,
   action: 'approve' | 'reject',
   motivo?: string,
 ): Promise<{ task: TaskRecord }> {
-  const body = action === 'reject' ? { action, motivo: motivo ?? '' } : { action };
-  return postJson<{ task: TaskRecord }>(`${projectTasksPath(project)}/${encodeURIComponent(id)}/review`, body);
+  return postJson(`${projectTasksPath(task.project)}/${encodeURIComponent(task.id)}/review`, {
+    action, motivo, updated: task.updated ?? null, title: task.title, body: task.body,
+  });
 }
 
 /** Promove a tarefa para um plano em `.dev/plans/<id>.md`. */

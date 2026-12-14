@@ -19,10 +19,10 @@ export interface BoardColumnSpec {
 }
 
 export const BOARD_COLS: readonly BoardColumnSpec[] = [
-  { id: 'ideia', label: 'Ideia', sub: 'solta, ainda sem critério' },
+  { id: 'ideia', label: 'Ideias', sub: '' },
   { id: 'pronto', label: 'A fazer', sub: 'refinada · pode começar' },
   { id: 'em-andamento', label: 'Em andamento', sub: '' },
-  { id: 'concluida', label: 'Concluído', sub: 'conferida e fechada' },
+  { id: 'concluida', label: 'Concluídas', sub: '' },
 ];
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -114,12 +114,16 @@ export function moveCheck(
       msg: 'Tarefa de agente em andamento passa pela sua conferência antes de Concluído.',
     };
   }
+  if (t.owner !== owner && ['em-andamento', 'aguardando-validacao', 'concluida'].includes(t.status)) {
+    return { ok: false, msg: 'A atribuição pode ser alterada em Ideias ou A fazer.' };
+  }
   const start = owner === 'agente' && status === 'em-andamento' && !(t.owner === 'agente' && t.status === 'em-andamento');
   return { ok: true, start };
 }
 
 export interface TaskFilterInput {
   project: string;
+  owner?: TaskOwner | 'todos';
   quad: QuadFilter;
   search: string;
   ignoreQuad?: boolean;
@@ -130,6 +134,7 @@ export function filterBoardTasks(tasks: readonly TaskRecord[], filter: TaskFilte
   const q = foldText(filter.search.trim());
   return tasks.filter((t) => {
     if (t.status === 'descartada') return false;
+    if (filter.owner && filter.owner !== 'todos' && t.owner !== filter.owner) return false;
     if (filter.project !== 'todos' && t.project !== filter.project) return false;
     if (!filter.ignoreQuad && filter.quad !== 'todos' && String(quadOf(t)) !== filter.quad) return false;
     if (q) {
@@ -148,15 +153,14 @@ function taskTimestamp(t: Pick<TaskRecord, 'updated' | 'created'>): number {
 
 /**
  * Ordenação dentro de uma célula do KanBan:
- * - Tarefas de projeto `pausado` descem para o final (§4.7);
+ * - Agrupa pela prioridade do projeto (§4.7);
  * - Dentro do mesmo grupo, `order` numérico ascendente tem precedência;
  * - Empate resolvido por data mais recente e `id`.
  */
 export function sortKanbanCell(tasks: readonly TaskRecord[], scan: Scan | null): TaskRecord[] {
   return [...tasks].sort((a, b) => {
-    const aPaused = projectPriorityOf(scan, a.project) === 'pausado' ? 1 : 0;
-    const bPaused = projectPriorityOf(scan, b.project) === 'pausado' ? 1 : 0;
-    if (aPaused !== bPaused) return aPaused - bPaused;
+    const weight = PRIORITY_WEIGHT[projectPriorityOf(scan, a.project)] - PRIORITY_WEIGHT[projectPriorityOf(scan, b.project)];
+    if (weight) return weight;
 
     const ao = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
     const bo = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
@@ -164,7 +168,7 @@ export function sortKanbanCell(tasks: readonly TaskRecord[], scan: Scan | null):
 
     const td = taskTimestamp(b) - taskTimestamp(a);
     if (td !== 0) return td;
-    return a.id.localeCompare(b.id);
+    return a.project.localeCompare(b.project) || a.id.localeCompare(b.id);
   });
 }
 
@@ -185,7 +189,7 @@ export function sortEisenhowerQuadrant(tasks: readonly TaskRecord[], scan: Scan 
 
     const td = taskTimestamp(b) - taskTimestamp(a);
     if (td !== 0) return td;
-    return a.id.localeCompare(b.id);
+    return a.project.localeCompare(b.project) || a.id.localeCompare(b.id);
   });
 }
 

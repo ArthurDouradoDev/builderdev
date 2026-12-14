@@ -1,4 +1,4 @@
-import { ApiError, type ConfigResponse, type UserConfig, desktopBridge, saveConfig } from './api';
+import { ApiError, type ConfigResponse, type UserConfig, desktopBridge, previewRootProjects, saveConfig } from './api';
 import { h } from './dom';
 import { createLogo } from './icons';
 import { showToast } from './overlays';
@@ -47,10 +47,35 @@ export function openOnboarding(ctx: OnboardingContext): void {
     : null;
   const submitBtn = h('button', { type: 'submit', class: 'btn pri', id: 'onb-done' }, 'Abrir Torre de Controle') as HTMLButtonElement;
 
+  const preview = h('div', { class: 'onb-projects', 'aria-live': 'polite' });
+  const previewBtn = h('button', { type: 'button', class: 'btn sec' }, 'Prévia dos projetos') as HTMLButtonElement;
+  let previewRevision = 0;
+  const resetPreview = () => {
+    ++previewRevision;
+    previewBtn.disabled = false;
+    preview.replaceChildren();
+  };
+  input.addEventListener('input', resetPreview);
+  previewBtn.addEventListener('click', async () => {
+    const revision = ++previewRevision;
+    previewBtn.disabled = true;
+    preview.textContent = 'Buscando projetos BuilderDev…';
+    try {
+      const { projects } = await previewRootProjects(input.value.trim());
+      if (revision !== previewRevision) return;
+      preview.replaceChildren(h('p', {}, projects.length ? projects.length + ' projetos BuilderDev encontrados' : 'Nenhum projeto BuilderDev encontrado'));
+      if (projects.length) preview.append(h('ul', {}, ...projects.map((name) => h('li', {}, name))));
+    } catch (err) {
+      if (revision === previewRevision) preview.textContent = (err as Error).message;
+    } finally {
+      if (revision === previewRevision) previewBtn.disabled = false;
+    }
+  });
+
   pickBtn?.addEventListener('click', async () => {
     errorEl.hidden = true;
     const chosen = await bridge!.pickFolder();
-    if (chosen) input.value = chosen;
+    if (chosen) { input.value = chosen; resetPreview(); }
   });
 
   const form = h(
@@ -63,32 +88,9 @@ export function openOnboarding(ctx: OnboardingContext): void {
       h('div', { class: 'cfg-path-row' }, input, pickBtn),
     ),
     errorEl,
-    h(
-      'ul',
-      { class: 'req' },
-      h(
-        'li',
-        {},
-        h('i', { class: 'led ok', 'aria-hidden': 'true' }),
-        h('div', {}, h('b', {}, 'Painel local em 127.0.0.1'), h('small', {}, 'Arquivos em .dev/ continuam sendo a fonte da verdade.')),
-        h('span', { class: 'tag ok' }, 'Pronto'),
-      ),
-      h(
-        'li',
-        {},
-        h('i', { class: 'led ok', 'aria-hidden': 'true' }),
-        h('div', {}, h('b', {}, 'Leitura de repositórios e planos'), h('small', {}, 'Detecta projetos Git, planos por fase, ritmo e entregas.')),
-        h('span', { class: 'tag ok' }, 'Pronto'),
-      ),
-      h(
-        'li',
-        {},
-        h('i', { class: 'led w', 'aria-hidden': 'true' }),
-        h('div', {}, h('b', {}, 'Runners ACP e servidor MCP local'), h('small', {}, 'Delegação e execução autônoma pelo painel chegam na Fase 2.')),
-        h('span', { class: 'tag' }, 'Fase 2'),
-      ),
-    ),
-    h('div', { class: 'onb-foot' }, submitBtn),
+    h('p', { class: 'muted' }, 'Após abrir, confira os repositórios em Projetos e pressione N para capturar sua primeira ideia.'),
+    preview,
+    h('div', { class: 'onb-foot' }, previewBtn, submitBtn),
   );
 
   form.addEventListener('submit', async (ev) => {
@@ -105,19 +107,25 @@ export function openOnboarding(ctx: OnboardingContext): void {
     errorEl.hidden = true;
     submitBtn.disabled = true;
     submitBtn.textContent = 'Abrindo…';
+    let updated: ConfigResponse;
     try {
-      const updated = await saveConfig({ rootDir: target, onboardingDone: true });
-      await ctx.onComplete(updated);
-      stripOnboardingQuery();
-      closeOnboarding();
-      showToast(`Pasta configurada: ${updated.config.rootDir}`);
+      updated = await saveConfig({ rootDir: target, onboardingDone: true });
     } catch (err) {
       submitBtn.disabled = false;
       submitBtn.textContent = 'Abrir Torre de Controle';
       errorEl.textContent = err instanceof ApiError ? err.message : (err as Error).message;
       errorEl.hidden = false;
       input.focus();
+      return;
     }
+    // A pasta já está salva: fecha o modal agora e deixa a primeira varredura (que pode levar dezenas de
+    // segundos com muitos repositórios) carregar o painel em segundo plano, em vez de prender o botão em "Abrindo…".
+    stripOnboardingQuery();
+    closeOnboarding();
+    showToast(`Pasta configurada: ${updated.config.rootDir}`);
+    void Promise.resolve(ctx.onComplete(updated)).catch(() => {
+      // refreshHome já mostra o aviso de offline quando a varredura falha.
+    });
   });
 
   const card = h(
@@ -133,7 +141,7 @@ export function openOnboarding(ctx: OnboardingContext): void {
         h('b', {}, 'Torre de Controle local'),
         h('p', {}, 'Planos, tarefas, skills e verificações sobre arquivos simples em ', h('span', { class: 'mono' }, '.dev/'), '.'),
       ),
-      h('div', { class: 'onb-privacy' }, 'Tudo roda em 127.0.0.1. Nada sai da sua máquina.'),
+      h('div', { class: 'onb-privacy' }, 'O painel é servido localmente em 127.0.0.1.'),
     ),
     h(
       'div',

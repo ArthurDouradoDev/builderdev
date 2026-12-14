@@ -22,6 +22,7 @@ import {
   TASK_LEVELS,
   TASK_OWNERS,
   TASK_STATUSES,
+  SLUG_RE,
   TaskConflictError,
   TaskParseError,
   TaskValidationError,
@@ -34,6 +35,7 @@ import {
   type UpdateTaskPatch,
   batchUpdateTasks,
   createTask,
+  moveTasksInBoard,
   promoteTask,
   reviewTask,
   updateTask,
@@ -51,11 +53,12 @@ import {
   defaultRootDir,
   updateUserConfig,
 } from '../user-config';
-import { findProject } from './scan';
+import { findProject, listBuilderdevProjects } from './scan';
 import { disabledSkillsDocument, keyedSkills, skillKey, META_FILE, SKILLS_FILE, SKILL_TYPES, type SkillType } from '../skills/catalog';
 
 export interface WriteReply {
   status: number;
+  readOnly?: boolean;
   body: unknown;
 }
 
@@ -78,7 +81,9 @@ const PLANS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/?$/;
 const PROJECT_META_ROUTE = /^\/api\/projects\/([^/]+)\/meta\/?$/;
 const TASKS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
 const TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
+export const TASKS_ORDER_ROUTE = /^\/api\/tasks\/order\/?$/;
 const TASK_ITEM_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/([^/]+)(?:\/(review|promote))?\/?$/;
+const CONFIG_PREVIEW_ROUTE = /^\/api\/config\/preview\/?$/;
 const CONFIG_ROUTE = /^\/api\/config\/?$/;
 const PRICING_ROUTE = /^\/api\/config\/pricing\/?$/;
 const SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|resolve-type|resolve-active|promote|add)\/?$/;
@@ -88,8 +93,10 @@ export const isWriteRoute = (pathname: string) =>
   PLAN_WRITE_ROUTE.test(pathname) ||
   PLANS_COLLECTION_ROUTE.test(pathname) ||
   PRICING_ROUTE.test(pathname) ||
+  CONFIG_PREVIEW_ROUTE.test(pathname) ||
   SKILL_ROUTE.test(pathname) ||
   PROJECT_META_ROUTE.test(pathname) ||
+  TASKS_ORDER_ROUTE.test(pathname) ||
   TASKS_BATCH_ROUTE.test(pathname) ||
   TASK_ITEM_ROUTE.test(pathname);
 
@@ -275,6 +282,16 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
       throw err;
     }
   }
+  if (CONFIG_PREVIEW_ROUTE.test(pathname)) {
+    try {
+      const root = resolveConfigRoot(requireObject(body).rootDir);
+      const projects = await listBuilderdevProjects(root);
+      return { status: 200, body: { projects: projects.map((project) => project.name) }, readOnly: true };
+    } catch (err) {
+      if (err instanceof HttpError) return { status: err.status, body: { error: err.message } };
+      return { status: 422, body: { error: 'Não foi possível listar os projetos desta pasta.' } };
+    }
+  }
   if (CONFIG_ROUTE.test(pathname)) {
     try {
       return writeConfigRoute(body, ctx);
@@ -289,6 +306,8 @@ export async function writeRoute(pathname: string, body: unknown, ctx: WriteCont
     const projectMetaMatch = PROJECT_META_ROUTE.exec(pathname);
     if (projectMetaMatch) {
       reply = await writeProjectMetaRoute(projectMetaMatch[1]!, body, ctx);
+    } else if (TASKS_ORDER_ROUTE.test(pathname)) {
+      reply = await writeTasksOrderRoute(body, ctx);
     } else if (TASKS_BATCH_ROUTE.test(pathname)) {
       const m = TASKS_BATCH_ROUTE.exec(pathname)!;
       reply = await writeTasksBatchRoute(m[1]!, body, ctx);
@@ -437,15 +456,19 @@ async function writePlanRoute(m: RegExpExecArray, body: unknown, ctx: WriteConte
     const ref = `${entry.id}/${phaseId}`;
     human(m[4] === 'approve' ? 'aprovar fase' : 'rejeitar fase', ctx.env);
     assertContained(project.path, join(project.path, '.dev', '.local', 'state.json'));
+    const expectedCommit = field(body, 'commit');
+    if (expectedCommit !== undefined && (typeof expectedCommit !== 'string' || !/^[a-f0-9]{40,64}$/.test(expectedCommit))) {
+      throw new HttpError(400, 'informe o hash do commit conferido');
+    }
     if (m[4] === 'approve') {
       assertGitTargets(ctx.root, project.path);
-      const result = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
+      const result = conflict(() => approvePhases(project.path, ref, { env: ctx.env, expectedCommit }));
       return { status: 200, body: { refs: result.refs, hash: result.hash } };
     }
     const motivo = field(body, 'motivo');
     if (typeof motivo !== 'string' || !motivo.trim()) throw new HttpError(400, 'diga o motivo da rejeição');
     assertContained(project.path, join(project.path, notePath(entry.id, phaseId)));
-    const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
+    const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.(), expectedCommit }));
     return { status: 200, body: { ref: result.ref, note: result.note } };
   }
 
@@ -566,8 +589,18 @@ async function writeTaskItemRoute(
       throw new HttpError(400, 'diga o motivo da rejeição');
     }
     if (motivo !== undefined && typeof motivo !== 'string') throw new HttpError(400, 'motivo deve ser texto');
+    const expectedUpdated = raw.updated;
+    if (expectedUpdated !== undefined && expectedUpdated !== null && typeof expectedUpdated !== 'string') {
+      throw new HttpError(400, 'updated deve ser texto ou null');
+    }
+    const title = raw.title;
+    const taskBody = raw.body;
+    if ((title !== undefined && typeof title !== 'string') || (taskBody !== undefined && typeof taskBody !== 'string')) {
+      throw new HttpError(400, 'title e body devem ser texto');
+    }
+    const expected = expectedUpdated === undefined ? undefined : { updated: expectedUpdated, title, body: taskBody };
     const task = runTaskOp(() =>
-      reviewTask(project.path, id, { action, motivo }, { env: ctx.env, now: ctx.now?.() }),
+      reviewTask(project.path, id, { action, motivo, expected }, { env: ctx.env, now: ctx.now?.() }),
     );
     return { status: 200, body: { task: { ...task, project: project.name } } };
   }
@@ -726,6 +759,43 @@ async function writeTasksBatchRoute(rawName: string, body: unknown, ctx: WriteCo
   return { status: 200, body: { tasks: updated.map((t) => ({ ...t, project: project.name })) } };
 }
 
+/** Move um cartão e salva as posições alteradas na célula, inclusive entre projetos. */
+async function writeTasksOrderRoute(body: unknown, ctx: WriteContext): Promise<WriteReply> {
+  const raw = requireObject(body);
+  const moving = requireObject(raw.task);
+  const status = enumField<TaskStatus>(moving, 'status', TASK_STATUSES);
+  const owner = enumField<TaskOwner>(moving, 'owner', TASK_OWNERS);
+  if (!status || !owner || !Array.isArray(raw.order)) {
+    throw new HttpError(400, 'informe status, responsável e a lista de posições');
+  }
+
+  const paths = new Map<string, { name: string; path: string }>();
+  async function target(item: Record<string, unknown>) {
+    const name = requireString(item, 'project');
+    const id = requireString(item, 'id');
+    if (!SLUG_RE.test(id)) throw new HttpError(400, 'id de tarefa inválido');
+    const updated = item.updated;
+    if (updated !== null && typeof updated !== 'string') throw new HttpError(400, 'informe a revisão da tarefa em updated');
+    let project = paths.get(name);
+    if (!project) {
+      project = await requireBuilderdevProject(ctx.root, encodeURIComponent(name));
+      assertTaskTargets(project.path);
+      paths.set(name, project);
+    }
+    return { root: project.path, id, updated };
+  }
+  const task = { ...await target(moving), status, owner };
+  const order: Array<Awaited<ReturnType<typeof target>> & { order: number }> = [];
+  for (const row of raw.order) {
+    const item = requireObject(row);
+    order.push({ ...await target(item), order: integerField(item, 'order') });
+  }
+
+  const names = new Map([...paths.values()].map(({ path, name }) => [path, name]));
+  const tasks = runTaskOp(() => moveTasksInBoard(task, order, { fromBoard: true, env: ctx.env, now: ctx.now?.() }));
+  return { status: 200, body: { tasks: tasks.map(({ root, ...updated }) => ({ ...updated, project: names.get(root)! })) } };
+}
+
 function runTaskOp<T>(fn: () => T): T {
   try {
     return fn();
@@ -825,20 +895,24 @@ function enumField<T extends string>(raw: Record<string, unknown>, key: string, 
   return value as T;
 }
 
+function resolveConfigRoot(rootDir: unknown): string {
+  if (typeof rootDir !== 'string') throw new HttpError(400, 'rootDir deve ser texto');
+  const trimmed = rootDir.trim();
+  if (!trimmed) throw new HttpError(422, 'rootDir não pode estar vazio');
+  const resolved = resolve(expandHome(trimmed));
+  if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
+    throw new HttpError(422, `pasta não encontrada: ${rootDir}`);
+  }
+  return resolved;
+}
+
 function writeConfigRoute(body: unknown, ctx: WriteContext): WriteReply {
   const raw = requireObject(body);
   const patch: UserConfigPatch = {};
   let touched = false;
 
   if (raw.rootDir !== undefined) {
-    if (typeof raw.rootDir !== 'string') throw new HttpError(400, 'rootDir deve ser texto');
-    const trimmed = raw.rootDir.trim();
-    if (!trimmed) throw new HttpError(422, 'rootDir não pode estar vazio');
-    const resolved = resolve(expandHome(trimmed));
-    if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
-      throw new HttpError(422, `pasta não encontrada: ${raw.rootDir}`);
-    }
-    patch.rootDir = resolved;
+    patch.rootDir = resolveConfigRoot(raw.rootDir);
     touched = true;
   }
 

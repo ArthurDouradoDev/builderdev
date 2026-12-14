@@ -520,6 +520,11 @@ export function validateTaskMove(
     return;
   }
 
+  if (opts.fromBoard && next.owner !== undefined && next.owner !== current.owner &&
+      ['em-andamento', 'aguardando-validacao', 'concluida'].includes(current.status)) {
+    throw new TaskConflictError('a atribuição pode ser alterada em Ideias ou A fazer');
+  }
+
   if (!statusChanged) return;
 
   if (targetStatus === 'concluida' || targetStatus === 'descartada') {

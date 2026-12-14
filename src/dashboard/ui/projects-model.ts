@@ -323,7 +323,7 @@ export function reviewItems(
     const plan = pickCurrentPlan(p);
     const idle = idleDaysOf(p, nowMs);
 
-    if (h.kind === 'atrasado' || (ap && ap.over)) {
+    if (h.kind === 'atrasado' || (h.kind !== 'entregue' && ap?.over)) {
       const parts: string[] = [];
       if (h.kind === 'atrasado') {
         const meta = formatShortDate(plan?.target);

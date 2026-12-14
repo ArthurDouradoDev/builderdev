@@ -25,7 +25,7 @@ it('Carteira aplica WIP e Plano permite selecionar fase e gravar meta em fixture
   await page.locator('tr').filter({hasText:'delta'}).getByRole('button',{name:'ativo',exact:true}).click(); await page.locator('[data-pmove="delta|foco"]').click(); await page.locator('[data-pswap-force="delta|foco"]').click();
   await expect.poll(()=>JSON.parse(readFileSync(join(root,'delta','.dev','builderdev.json'),'utf8')).projectPriority, { timeout: 15000 }).toBe('foco');
   await page.locator('tr').filter({hasText:'gamma'}).getByRole('link',{name:'Plano demo'}).click(); await page.locator('.graph__svg').waitFor();
-  await page.locator('.plan-phase-row').filter({hasText:'f2'}).click(); expect(await page.locator('p.phase__deps').textContent()).toContain('f1');
+  await page.getByRole('button',{name:'Lista',exact:true}).click(); await page.locator('.plan-phase-row').filter({hasText:'f2'}).click(); expect(await page.locator('p.phase__deps').textContent()).toContain('f1');
   await page.getByRole('button',{name:'editar meta e prioridade'}).click(); await page.locator('#meta-priority').selectOption('alta'); await page.locator('#meta-target').fill('2027-01-31'); await page.getByRole('button',{name:'Salvar',exact:true}).click();
   await expect.poll(()=>readFileSync(join(root,'gamma','.dev','plans','demo.md'),'utf8'), { timeout: 15000 }).toContain('target: 2027-01-31');
   await page.getByRole('button',{name:'Commitar'}).click(); await expect.poll(()=>git(join(root,'gamma'),'log','-1','--format=%s'), { timeout: 15000 }).toContain('meta');

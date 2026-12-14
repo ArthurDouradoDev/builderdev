@@ -174,10 +174,10 @@ describe('alertsFor com BuilderDev', () => {
     };
     // NOW é 2026-10-09 (UTC), meio-dia: o mesmo dia local em qualquer fuso do Brasil à Europa.
     expect(alertsFor(withBd(plan({ target: '2026-10-05', deadline: 'atrasado', forecast: '2026-10-12T12:00:00.000Z' })), NOW)).toEqual([
-      { code: 'plano-atrasado', severity: 'atencao', message: 'plano v2 atrasado: previsão 12/10, meta 05/10' },
+      { code: 'plano-atrasado', plan: 'v2', severity: 'atencao', message: 'plano v2 atrasado: previsão 12/10, meta 05/10' },
     ]);
     expect(alertsFor(withBd(plan({ target: '2026-10-11', deadline: 'em-risco', forecast: '2026-10-12T12:00:00.000Z' })), NOW)).toEqual([
-      { code: 'plano-em-risco', severity: 'atencao', message: 'plano v2 em risco: previsão 12/10, meta 11/10' },
+      { code: 'plano-em-risco', plan: 'v2', severity: 'atencao', message: 'plano v2 em risco: previsão 12/10, meta 11/10' },
     ]);
     // Atrasado sem ritmo: não há previsão a citar.
     expect(alertsFor(withBd(plan({ target: '2026-10-05', deadline: 'atrasado' })), NOW)[0]!.message).toBe('plano v2 atrasado: meta 05/10');
@@ -238,7 +238,7 @@ describe('alertsFor com BuilderDev', () => {
       };
       return alertsFor(withBd(bd), NOW);
     };
-    expect(idle(IDLE_PLAN_MS + MINUTE)).toEqual([{ code: 'plano-parado', severity: 'info', message: 'plano v2 parado: sem commit de fase há 14 dias' }]);
+    expect(idle(IDLE_PLAN_MS + MINUTE)).toEqual([{ code: 'plano-parado', plan: 'v2', severity: 'info', message: 'plano v2 parado: sem commit de fase há 14 dias' }]);
     // 14 dias exatos não alerta.
     expect(idle(IDLE_PLAN_MS)).toEqual([]);
     // Plano concluído, com fase ativa, ilegível ou sem fases não conta como parado.

@@ -74,10 +74,12 @@ describe('Acessibilidade do Kanban', { timeout: 120_000 }, () => {
           if (target === longButton) expect(geometry.truncated).toBe(true);
         }
       }
-      const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/tasks/tarefa-de-teclado'));
-      await page.locator('[data-card="tarefa-de-teclado"]').first().dragTo(page.locator('[data-drop="pronto|humano"]'));
+      const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/api/tasks/order'));
+      await page.locator('[data-card="tarefa-de-teclado"]').first().dragTo(page.locator('[data-drop="pronto"]'), {
+        sourcePosition: { x: 12, y: 9 }, targetPosition: { x: 16, y: 28 },
+      });
       expect((await response).status()).toBe(200);
-      await page.locator('[data-drop="pronto|humano"] [data-card="tarefa-de-teclado"]').waitFor({ state: 'visible' });
+      await page.locator('[data-drop="pronto"] [data-card="tarefa-de-teclado"]').waitFor({ state: 'visible' });
     } finally {
       await app.close();
       rmSync(base, { recursive: true, force: true });

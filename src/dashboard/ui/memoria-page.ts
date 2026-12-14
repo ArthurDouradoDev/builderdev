@@ -1,6 +1,7 @@
 import type { MemoryEntry, MemoryKind } from '../memory-view';
 import { writeToken } from './api';
 import { h, markdown } from './dom';
+import { routeHash } from './router';
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const foldedText = new WeakMap<MemoryEntry, string>();
@@ -18,7 +19,7 @@ export function createMemoryPage(host: HTMLElement, isActive: () => boolean, get
   let entries: MemoryEntry[] | null = null;
   let lastJson = '';
   let loading = false, error = '', generation = 0;
-  let kind: MemoryKind | 'all' = 'all', project = '', query = '', selected = '';
+  let kind: MemoryKind | 'all' = 'memory', project = '', query = '', selected = '';
 
   const render = () => {
     const head = h('div', { class: 'pagehead' }, h('div', {}, h('h1', {}, 'Memória e erros'), h('p', {}, 'Conhecimento, erros e referências dos projetos.')));
@@ -30,7 +31,7 @@ export function createMemoryPage(host: HTMLElement, isActive: () => boolean, get
       return;
     }
     const tabs = h('div', { class: 'memory-tabs' });
-    for (const [id, label] of [['all', 'Tudo'], ['memory', 'Conhecimento'], ['errors', 'Erros'], ['refs', 'Referências']] as const) {
+    for (const [id, label] of [['memory', 'Conhecimento'], ['errors', 'Erros'], ['refs', 'Referências'], ['all', 'Tudo']] as const) {
       const button = h('button', { type: 'button', class: 'btn sec sm', 'aria-pressed': String(kind === id) }, label);
       button.addEventListener('click', () => { kind = id; render(); }); tabs.append(button);
     }
@@ -51,9 +52,11 @@ export function createMemoryPage(host: HTMLElement, isActive: () => boolean, get
         b.addEventListener('click', () => { selected = keyOf(e); update(); }); return b;
       }));
       if (!items.length) list.append(h('p', { class: 'empty' }, 'Nenhum documento encontrado.'));
-      reader.replaceChildren(current ? h('div', {}, h('h2', {}, current.title || current.name), h('p', {}, `${current.project} · ${current.name} · ${current.size} bytes${current.date ? ` · ${current.date}` : ''}`),
+      reader.replaceChildren(current ? h('div', {}, h('h2', {}, current.title || current.name), h('p', {}, h('a', { href: routeHash({ view: 'project', name: current.project }) }, current.project),
+        current.date ? ' · ' + current.date : ''),
         current.summary ? h('p', {}, current.summary) : null, markdown(current.body ?? current.content),
-        current.tags?.length ? h('p', { class: 'memory-tags' }, ...current.tags.map(tag => h('span', {}, `#${tag}`))) : null) : h('p', {}, 'Selecione um documento.'));
+        current.tags?.length ? h('p', { class: 'memory-tags' }, ...current.tags.map(tag => h('span', {}, '#' + tag))) : null,
+        h('details', {}, h('summary', {}, 'Dados do arquivo'), h('p', {}, current.name + ' · ' + current.size + ' bytes'))) : h('p', {}, 'Selecione um documento.'));
     };
     search.addEventListener('input', () => { query = search.value; update(); }); update();
     const indexEntries = entries.filter(e => e.kind === 'memory' && e.name === 'index.md');
@@ -66,8 +69,8 @@ export function createMemoryPage(host: HTMLElement, isActive: () => boolean, get
       h(
         'div',
         { class: 'memory-filters' },
-        h('span', { class: 'memory-index' }, `index.md · ${indexLines} linhas · ~${indexTokens.toLocaleString('pt-BR')} tok (${indexBytes} bytes)`),
         picker,
+        h('details', { class: 'memory-index' }, h('summary', {}, 'Métricas do índice'), h('span', {}, `index.md · ${indexLines} linhas · ~${indexTokens.toLocaleString('pt-BR')} tok (${indexBytes} bytes)`)),
       ),
       tabs,
       h('div', { class: 'memory-layout' }, h('div', { class: 'memory-list-wrap' }, search, list), reader),

@@ -8984,7 +8984,7 @@ function notDelivered(ref, phase, approvalSince) {
   if (phase.status === "ativa" && phase.commits.length) return `${ref} foi reaberta e est\xE1 ativa: s\xF3 a pr\xF3xima entrega pode ser aprovada`;
   return `${ref} est\xE1 ${STATUS_LABEL[phase.status]}: s\xF3 fase entregue espera valida\xE7\xE3o`;
 }
-function approvePhases(root, target, { all = false, env = process.env } = {}) {
+function approvePhases(root, target, { all = false, env = process.env, expectedCommit } = {}) {
   assertHuman("aprovar fase", env);
   let refs;
   if (all) {
@@ -8996,6 +8996,9 @@ function approvePhases(root, target, { all = false, env = process.env } = {}) {
     const { plan: plan2, phase, approvalSince } = phaseStatus(root, target);
     const ref = `${plan2}/${phase.id}`;
     if (phase.status !== "entregue") throw new ProjectError(notDelivered(ref, phase, approvalSince));
+    if (expectedCommit && phase.commits[0] !== expectedCommit) {
+      throw new ProjectError("A entrega mudou. Reabra a fase para conferir o commit atual.");
+    }
     refs = [ref];
   }
   const plan = refs[0].split("/")[0];
@@ -9009,13 +9012,16 @@ ${refs.map((r) => `${APPROVE_KEY}: ${r}`).join("\n")}
   const clearedActive = state && refs.includes(`${state.plan}/${state.phase}`) ? clearState(root) : null;
   return { refs, hash, clearedActive };
 }
-function rejectPhase(root, target, reason, { env = process.env, now = /* @__PURE__ */ new Date() } = {}) {
+function rejectPhase(root, target, reason, { env = process.env, now = /* @__PURE__ */ new Date(), expectedCommit } = {}) {
   assertHuman("rejeitar fase", env);
   const motive = reason.replace(/\s+/g, " ").trim();
   if (!motive) throw new ProjectError('diga o motivo da rejei\xE7\xE3o: builderdev reject <plano>/<fase> "<motivo>"');
   const { plan, phase, approvalSince } = phaseStatus(root, target);
   const ref = `${plan}/${phase.id}`;
   if (phase.status !== "entregue") throw new ProjectError(notDelivered(ref, phase, approvalSince));
+  if (expectedCommit && phase.commits[0] !== expectedCommit) {
+    throw new ProjectError("A entrega mudou. Reabra a fase para conferir o commit atual.");
+  }
   const note = notePath(plan, phase.id);
   const file = (0, import_node_path8.join)(root, note);
   const previousNote = (0, import_node_fs9.existsSync)(file) ? (0, import_node_fs9.readFileSync)(file, "utf8").replace(/^﻿/, "").trim() : "";
@@ -9368,6 +9374,9 @@ function validateTaskMove(current, next, opts = {}) {
     }
     return;
   }
+  if (opts.fromBoard && next.owner !== void 0 && next.owner !== current.owner && ["em-andamento", "aguardando-validacao", "concluida"].includes(current.status)) {
+    throw new TaskConflictError("a atribui\xE7\xE3o pode ser alterada em Ideias ou A fazer");
+  }
   if (!statusChanged) return;
   if (targetStatus === "concluida" || targetStatus === "descartada") {
     assertHuman("concluir/descartar tarefa", opts.env);
@@ -9437,6 +9446,63 @@ function reindexTasks(root) {
 }
 
 // src/tasks/store.ts
+function moveTasksInBoard(moving, order, opts) {
+  const { status, owner } = moving;
+  const current = findTask(moving.root, moving.id);
+  const stale = () => new TaskConflictError("a ordem da c\xE9lula mudou. Atualize o Quadro e tente novamente.");
+  if ((current.updated ?? null) !== moving.updated) throw stale();
+  validateTaskMove(current, { status, owner }, opts);
+  const targets = /* @__PURE__ */ new Map();
+  const movingKey = `${moving.root}\0${moving.id}`;
+  targets.set(movingKey, { ...moving, patch: { status, owner } });
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of order) {
+    const key2 = `${item.root}\0${item.id}`;
+    if (seen.has(key2)) throw new TaskValidationError("tarefa repetida na ordem da c\xE9lula");
+    seen.add(key2);
+    const existing = targets.get(key2);
+    const task = existing ? current : findTask(item.root, item.id);
+    if ((task.updated ?? null) !== item.updated || !existing && task.status !== status) {
+      throw stale();
+    }
+    targets.set(key2, { ...item, patch: { ...existing?.patch, order: item.order } });
+  }
+  const updatedIso = (opts.now ?? /* @__PURE__ */ new Date()).toISOString();
+  const writes = [...targets.values()].map(({ root, id, patch }) => {
+    validatePatchFields(patch);
+    const file = taskFilePath(root, id);
+    const original = (0, import_node_fs12.readFileSync)(file, "utf8");
+    return { root, id, file, original, next: applyTaskPatch(original, buildYamlPatch(patch, updatedIso)) };
+  });
+  const indexes = [...new Set(writes.map(({ root }) => root))].map((root) => {
+    const file = (0, import_node_path11.join)(root, TASKS_DIR, TASK_INDEX_FILE);
+    return { root, file, original: (0, import_node_fs12.existsSync)(file) ? (0, import_node_fs12.readFileSync)(file, "utf8") : null };
+  });
+  const attempted = [];
+  try {
+    for (const write of writes) {
+      attempted.push(write);
+      (0, import_node_fs12.writeFileSync)(write.file, write.next, "utf8");
+    }
+    for (const index of indexes) {
+      attempted.push(index);
+      reindexTasks(index.root);
+    }
+    return writes.map(({ root, id, file }) => ({ ...readTaskFile(file, `${TASKS_DIR}/${id}.md`), root }));
+  } catch (err) {
+    const failures = [];
+    for (const { file, original } of attempted.reverse()) {
+      try {
+        if (original !== null) (0, import_node_fs12.writeFileSync)(file, original, "utf8");
+        else if ((0, import_node_fs12.existsSync)(file)) (0, import_node_fs12.unlinkSync)(file);
+      } catch (restoreError) {
+        failures.push(restoreError);
+      }
+    }
+    if (failures.length) throw new AggregateError([err, ...failures], "Falha ao restaurar a ordem das tarefas");
+    throw err;
+  }
+}
 function localDay2(now) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -9611,6 +9677,13 @@ function updateTask(root, id, patch, opts = {}) {
 }
 function reviewTask(root, id, review, opts = {}) {
   assertHuman("validar tarefa", opts.env);
+  if (review.expected) {
+    const { updated, title, body } = review.expected;
+    const current = findTask(root, id);
+    if ((current.updated ?? null) !== updated || title !== void 0 && current.title !== title || body !== void 0 && current.body !== body) {
+      throw new TaskConflictError("A entrega mudou. Reabra a tarefa para conferir a vers\xE3o atual.");
+    }
+  }
   if (review.action !== "approve" && review.action !== "reject") {
     throw new TaskValidationError(`a\xE7\xE3o de revis\xE3o inv\xE1lida ("${String(review.action)}"): use approve ou reject`);
   }
@@ -10281,7 +10354,7 @@ function builderdevInfo(dir, now = /* @__PURE__ */ new Date(), head, gitChanged)
   const next = nextPhases(nextPlans(pacePlans, statuses), pace, state, now).slice(0, NEXT_PER_PROJECT);
   const awaiting = statuses.flatMap((s, i) => {
     const plan = entries[i].plan;
-    return s.phases.filter((p) => p.status === "entregue").map((p) => ({ plan: s.id, phase: p.id, title: p.title, deliveredAt: p.deliveredAt ?? "", humanChecks: plan ? humanChecks(plan, p.id) : 0 }));
+    return s.phases.filter((p) => p.status === "entregue").map((p) => ({ plan: s.id, phase: p.id, title: p.title, deliveredAt: p.deliveredAt ?? "", deliveryCommit: p.commits[0], humanChecks: plan ? humanChecks(plan, p.id) : 0 }));
   }).sort((a, b) => (Date.parse(a.deliveredAt) || 0) - (Date.parse(b.deliveredAt) || 0));
   const audited = statuses.flatMap((s) => s.phases.filter((p) => isDelivered(p) && p.gates.length).map((p) => ({ ref: `${s.id}/${p.id}`, gates: p.gates, commit: p.commits[0] })));
   const notes = cachedNotesFor(dir, audited.map(({ commit }) => commit), cachedHistory);
@@ -11083,14 +11156,14 @@ function builderdevAlerts(bd, lastActivity, now) {
   for (const plan of bd.plans) {
     if (plan.deadline !== "atrasado" && plan.deadline !== "em-risco") continue;
     const code = plan.deadline === "atrasado" ? "plano-atrasado" : "plano-em-risco";
-    alerts.push({ code, severity: "atencao", message: `plano ${plan.id} ${deadlineText(plan, now)}` });
+    alerts.push({ code, severity: "atencao", plan: plan.id, message: `plano ${plan.id} ${deadlineText(plan, now)}` });
   }
   for (const plan of bd.plans) {
     if (plan.error || plan.done + plan.counts.entregue >= plan.total || plan.counts.ativa > 0) continue;
     const since = plan.lastStep ?? (plan.created ? `${plan.created}T00:00:00Z` : null);
     const idle = since === null ? Number.NaN : now.getTime() - Date.parse(since);
     if (idle > IDLE_PLAN_MS) {
-      alerts.push({ code: "plano-parado", severity: "info", message: `plano ${plan.id} parado: sem commit de fase h\xE1 ${formatAge(idle)}` });
+      alerts.push({ code: "plano-parado", severity: "info", plan: plan.id, message: `plano ${plan.id} parado: sem commit de fase h\xE1 ${formatAge(idle)}` });
     }
   }
   if (bd.memory.repeated > 0) {
@@ -12014,11 +12087,13 @@ var PLANS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/plans\/?$/;
 var PROJECT_META_ROUTE = /^\/api\/projects\/([^/]+)\/meta\/?$/;
 var TASKS_COLLECTION_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/?$/;
 var TASKS_BATCH_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/batch\/?$/;
+var TASKS_ORDER_ROUTE = /^\/api\/tasks\/order\/?$/;
 var TASK_ITEM_ROUTE = /^\/api\/projects\/([^/]+)\/tasks\/([^/]+)(?:\/(review|promote))?\/?$/;
+var CONFIG_PREVIEW_ROUTE = /^\/api\/config\/preview\/?$/;
 var CONFIG_ROUTE = /^\/api\/config\/?$/;
 var PRICING_ROUTE = /^\/api\/config\/pricing\/?$/;
 var SKILL_ROUTE = /^\/api\/capabilities\/skills\/(type|active|resolve-type|resolve-active|promote|add)\/?$/;
-var isWriteRoute = (pathname) => PLAN_WRITE_ROUTE.test(pathname) || PLANS_COLLECTION_ROUTE.test(pathname) || PRICING_ROUTE.test(pathname) || SKILL_ROUTE.test(pathname) || PROJECT_META_ROUTE.test(pathname) || TASKS_BATCH_ROUTE.test(pathname) || TASK_ITEM_ROUTE.test(pathname);
+var isWriteRoute = (pathname) => PLAN_WRITE_ROUTE.test(pathname) || PLANS_COLLECTION_ROUTE.test(pathname) || PRICING_ROUTE.test(pathname) || CONFIG_PREVIEW_ROUTE.test(pathname) || SKILL_ROUTE.test(pathname) || PROJECT_META_ROUTE.test(pathname) || TASKS_ORDER_ROUTE.test(pathname) || TASKS_BATCH_ROUTE.test(pathname) || TASK_ITEM_ROUTE.test(pathname);
 var HttpError = class extends Error {
   constructor(status, message) {
     super(message);
@@ -12214,6 +12289,16 @@ async function writeRoute(pathname, body, ctx) {
       throw err;
     }
   }
+  if (CONFIG_PREVIEW_ROUTE.test(pathname)) {
+    try {
+      const root = resolveConfigRoot(requireObject(body).rootDir);
+      const projects = await listBuilderdevProjects(root);
+      return { status: 200, body: { projects: projects.map((project) => project.name) }, readOnly: true };
+    } catch (err) {
+      if (err instanceof HttpError) return { status: err.status, body: { error: err.message } };
+      return { status: 422, body: { error: "N\xE3o foi poss\xEDvel listar os projetos desta pasta." } };
+    }
+  }
   if (CONFIG_ROUTE.test(pathname)) {
     try {
       return writeConfigRoute(body, ctx);
@@ -12227,6 +12312,8 @@ async function writeRoute(pathname, body, ctx) {
     const projectMetaMatch = PROJECT_META_ROUTE.exec(pathname);
     if (projectMetaMatch) {
       reply = await writeProjectMetaRoute(projectMetaMatch[1], body, ctx);
+    } else if (TASKS_ORDER_ROUTE.test(pathname)) {
+      reply = await writeTasksOrderRoute(body, ctx);
     } else if (TASKS_BATCH_ROUTE.test(pathname)) {
       const m = TASKS_BATCH_ROUTE.exec(pathname);
       reply = await writeTasksBatchRoute(m[1], body, ctx);
@@ -12353,15 +12440,19 @@ async function writePlanRoute(m, body, ctx) {
     const ref = `${entry.id}/${phaseId}`;
     human(m[4] === "approve" ? "aprovar fase" : "rejeitar fase", ctx.env);
     assertContained(project.path, (0, import_node_path26.join)(project.path, ".dev", ".local", "state.json"));
+    const expectedCommit = field(body, "commit");
+    if (expectedCommit !== void 0 && (typeof expectedCommit !== "string" || !/^[a-f0-9]{40,64}$/.test(expectedCommit))) {
+      throw new HttpError(400, "informe o hash do commit conferido");
+    }
     if (m[4] === "approve") {
       assertGitTargets(ctx.root, project.path);
-      const result2 = conflict(() => approvePhases(project.path, ref, { env: ctx.env }));
+      const result2 = conflict(() => approvePhases(project.path, ref, { env: ctx.env, expectedCommit }));
       return { status: 200, body: { refs: result2.refs, hash: result2.hash } };
     }
     const motivo = field(body, "motivo");
     if (typeof motivo !== "string" || !motivo.trim()) throw new HttpError(400, "diga o motivo da rejei\xE7\xE3o");
     assertContained(project.path, (0, import_node_path26.join)(project.path, notePath(entry.id, phaseId)));
-    const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.() }));
+    const result = conflict(() => rejectPhase(project.path, ref, motivo, { env: ctx.env, now: ctx.now?.(), expectedCommit }));
     return { status: 200, body: { ref: result.ref, note: result.note } };
   }
   if (m[6]) {
@@ -12465,8 +12556,18 @@ async function writeTaskItemRoute(rawName, rawId, subAction, body, ctx) {
       throw new HttpError(400, "diga o motivo da rejei\xE7\xE3o");
     }
     if (motivo2 !== void 0 && typeof motivo2 !== "string") throw new HttpError(400, "motivo deve ser texto");
+    const expectedUpdated = raw2.updated;
+    if (expectedUpdated !== void 0 && expectedUpdated !== null && typeof expectedUpdated !== "string") {
+      throw new HttpError(400, "updated deve ser texto ou null");
+    }
+    const title = raw2.title;
+    const taskBody = raw2.body;
+    if (title !== void 0 && typeof title !== "string" || taskBody !== void 0 && typeof taskBody !== "string") {
+      throw new HttpError(400, "title e body devem ser texto");
+    }
+    const expected = expectedUpdated === void 0 ? void 0 : { updated: expectedUpdated, title, body: taskBody };
     const task2 = runTaskOp(
-      () => reviewTask(project.path, id, { action, motivo: motivo2 }, { env: ctx.env, now: ctx.now?.() })
+      () => reviewTask(project.path, id, { action, motivo: motivo2, expected }, { env: ctx.env, now: ctx.now?.() })
     );
     return { status: 200, body: { task: { ...task2, project: project.name } } };
   }
@@ -12610,6 +12711,39 @@ async function writeTasksBatchRoute(rawName, body, ctx) {
   );
   return { status: 200, body: { tasks: updated.map((t) => ({ ...t, project: project.name })) } };
 }
+async function writeTasksOrderRoute(body, ctx) {
+  const raw = requireObject(body);
+  const moving = requireObject(raw.task);
+  const status = enumField(moving, "status", TASK_STATUSES);
+  const owner = enumField(moving, "owner", TASK_OWNERS);
+  if (!status || !owner || !Array.isArray(raw.order)) {
+    throw new HttpError(400, "informe status, respons\xE1vel e a lista de posi\xE7\xF5es");
+  }
+  const paths = /* @__PURE__ */ new Map();
+  async function target(item) {
+    const name = requireString(item, "project");
+    const id = requireString(item, "id");
+    if (!SLUG_RE.test(id)) throw new HttpError(400, "id de tarefa inv\xE1lido");
+    const updated = item.updated;
+    if (updated !== null && typeof updated !== "string") throw new HttpError(400, "informe a revis\xE3o da tarefa em updated");
+    let project = paths.get(name);
+    if (!project) {
+      project = await requireBuilderdevProject(ctx.root, encodeURIComponent(name));
+      assertTaskTargets(project.path);
+      paths.set(name, project);
+    }
+    return { root: project.path, id, updated };
+  }
+  const task = { ...await target(moving), status, owner };
+  const order = [];
+  for (const row of raw.order) {
+    const item = requireObject(row);
+    order.push({ ...await target(item), order: integerField(item, "order") });
+  }
+  const names = new Map([...paths.values()].map(({ path, name }) => [path, name]));
+  const tasks = runTaskOp(() => moveTasksInBoard(task, order, { fromBoard: true, env: ctx.env, now: ctx.now?.() }));
+  return { status: 200, body: { tasks: tasks.map(({ root, ...updated }) => ({ ...updated, project: names.get(root) })) } };
+}
 function runTaskOp(fn) {
   try {
     return fn();
@@ -12694,19 +12828,22 @@ function enumField(raw, key2, allowed) {
   }
   return value;
 }
+function resolveConfigRoot(rootDir) {
+  if (typeof rootDir !== "string") throw new HttpError(400, "rootDir deve ser texto");
+  const trimmed = rootDir.trim();
+  if (!trimmed) throw new HttpError(422, "rootDir n\xE3o pode estar vazio");
+  const resolved = (0, import_node_path26.resolve)(expandHome(trimmed));
+  if (!(0, import_node_fs25.existsSync)(resolved) || !(0, import_node_fs25.statSync)(resolved).isDirectory()) {
+    throw new HttpError(422, `pasta n\xE3o encontrada: ${rootDir}`);
+  }
+  return resolved;
+}
 function writeConfigRoute(body, ctx) {
   const raw = requireObject(body);
   const patch = {};
   let touched = false;
   if (raw.rootDir !== void 0) {
-    if (typeof raw.rootDir !== "string") throw new HttpError(400, "rootDir deve ser texto");
-    const trimmed = raw.rootDir.trim();
-    if (!trimmed) throw new HttpError(422, "rootDir n\xE3o pode estar vazio");
-    const resolved = (0, import_node_path26.resolve)(expandHome(trimmed));
-    if (!(0, import_node_fs25.existsSync)(resolved) || !(0, import_node_fs25.statSync)(resolved).isDirectory()) {
-      throw new HttpError(422, `pasta n\xE3o encontrada: ${raw.rootDir}`);
-    }
-    patch.rootDir = resolved;
+    patch.rootDir = resolveConfigRoot(raw.rootDir);
     touched = true;
   }
   for (const key2 of ["onboardingDone", "railCollapsed", "openAtLogin"]) {
@@ -12959,7 +13096,7 @@ async function handle(req, res, ctx) {
     }
     let body;
     try {
-      body = await readJson2(req);
+      body = await readJson2(req, TASKS_ORDER_ROUTE.test(pathname) ? 512 * 1024 : BODY_MAX);
     } catch (err) {
       return sendJson(res, err.status ?? 400, { error: err.message });
     }
@@ -12974,7 +13111,7 @@ async function handle(req, res, ctx) {
       })
     );
     if (!reply) return sendJson(res, 404, { error: "rota desconhecida" });
-    if (reply.status >= 200 && reply.status < 300) ctx.invalidateScan();
+    if (!reply.readOnly && reply.status >= 200 && reply.status < 300) ctx.invalidateScan();
     return sendJson(res, reply.status, reply.body);
   }
   if (req.method !== "GET") {
@@ -13042,12 +13179,12 @@ function sameToken(received, token) {
   const b = Buffer.from(token);
   return a.length === b.length && (0, import_node_crypto4.timingSafeEqual)(a, b);
 }
-async function readJson2(req) {
+async function readJson2(req, maxBytes) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > BODY_MAX) throw Object.assign(new Error("corpo grande demais"), { status: 413 });
+    if (size > maxBytes) throw Object.assign(new Error("corpo grande demais"), { status: 413 });
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString("utf8").trim();

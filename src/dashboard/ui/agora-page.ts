@@ -54,8 +54,8 @@ export function renderAgoraView(
   const totalAwaiting = awaitingCount + awaitingTasks;
 
   const headline = totalAwaiting
-    ? `${greetingLabel(nowDate)} ${plural(totalAwaiting, 'entrega espera', 'entregas esperam')} você.`
-    : `${greetingLabel(nowDate)} Nada espera você agora.`;
+    ? plural(totalAwaiting, 'entrega para conferir', 'entregas para conferir')
+    : 'Nenhuma entrega para conferir';
 
   const summaryParts: string[] = [];
   if (scan) {
@@ -71,14 +71,20 @@ export function renderAgoraView(
   const brief = h(
     'div',
     { class: 'brief' },
-    h('div', {}, h('h1', {}, headline), h('p', {}, summary)),
+    h('div', {}, h('p', {}, greetingLabel(nowDate)), h('h1', {}, headline), h('p', {}, summary)),
     h('div', { class: 'today' }, day, h('br'), h('span', { class: 'mono' }, time)),
   );
 
-  const agentTasks = tasks.filter((t) => t.owner === 'agente' && !['concluida', 'descartada'].includes(t.status));
-  const humanTasks = tasks.filter(
-    (t) => (t.owner === 'humano' || t.status === 'aguardando-validacao') && !['concluida', 'descartada'].includes(t.status),
-  );
+  const waiting = tasks.filter((task) => task.status === 'aguardando-validacao')
+    .sort((a, b) => (a.updated || a.created).localeCompare(b.updated || b.created));
+  const actionable = tasks.filter((task) => task.status === 'em-andamento' || task.status === 'pronto')
+    .sort((a, b) => Number(b.status === 'em-andamento') - Number(a.status === 'em-andamento'));
+  const agentTasks = actionable.filter((task) => task.owner === 'agente');
+  const humanTasks = actionable.filter((task) => task.owner === 'humano');
+  const ideas = tasks.filter((task) => task.status === 'ideia').length;
+  const blocked = activeProjects.flatMap((project) => (project.builderdev?.plans ?? []).flatMap((plan) =>
+    plan.phases.filter((phase) => phase.status === 'bloqueada').map((phase) => ({ project, plan, phase })),
+  ));
 
   const renderTaskItem = (t: TaskRecord) => {
     const isWaiting = t.status === 'aguardando-validacao';
@@ -106,62 +112,37 @@ export function renderAgoraView(
         })()
       : null;
 
-  const colYou = h(
-    'section',
-    { class: 'card agora-col', 'aria-label': 'Para você' },
-    h(
-      'div',
-      { class: 'col-h' },
-      h('span', { class: 'av e', 'aria-hidden': 'true' }, createIcon('user')),
-      h('h2', {}, 'Para você'),
-      h('span', { class: 'n' }, String(humanTasks.length + awaitingCount)),
-      reviewQueueBtn ? h('span', { class: 'aside' }, reviewQueueBtn) : null,
+  const decisions = totalAwaiting ? h('section', { class: 'card agora-col agora-decisions' },
+    h('div', { class: 'col-h' }, h('h2', {}, 'Decisões pendentes'), reviewQueueBtn),
+    h('div', { class: 'agora-list' },
+      awaitingCount ? h('div', { class: 'agora-awaiting' }, ...renderAwaiting(scan!.awaiting.slice(0, 3), nowMs)) : null,
+      ...waiting.slice(0, 3).map(renderTaskItem),
     ),
-    h(
-      'div',
-      { class: 'agora-list' },
-      scan && scan.awaiting.length ? h('div', { class: 'agora-awaiting' }, ...renderAwaiting(scan.awaiting, nowMs)) : null,
-      ...(humanTasks.length
-        ? humanTasks.map(renderTaskItem)
-        : !awaitingCount
-          ? [h('p', { class: 'empty' }, 'Nada esperando você. Nenhuma tarefa sua em aberto.')]
-          : []),
-    ),
-    h(
-      'div',
-      { class: 'agora-foot' },
-      h('span', { class: 'muted' }, `${plural(humanTasks.length, 'tarefa aberta', 'tarefas abertas')}`),
-      h('a', { class: 'link', href: routeHash({ view: 'quadro' }) }, 'Quadro →'),
-    ),
-  );
+  ) : null;
+  const blocks = blocked.length ? h('section', { class: 'card agora-col agora-decisions' },
+    h('div', { class: 'col-h' }, h('h2', {}, 'Fases bloqueadas'), h('span', { class: 'n' }, String(blocked.length))),
+    h('div', { class: 'agora-list' }, ...blocked.slice(0, 3).map(({ project, plan, phase }) =>
+      h('a', { class: 'agora-row', href: routeHash({ view: 'plan', name: project.name, plan: plan.id, phase: phase.id }) },
+        h('span', { class: 'agora-row-main' }, h('b', {}, phase.title),
+          h('small', {}, `${project.name} · aguarda ${phase.blockedBy.join(', ')}`))),
+    )),
+  ) : null;
 
-  const colAgents = h(
+  const taskSection = (label: string, rows: TaskRecord[], link: string, empty: string, note?: string) => h(
     'section',
-    { class: 'card agora-col', 'aria-label': 'Com agentes' },
-    h(
-      'div',
-      { class: 'col-h' },
-      h('span', { class: 'av a', 'aria-hidden': 'true' }, createIcon('bot')),
-      h('h2', {}, 'Com agentes'),
-      h('span', { class: 'n' }, String(agentTasks.length)),
-    ),
-    h(
-      'div',
-      { class: 'agora-list' },
-      h('p', { class: 'agora-note muted' }, 'Tarefas atribuídas a agentes; execução ao vivo via ACP chega na Fase 2.'),
-      ...(agentTasks.length
-        ? agentTasks.map(renderTaskItem)
-        : [h('p', { class: 'empty' }, 'Nenhuma tarefa atribuída a agentes.')]),
-    ),
-    h(
-      'div',
-      { class: 'agora-foot' },
-      h('span', { class: 'muted' }, 'Sessões e custos locais'),
-      h('a', { class: 'link', href: routeHash({ view: 'agentes' }) }, 'Agentes →'),
-    ),
+    { class: 'card agora-col', 'aria-label': label },
+    h('div', { class: 'col-h' }, h('h2', {}, label), h('span', { class: 'n' }, String(rows.length))),
+    h('div', { class: 'agora-list' },
+      note ? h('p', { class: 'agora-note muted' }, note) : null,
+      ...(rows.length ? rows.slice(0, 5).map(renderTaskItem) : [h('p', { class: 'empty' }, empty)])),
+    h('div', { class: 'agora-foot' }, h('a', { class: 'link', href: link }, 'Ver todas →')),
   );
+  const colAgents = taskSection('Com agentes', agentTasks, '#/quadro?side=tarefas&owner=agente',
+    'Nenhuma tarefa a fazer ou em andamento.', 'Andamento registrado no quadro · status ao vivo indisponível.');
+  const colYou = taskSection('Seu próximo trabalho', humanTasks, '#/quadro?side=tarefas&owner=humano',
+    'Nenhuma tarefa a fazer ou em andamento.');
 
-  const shownProjects = activeProjects.length ? activeProjects : projects.slice(0, 10);
+  const shownProjects = activeProjects.length ? [...lateProjects, ...activeProjects.filter((project) => !lateProjects.includes(project))].slice(0, 6) : projects.slice(0, 6);
   const colProjects = h(
     'section',
     { class: 'card agora-col', 'aria-label': 'Projetos' },
@@ -229,6 +210,13 @@ export function renderAgoraView(
     ),
   );
 
-  const columns = h('div', { class: 'agora-columns' }, colYou, colAgents, colProjects);
-  host.replaceChildren(brief, columns);
+  const columns = h('div', { class: 'agora-columns' }, colAgents, colYou, colProjects);
+  host.replaceChildren(brief);
+  if (decisions) host.append(decisions);
+  if (blocks) host.append(blocks);
+  host.append(columns);
+  if (ideas) host.append(h('p', { class: 'agora-ideas' },
+    plural(ideas, 'ideia para triagem', 'ideias para triagem'), ' · ',
+    h('a', { class: 'link', href: '#/quadro?side=tarefas&owner=todos&qmode=raias' }, 'Abrir quadro')));
+
 }

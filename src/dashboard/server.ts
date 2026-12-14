@@ -13,7 +13,7 @@ import { memoryView } from './memory-view';
 import { agentsView } from './agents-view';
 import { capabilitiesView } from './capabilities-view';
 import { type Project, type Scan, findProject, listBuilderdevProjects, scanProject, scanRoot } from './scan';
-import { isWriteRoute, writeRoute } from './write';
+import { TASKS_ORDER_ROUTE, isWriteRoute, writeRoute } from './write';
 
 export const DEFAULT_PORT = 4317;
 const HOST = '127.0.0.1';
@@ -242,7 +242,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
     }
     let body: unknown;
     try {
-      body = await readJson(req);
+      body = await readJson(req, TASKS_ORDER_ROUTE.test(pathname) ? 512 * 1024 : BODY_MAX);
     } catch (err) {
       return sendJson(res, (err as { status?: number }).status ?? 400, { error: (err as Error).message });
     }
@@ -257,7 +257,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
       }),
     );
     if (!reply) return sendJson(res, 404, { error: 'rota desconhecida' });
-    if (reply.status >= 200 && reply.status < 300) ctx.invalidateScan();
+    if (!reply.readOnly && reply.status >= 200 && reply.status < 300) ctx.invalidateScan();
     return sendJson(res, reply.status, reply.body);
   }
   if (req.method !== 'GET') {
@@ -331,13 +331,13 @@ function sameToken(received: string | string[] | undefined, token: string): bool
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Corpo do pedido como JSON; vazio vale `{}`. Lança com `status` 413 acima de `BODY_MAX` e 400 com JSON inválido. */
-async function readJson(req: IncomingMessage): Promise<unknown> {
+/** Corpo do pedido como JSON; vazio vale `{}`. Lança 413 acima do limite da rota e 400 com JSON inválido. */
+async function readJson(req: IncomingMessage, maxBytes: number): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > BODY_MAX) throw Object.assign(new Error('corpo grande demais'), { status: 413 });
+    if (size > maxBytes) throw Object.assign(new Error('corpo grande demais'), { status: 413 });
     chunks.push(chunk as Buffer);
   }
   const text = Buffer.concat(chunks).toString('utf8').trim();

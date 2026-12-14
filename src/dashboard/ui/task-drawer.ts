@@ -77,7 +77,8 @@ export function openTaskDrawer(task: TaskRecord, ctx: TaskDrawerContext): void {
 
   const ownerSelect = h(
     'select',
-    { id: 'dt-owner', 'aria-label': 'Responsável' },
+    { id: 'dt-owner', 'aria-label': task.status === 'ideia' ? 'Triagem' : 'Responsável',
+      disabled: !moveCheck(task, task.status, task.owner === 'agente' ? 'humano' : 'agente').ok },
     h('option', { value: 'humano', selected: task.owner === 'humano' }, 'Você'),
     h('option', { value: 'agente', selected: task.owner === 'agente' }, 'Agente'),
   ) as HTMLSelectElement;
@@ -139,7 +140,7 @@ export function openTaskDrawer(task: TaskRecord, ctx: TaskDrawerContext): void {
       'div',
       { class: 'form-grid' },
       h('div', { class: 'field' }, h('label', { for: 'dt-status' }, 'Status'), statusSelect),
-      h('div', { class: 'field' }, h('label', { for: 'dt-owner' }, 'Responsável'), ownerSelect),
+      h('div', { class: 'field' }, h('label', { for: 'dt-owner' }, task.status === 'ideia' ? 'Triagem' : 'Responsável'), ownerSelect),
       h('div', { class: 'field' }, h('label', { for: 'dt-urg' }, 'Urgência'), urgSelect),
       h('div', { class: 'field' }, h('label', { for: 'dt-imp' }, 'Importância'), impSelect),
     ),
@@ -214,7 +215,7 @@ export function openTaskDrawer(task: TaskRecord, ctx: TaskDrawerContext): void {
       await ctx.onMutated();
       showToast(
         startedAgent
-          ? `Tarefa marcada em andamento para o agente em .dev/tasks/${task.id}.md · execução automática via ACP chega na Fase 2`
+          ? `Tarefa marcada em andamento para o agente em .dev/tasks/${task.id}.md`
           : `Atualizado .dev/tasks/${task.id}.md`,
       );
     } catch (err) {
@@ -236,9 +237,9 @@ export function openTaskDrawer(task: TaskRecord, ctx: TaskDrawerContext): void {
       }
       if (chk.start) {
         showAsk({
-          title: 'Iniciar o agente nesta tarefa?',
-          body: `"${titleInput.value.trim() || task.title}" será marcada como Em andamento para o agente em .dev/tasks/${task.id}.md. A execução automática via ACP chega na Fase 2.`,
-          okLabel: 'Iniciar agente',
+          title: 'Marcar como em andamento?',
+          body: `"${titleInput.value.trim() || task.title}" será marcada como Em andamento para o agente em .dev/tasks/${task.id}.md. A etapa será atualizada no quadro.`,
+          okLabel: 'Marcar em andamento',
           onConfirm: () => commitUpdate(nextStatus, nextOwner, true),
         });
         return;
@@ -306,7 +307,7 @@ export function openTaskDrawer(task: TaskRecord, ctx: TaskDrawerContext): void {
         emptyInputMessage: 'Digite o motivo da rejeição',
         onConfirm: async (motivo) => {
           try {
-            await reviewTaskApi(task.project, task.id, 'reject', motivo);
+            await reviewTaskApi(task, 'reject', motivo);
             await ctx.onMutated();
             showToast(`Devolvida com motivo · ${task.id}`);
           } catch (err) {
@@ -319,12 +320,12 @@ export function openTaskDrawer(task: TaskRecord, ctx: TaskDrawerContext): void {
     const conferBtn = h(
       'button',
       { type: 'button', class: 'btn go sm drawer-right-act', 'data-drawer-confer': task.id },
-      'Conferir',
+      'Aprovar entrega',
     ) as HTMLButtonElement;
     conferBtn.addEventListener('click', async () => {
       conferBtn.disabled = true;
       try {
-        await reviewTaskApi(task.project, task.id, 'approve');
+        await reviewTaskApi(task, 'approve');
         closeDrawer();
         await ctx.onMutated();
         showToast(`Tarefa concluída · ${task.id}`);
@@ -352,6 +353,7 @@ function buildReviewQueue(ctx: ReviewSequenceContext): ReviewEntry[] {
   const tasks = ctx
     .getTasks()
     .filter((t) => t.status === 'aguardando-validacao')
+    .sort((a, b) => (a.updated || a.created).localeCompare(b.updated || b.created))
     .map((task): ReviewEntry => ({ kind: 'task', task }));
   const phases = (ctx.getScan()?.awaiting ?? []).map((phase): ReviewEntry => ({ kind: 'phase', phase }));
   return [...tasks, ...phases];
@@ -371,7 +373,7 @@ export function openReviewSequenceDrawer(ctx: ReviewSequenceContext, index = 0):
 
   const clamped = Math.max(0, Math.min(index, queue.length - 1));
   const current = queue[clamped]!;
-  const counter = `${clamped + 1} de ${queue.length}`;
+  const counter = `Fila global · ${clamped + 1} de ${queue.length}`;
 
   const advanceAfterAction = async (message: string) => {
     await ctx.onMutated();
@@ -439,7 +441,7 @@ export function openReviewSequenceDrawer(ctx: ReviewSequenceContext, index = 0):
     approveBtn.addEventListener('click', async () => {
       approveBtn.disabled = true;
       try {
-        await reviewTaskApi(t.project, t.id, 'approve');
+        await reviewTaskApi(t, 'approve');
         await advanceAfterAction(`Tarefa concluída · ${t.id}`);
       } catch (err) {
         showToast((err as Error).message || 'Não foi possível concluir a tarefa');
@@ -462,7 +464,7 @@ export function openReviewSequenceDrawer(ctx: ReviewSequenceContext, index = 0):
         emptyInputMessage: 'Digite o motivo da rejeição',
         onConfirm: async (motivo) => {
           try {
-            await reviewTaskApi(t.project, t.id, 'reject', motivo);
+            await reviewTaskApi(t, 'reject', motivo);
             await advanceAfterAction(`Devolvida com motivo · ${t.id}`);
           } catch (err) {
             showToast((err as Error).message || 'Não foi possível rejeitar a tarefa');
@@ -511,7 +513,7 @@ export function openReviewSequenceDrawer(ctx: ReviewSequenceContext, index = 0):
   approveBtn.addEventListener('click', async () => {
     approveBtn.disabled = true;
     try {
-      await approvePhase(p.project, p.plan, p.phase);
+      await approvePhase(p.project, p.plan, p.phase, p.deliveryCommit);
       await advanceAfterAction(`Fase aprovada · ${p.plan}/${p.phase}`);
     } catch (err) {
       showToast((err as Error).message || 'Não foi possível aprovar a fase');
@@ -534,7 +536,7 @@ export function openReviewSequenceDrawer(ctx: ReviewSequenceContext, index = 0):
       emptyInputMessage: 'Digite o motivo da devolução',
       onConfirm: async (motivo) => {
         try {
-          await rejectPhase(p.project, p.plan, p.phase, motivo);
+          await rejectPhase(p.project, p.plan, p.phase, motivo, p.deliveryCommit);
           await advanceAfterAction(`Fase devolvida · ${p.plan}/${p.phase}`);
         } catch (err) {
           showToast((err as Error).message || 'Não foi possível devolver a fase');

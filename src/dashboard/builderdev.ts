@@ -43,6 +43,7 @@ export interface AwaitingPhase {
   title: string;
   /** Data (ISO) do commit de entrega mais recente; vazio quando desconhecida. */
   deliveredAt: string;
+  deliveryCommit?: string;
   /** Itens `(humano)` (ou sem marcador) da Validação visual da fase: o que falta o humano conferir. */
   humanChecks: number;
 }
@@ -219,7 +220,7 @@ export function builderdevInfo(
       const plan = entries[i]!.plan;
       return s.phases
         .filter((p) => p.status === 'entregue')
-        .map((p): AwaitingPhase => ({ plan: s.id, phase: p.id, title: p.title, deliveredAt: p.deliveredAt ?? '', humanChecks: plan ? humanChecks(plan, p.id) : 0 }));
+        .map((p): AwaitingPhase => ({ plan: s.id, phase: p.id, title: p.title, deliveredAt: p.deliveredAt ?? '', deliveryCommit: p.commits[0], humanChecks: plan ? humanChecks(plan, p.id) : 0 }));
     })
     .sort((a, b) => (Date.parse(a.deliveredAt) || 0) - (Date.parse(b.deliveredAt) || 0));
 

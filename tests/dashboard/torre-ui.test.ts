@@ -164,7 +164,6 @@ describe('Torre de Controle Superfície (UI f2)', { timeout: 120_000 }, () => {
         const sideEl = w.document.getElementById('side')!;
         const barEl = w.document.querySelector('.bar')!;
         const dockEl = w.document.getElementById('dock')!;
-        const delegateBtn = w.document.getElementById('dock-delegate')!;
         return {
           sideWidth: Math.round(sideEl.getBoundingClientRect().width),
           barHeight: Math.round(barEl.getBoundingClientRect().height),
@@ -172,23 +171,14 @@ describe('Torre de Controle Superfície (UI f2)', { timeout: 120_000 }, () => {
           dockWidth: Math.round(dockEl.getBoundingClientRect().width),
           appWidth: Math.round(appEl.getBoundingClientRect().width),
           dockText: dockEl.textContent ?? '',
-          delegateDisabled: Boolean(delegateBtn.disabled),
-          delegateTitle: delegateBtn.title ?? '',
         };
       });
       expect(shellMetrics.sideWidth).toBe(248);
       expect(shellMetrics.barHeight).toBe(54);
       expect(shellMetrics.dockHeight).toBe(46);
       expect(shellMetrics.dockWidth).toBe(shellMetrics.appWidth);
-      expect(shellMetrics.dockText).toContain('Nenhum agente rodando');
-      expect(shellMetrics.dockText).toContain('MCPs: Fase 2');
-      expect(shellMetrics.delegateDisabled).toBe(true);
-      expect(shellMetrics.delegateTitle).toBe('Delegação via ACP chega na Fase 2');
-
-      // Clicar em + Delegar desabilitado mostra aviso explicativo
-      await page.click('.dock-tip-wrap', { force: true });
-      await page.waitForSelector('#toast.on');
-      expect(await page.textContent('#toast-t')).toBe('Delegação via ACP chega na Fase 2');
+      expect(shellMetrics.dockText).toContain('Status ao vivo indisponível');
+      expect(shellMetrics.dockText).toContain('Custo de hoje indisponível');
 
       // Recolhe para trilho de 64 px com '[' e confirma persistência local + /api/config
       await page.keyboard.press('[');

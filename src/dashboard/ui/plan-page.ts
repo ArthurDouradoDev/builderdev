@@ -106,11 +106,11 @@ export function renderPlanPage(
   const actions: PhaseActions | undefined = writeToken()
     ? {
         approve: async (id) => {
-          await approvePhase(project, view.id, id);
+          await approvePhase(project, view.id, id, byId.get(id)?.commits[0]?.hash);
           await afterWrite(id);
         },
         reject: async (id, motivo) => {
-          await rejectPhase(project, view.id, id, motivo);
+          await rejectPhase(project, view.id, id, motivo, byId.get(id)?.commits[0]?.hash);
           await afterWrite(id);
         },
       }
@@ -122,12 +122,36 @@ export function renderPlanPage(
     panelSlot.replaceChildren(panel);
   };
 
-  const graph: GraphView = renderGraph(view.phases, selected!, (id) => {
+  let current = selected!;
+  const choosePhase = (id: string) => {
+    current = id;
     graph.select(id);
+    centerGraph();
+    for (const [key, button] of linearButtons) button.setAttribute('aria-pressed', String(key === id));
     showPanel(byId.get(id)!);
     onSelect(id);
-  });
-  showPanel(byId.get(selected!)!);
+  };
+  const graph: GraphView = renderGraph(view.phases, current, choosePhase);
+  const graphScroll = h('div', { class: 'graph-scroll', tabindex: 0, 'aria-label': 'Grafo de dependências' }, graph.el);
+  const centerGraph = () => {
+    const node = graph.el.querySelector(`[data-phase="${CSS.escape(current)}"]`)?.getBoundingClientRect();
+    if (!node || graphScroll.hidden) return;
+    const frame = graphScroll.getBoundingClientRect();
+    graphScroll.scrollLeft += node.left + node.width / 2 - (frame.left + frame.width / 2);
+  };
+  const linearButtons = new Map<string, HTMLButtonElement>();
+  const phaseList = h('ol', { class: 'plan-phase-list' }, ...view.phases.map((phase) => {
+    const button = h('button', { type: 'button', class: 'plan-phase-row', 'aria-pressed': String(current === phase.id) },
+      h('strong', {}, phase.id),
+      h('span', {}, phase.title || 'Sem título',
+        phase.dependsOn.length ? h('small', {}, 'Depende de ' + phase.dependsOn.join(', ')) : null),
+      h('span', {}, STATUS_LABEL[phase.status]),
+    ) as HTMLButtonElement;
+    linearButtons.set(phase.id, button);
+    button.addEventListener('click', () => choosePhase(phase.id));
+    return h('li', {}, button);
+  }));
+  showPanel(byId.get(current)!);
 
   const legend = h(
     'p',
@@ -138,33 +162,33 @@ export function renderPlanPage(
     h('span', { class: 'legend__item legend__item--pending-edge' }, h('span', { class: 'legend__dash' }), 'dependência pendente'),
   );
 
-  const ready = view.phases.filter(p => p.status === 'pendente' && !p.blockedBy.length);
-  const graphArea = h(
-    'div',
-    { class: 'flow__graph' },
-    h(
-      'div',
-      { class: 'card-h' },
-      h('h2', { class: 'section-title' }, 'Sequência de fases'),
-      h('span', { class: 'readout' }, `Pode começar: ${ready.length ? ready.map(p => p.id).join(', ') : 'nenhuma fase'}`),
-    ),
-    h('div', { class: 'graph-scroll' }, graph.el),
-    legend,
+  const ready = view.phases.filter((phase) => phase.status === 'pendente' && !phase.blockedBy.length);
+  const linear = h('button', { type: 'button', 'aria-pressed': 'false' }, 'Lista');
+  const diagram = h('button', { type: 'button', 'aria-pressed': 'true' }, 'Grafo');
+  const modes = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Visão das fases' }, diagram, linear);
+  const graphArea = h('section', { class: 'flow__graph' },
+    h('div', { class: 'card-h' }, h('h2', { class: 'section-title' }, 'Sequência de fases'), modes),
+    ready.length ? h('p', { class: 'muted' }, 'Pode começar · ' + ready.map((phase) => phase.id).join(', ')) : null,
+    graphScroll, legend, phaseList,
   );
+  const setLinear = (value: boolean) => {
+    graphScroll.hidden = value;
+    legend.hidden = value;
+    phaseList.hidden = !value;
+    linear.setAttribute('aria-pressed', String(value));
+    diagram.setAttribute('aria-pressed', String(!value));
+    if (!value) requestAnimationFrame(centerGraph);
+  };
+  linear.addEventListener('click', () => setLinear(true));
+  diagram.addEventListener('click', () => setLinear(false));
+  setLinear(view.phases.length > 5);
   if (view.orphans.length) graphArea.append(orphanList(view, now));
-
-  const phaseList = h('section', { class: 'card plan-phase-list' }, h('h2', {}, 'Fases'),
-    ...view.phases.map(phase => {
-      const button = h('button', { type: 'button', class: 'plan-phase-row' }, h('strong', {}, phase.id), h('span', {}, phase.title || 'sem título', phase.missingBody ? ' · rascunho' : ''), h('span', {}, STATUS_LABEL[phase.status]));
-      button.addEventListener('click', () => { graph.select(phase.id); showPanel(phase); onSelect(phase.id); });
-      return button;
-    }));
-  page.append(graphArea, details, h('div', { class: 'flow plan-detail-flow' }, phaseList, panelSlot));
+  page.append(h('div', { class: 'flow plan-detail-flow' }, graphArea, panelSlot), details);
 
   return {
     el: page,
     phase: selected,
-    focusPhase: (id) => graph.el.querySelector<HTMLButtonElement>(`[data-phase="${CSS.escape(id)}"]`)?.focus(),
+    focusPhase: (id) => graphScroll.hidden ? linearButtons.get(id)?.focus() : graph.el.querySelector<HTMLButtonElement>(`[data-phase="${CSS.escape(id)}"]`)?.focus(),
   };
 }
 

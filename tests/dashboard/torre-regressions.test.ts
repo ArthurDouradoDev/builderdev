@@ -155,6 +155,7 @@ describe('regressões QA da Torre de Controle (f2)', { timeout: 60_000 }, () => 
 
       await page.click('#crumb');
       await page.keyboard.press('n');
+      await page.click('.app.cap-open #cap-details summary');
       await page.waitForSelector('.app.cap-open #cap-desc');
       await page.focus('#cap-desc');
       await page.keyboard.type('[gq/');
@@ -297,7 +298,10 @@ describe('regressões QA da Torre de Controle (f2)', { timeout: 60_000 }, () => 
       await page.waitForSelector('.app.onb-open #onb-root');
       await page.fill('#onb-root', rootB);
       await page.click('#onb-done');
+      // O modal fecha logo após salvar; a varredura do novo rootDir carrega em segundo plano.
       await page.waitForSelector('.app:not(.onb-open)');
+      await page.waitForSelector('#repos button[data-open-proj="projeto-novo"]', { timeout: 30_000 });
+      // Dá tempo para a resposta atrasada da raiz antiga chegar e confirma que ela não sobrescreve a nova.
       await page.waitForTimeout(1200);
 
       expect(await page.locator('#repos button[data-open-proj="projeto-novo"]').count()).toBe(1);

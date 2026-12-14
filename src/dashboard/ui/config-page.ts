@@ -61,11 +61,11 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
     { class: 'cfg-nav', id: 'cfg-nav', 'aria-label': 'Seções' },
     h('div', { class: 'lbl' }, 'App'),
     makeNavBtn('geral', 'Geral'),
-    makeNavBtn('runners', 'Runners e Custos'),
+    makeNavBtn('runners', 'Custos'),
     makeNavBtn('atalhos', 'Atalhos'),
     h('div', { class: 'sep', 'aria-hidden': 'true' }),
     h('div', { class: 'lbl' }, ctx.activeProjectName ? `Projeto · ${ctx.activeProjectName}` : 'Projeto'),
-    makeNavBtn('mcp', 'MCP local e Prioridade'),
+    makeNavBtn('mcp', 'Capacidades e prioridade'),
     makeNavBtn('fluxo', 'Fluxo e verificação'),
   );
 
@@ -284,10 +284,7 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
   );
   sectionEls.set('geral', secGeral);
 
-  // ---- Seção Runners e Custos (Fase 2) ----
-  const disabledBtn = (label: string) =>
-    h('button', { type: 'button', class: 'btn sec sm', disabled: true, title: 'Chega na Fase 2' }, label);
-
+  // Configuração de preços locais.
   const modelInput = h('input', { type: 'text', required: true, placeholder: 'ID do modelo', 'aria-label': 'ID do modelo' }) as HTMLInputElement;
   const priceInputs = ['Entrada', 'Saída', 'Leitura de cache', 'Criação de cache'].map((label) => h('input', { type: 'number', min: '0', step: 'any', required: true, placeholder: label, 'aria-label': `${label} em US$ por milhão` }) as HTMLInputElement);
   const priceError = h('p', { role: 'alert' });
@@ -304,28 +301,8 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
   const secRunners = h(
     'section',
     { class: 'card cfg-sec', 'data-sec': 'runners' },
-    h('h2', {}, 'Runners e Custos (ACP / OAuth / BYOK)'),
-    h('p', {}, 'Conectores de execução pelo painel chegam na Fase 2. Na Fase 1, use seus agentes no terminal com o CLI e hooks.'),
-    settingRow(
-      'Claude Code via ACP',
-      'Adaptador @agentclientprotocol/claude-agent-acp para delegação e retomada pelo painel.',
-      h('span', { class: 'tag' }, 'Chega na Fase 2'),
-    ),
-    settingRow(
-      'Codex CLI via ACP / app-server',
-      'Adaptador @agentclientprotocol/codex-acp para execução e retomada de threads.',
-      h('span', { class: 'tag' }, 'Chega na Fase 2'),
-    ),
-    settingRow(
-      'Gemini CLI',
-      'Suporte nativo gemini --acp.',
-      h('span', { class: 'tag' }, 'Chega na Fase 2'),
-    ),
-    settingRow(
-      'Sign in with ChatGPT (OAuth oficial)',
-      'Usa sua assinatura ChatGPT Plus/Pro em ferramentas locais sem API key.',
-      disabledBtn('Conectar conta'),
-    ),
+    h('h2', {}, 'Custos'),
+    h('p', {}, 'Preferências deste computador.'),
     settingRow(
       'Tabela de preços local',
       'US$ por milhão de tokens. Preços locais substituem a tabela padrão; cache criado considera 5 minutos.',
@@ -346,7 +323,7 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
     settingRow('Nova tarefa / ideia rápida', 'Abre o modal de captura rápida.', h('span', { class: 'kbd' }, 'N')),
     settingRow('Abrir próxima entrega para conferência', 'Navega direto para a entrega mais antiga aguardando você.', h('span', { class: 'kbd' }, 'R')),
     settingRow(
-      'Navegar (Agora · Quadro · Carteira · Planos · Agentes · Capacidades)',
+      'Navegar (Agora · Tarefas · Projetos · Planos · Agentes · Capacidades)',
       'Pressione G e em seguida a letra da tela.',
       h('span', { class: 'mono' }, 'G + A · Q · C · P · E · S'),
     ),
@@ -361,17 +338,11 @@ export function renderConfigPage(ctx: ConfigPageContext): HTMLElement {
   const secMcp = h(
     'section',
     { class: 'card cfg-sec', 'data-sec': 'mcp' },
-    h('h2', {}, 'MCP local e Prioridade'),
-    h('p', {}, 'Ponte compartilhada entre você e os agentes sobre os arquivos em ', h('span', { class: 'mono' }, '.dev/'), '.'),
+    h('h2', {}, 'Capacidades e prioridade'),
     settingRow(
-      'Servidor MCP local',
-      'Escuta em 127.0.0.1 com aprovação humana bloqueada para agentes.',
-      h('span', { class: 'tag' }, 'Chega na Fase 2'),
-    ),
-    settingRow(
-      'Prioridade do projeto (projectPriority)',
-      'Gravada em .dev/builderdev.json (foco, ativo, proximo, pausado). Edição no painel entra nas fases f3/f5.',
-      h('span', { class: 'tag' }, 'Fase 1 · f3/f5'),
+      'Prioridade do projeto',
+      'Editada na área Projetos e salva neste repositório em .dev/builderdev.json.',
+      h('a', { class: 'link', href: '#/quadro?side=projetos' }, 'Abrir planejamento'),
     ),
     settingRow(
       'Skills e papéis',

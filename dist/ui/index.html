@@ -200,43 +200,45 @@
         </div>
         <div class="cap-body">
           <div class="field">
-            <label for="cap-desc">Contexto curto (opcional)</label>
-            <textarea id="cap-desc" placeholder="2 linhas de contexto. Sem burocracia."></textarea>
+            <label for="cap-proj">Projeto</label>
+            <select id="cap-proj" required></select>
           </div>
-          <div class="form-grid">
+          <details id="cap-details">
+            <summary>Detalhes da tarefa</summary>
             <div class="field">
-              <label for="cap-proj">Projeto</label>
-              <select id="cap-proj"></select>
+              <label for="cap-desc">Contexto (opcional)</label>
+              <textarea id="cap-desc"></textarea>
             </div>
-            <div class="field">
-              <label for="cap-status">Entrar como</label>
-              <select id="cap-status">
-                <option value="ideia">Ideia (inbox)</option>
-                <option value="pronto">A fazer (refinada, pode começar)</option>
-              </select>
+            <div class="form-grid">
+              <div class="field">
+                <label for="cap-status">Entrar como</label>
+                <select id="cap-status">
+                  <option value="ideia">Ideia</option>
+                  <option value="pronto">A fazer</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cap-owner">Responsável</label>
+                <select id="cap-owner">
+                  <option value="humano">Você</option>
+                  <option value="agente">Agente</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cap-quad">Quadrante Eisenhower</label>
+                <select id="cap-quad">
+                  <option value="alta-alta">Q1 · Urgente e Importante</option>
+                  <option value="baixa-alta">Q2 · Agendar (Importante)</option>
+                  <option value="alta-baixa">Q3 · Atribuir (Urgente)</option>
+                  <option value="baixa-baixa" selected>Q4 · Reavaliar depois</option>
+                </select>
+              </div>
             </div>
-            <div class="field">
-              <label for="cap-owner">Responsável</label>
-              <select id="cap-owner">
-                <option value="humano">Você</option>
-                <option value="agente">Agente</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cap-quad">Quadrante Eisenhower</label>
-              <select id="cap-quad">
-                <option value="alta-alta">Q1 · Urgente e Importante</option>
-                <option value="baixa-alta">Q2 · Agendar (Importante)</option>
-                <option value="alta-baixa">Q3 · Delegar (Urgente)</option>
-                <option value="baixa-baixa" selected>Q4 · Reavaliar depois</option>
-              </select>
-            </div>
-          </div>
+          </details>
         </div>
         <div class="cap-foot">
-          <span class="mono muted">.dev/tasks/&lt;slug&gt;.md</span>
-          <button type="button" class="btn ghost sm" data-close>Cancelar</button>
-          <button type="button" class="btn pri sm" id="cap-save">Salvar item <span class="kbd">Ctrl ↵</span></button>
+          <button type="button" class="btn ghost sm" data-close>Fechar</button>
+          <button type="button" class="btn pri sm" id="cap-save">Salvar <span class="kbd">↵</span></button>
         </div>
       </div>
 

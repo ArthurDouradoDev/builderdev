@@ -152,10 +152,7 @@ describe('regras puras do Quadro Tarefas (f4)', () => {
       ok: true,
       start: true,
     });
-    expect(moveCheck({ status: 'em-andamento', owner: 'humano' }, 'em-andamento', 'agente')).toEqual({
-      ok: true,
-      start: true,
-    });
+    expect(moveCheck({ status: 'em-andamento', owner: 'humano' }, 'em-andamento', 'agente').ok).toBe(false);
   });
 
   it('ordena com elo de prioridade (§4.7): foco sobe no Eisenhower e pausado desce em ambos', () => {
@@ -175,7 +172,7 @@ describe('regras puras do Quadro Tarefas (f4)', () => {
     expect(eisOrder).toEqual(['t3', 't2', 't1']);
 
     const kbOrder = sortKanbanCell([tPausado, tAtivo, tFoco], scan).map((t) => t.id);
-    expect(kbOrder).toEqual(['t2', 't3', 't1']);
+    expect(kbOrder).toEqual(['t3', 't2', 't1']);
   });
 
   it('calcula reordenação na coluna e filtra tarefas + paleta', () => {
@@ -405,11 +402,14 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 240_000 }, (
       await page.keyboard.press('n');
       await page.waitForSelector('.app.cap-open #cap-title');
       await page.fill('#cap-title', 'Criar atalho de exportacao');
+      await page.click('#cap-details summary');
       await page.fill('#cap-desc', 'Exportar resumo em markdown.');
       await page.selectOption('#cap-proj', 'proj-foco');
       await page.selectOption('#cap-status', 'pronto');
       await page.selectOption('#cap-quad', 'alta-alta');
       await page.keyboard.press('Control+Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'cap-title');
+      await page.keyboard.press('Escape');
       await page.waitForSelector('.app:not(.cap-open)');
       await page.waitForSelector('[data-card="criar-atalho-de-exportacao"]');
       const createdDisk = readTask(dirFoco, 'criar-atalho-de-exportacao');
@@ -419,35 +419,35 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 240_000 }, (
       expect(createdDisk.importance).toBe('alta');
 
       // 2. KanBan: elo §4.7 (projeto pausado tem classe .dim e fica abaixo na célula)
-      const pausedCard = page.locator('[data-drop="pronto|humano"] [data-card="tarefa-pausada"]');
+      const pausedCard = page.locator('[data-drop="pronto"] [data-card="tarefa-pausada"]');
       expect(await pausedCard.getAttribute('class')).toMatch(/\bdim\b/);
       const prontoOrder = await page
-        .locator('[data-drop="pronto|humano"] [data-card]')
+        .locator('[data-drop="pronto"] [data-card]')
         .evaluateAll((els) => els.map((e) => e.getAttribute('data-card')));
       expect(prontoOrder[prontoOrder.length - 1]).toBe('tarefa-pausada');
 
       // 3. KanBan: drag entre colunas (humano pronto -> em-andamento)
-      await html5Drag(page, '[data-card="tarefa-humana-1"]', '[data-drop="em-andamento|humano"]');
-      await page.waitForSelector('[data-drop="em-andamento|humano"] [data-card="tarefa-humana-1"]');
+      await html5Drag(page, '[data-card="tarefa-humana-1"]', '[data-drop="em-andamento"]');
+      await page.waitForSelector('[data-drop="em-andamento"] [data-card="tarefa-humana-1"]');
       expect(readTask(dirFoco, 'tarefa-humana-1').status).toBe('em-andamento');
 
       // 4. KanBan: reordenação dentro da mesma coluna grava `order` em disco
       await html5Drag(
         page,
-        '[data-drop="pronto|humano"] [data-card="tarefa-humana-2"]',
-        '[data-drop="pronto|humano"] [data-card="criar-atalho-de-exportacao"]',
+        '[data-drop="pronto"] [data-card="tarefa-humana-2"]',
+        '[data-drop="pronto"] [data-card="criar-atalho-de-exportacao"]',
       );
       await page.waitForFunction(() => {
         const w = globalThis as unknown as {
           document: { getElementById: (id: string) => { textContent: string | null } | null };
         };
-        return (w.document.getElementById('toast-t')?.textContent ?? '').includes('Prioridade ajustada');
+        return (w.document.getElementById('toast-t')?.textContent ?? '').includes('Posição ajustada');
       });
       const reorderedDisk = readTask(dirFoco, 'tarefa-humana-2');
       expect(typeof reorderedDisk.order).toBe('number');
 
       // 5. KanBan: bloqueio agente em-andamento -> concluida
-      await html5Drag(page, '[data-card="tarefa-agente-andamento"]', '[data-drop="concluida|agente"]');
+      await html5Drag(page, '[data-card="tarefa-agente-andamento"]', '[data-drop="concluida"]');
       await page.waitForFunction(() => {
         const w = globalThis as unknown as {
           document: { getElementById: (id: string) => { textContent: string | null } | null };
@@ -469,31 +469,31 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 240_000 }, (
       expect(readTask(dirFoco, 'tarefa-humana-1').status).toBe('em-andamento');
 
       // 7. KanBan: mover tarefa de agente para em-andamento pede confirmação (showAsk)
-      await html5Drag(page, '[data-card="tarefa-agente-pronta"]', '[data-drop="em-andamento|agente"]');
+      await html5Drag(page, '[data-card="tarefa-agente-pronta"]', '[data-drop="em-andamento"]');
       await page.waitForSelector('.app.ask-open #ask-ok');
-      expect(await page.textContent('#ask-t')).toContain('Iniciar o agente');
+      expect(await page.textContent('#ask-t')).toContain('Marcar como em andamento');
       await page.click('#ask-ok');
-      await page.waitForSelector('[data-drop="em-andamento|agente"] [data-card="tarefa-agente-pronta"]');
-      expect(await page.textContent('#toast-t')).toContain('Fase 2');
+      await page.waitForSelector('[data-drop="em-andamento"] [data-card="tarefa-agente-pronta"]');
+      expect(await page.textContent('#toast-t')).toContain('Movida para Em andamento');
       expect(readTask(dirFoco, 'tarefa-agente-pronta').status).toBe('em-andamento');
 
       // 8. Faixa Aguardando você: Conferir -> concluida em disco
-      await page.click('[data-confer="tarefa-esperando-aprovar"]');
-      await page.waitForSelector('[data-drop="concluida|agente"] [data-card="tarefa-esperando-aprovar"]');
+      await page.click('[data-review-seq]');
+      await page.click('[data-seq-approve="tarefa-esperando-aprovar"]');
+      await page.waitForSelector('[data-drop="concluida"] [data-card="tarefa-esperando-aprovar"]');
       expect(readTask(dirFoco, 'tarefa-esperando-aprovar').status).toBe('concluida');
 
       // 9. Faixa Aguardando você: Rejeitar com motivo -> em-andamento + rejectionReason
-      await page.click('[data-reject="tarefa-esperando-rejeitar"]');
+      await page.click('[data-seq-reject="tarefa-esperando-rejeitar"]');
       await page.waitForSelector('.app.ask-open #ask-in');
       await page.fill('#ask-in', 'Falta cobrir busca com acentos');
       await page.click('#ask-ok');
-      await page.waitForSelector('[data-drop="em-andamento|agente"] [data-card="tarefa-esperando-rejeitar"]');
+      await page.waitForSelector('[data-drop="em-andamento"] [data-card="tarefa-esperando-rejeitar"]');
       const rejectedDisk = readTask(dirFoco, 'tarefa-esperando-rejeitar');
       expect(rejectedDisk.status).toBe('em-andamento');
       expect(rejectedDisk.rejectionReason).toBe('Falta cobrir busca com acentos');
 
-      // 10. Conferir em sequência (R): agora resta a fase entregue v1/f1
-      await page.keyboard.press('r');
+      // 10. Na sequência só resta a fase entregue v1/f1
       await page.waitForSelector('.app.drawer-open [data-seq-approve-phase="v1/f1"]');
       await page.keyboard.press('Escape');
       await page.waitForSelector('.app:not(.drawer-open)');
@@ -541,6 +541,7 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 240_000 }, (
       expect(readTask(dirFoco, 'tarefa-q2-ideia').status).toBe('pronto');
 
       await page.click('[data-eis-delegate]');
+      await page.click('#ask-ok');
       await page.waitForSelector('[data-eis-delegate]', { state: 'detached' });
       expect(readTask(dirFoco, 'tarefa-q3-humana').owner).toBe('agente');
 
@@ -568,7 +569,7 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 240_000 }, (
         const w = globalThis as unknown as {
           document: { getElementById: (id: string) => { textContent: string | null } | null };
         };
-        return (w.document.getElementById('toast-t')?.textContent ?? '').includes('Dono agora: agente');
+        return (w.document.getElementById('toast-t')?.textContent ?? '').includes('Responsável atualizado para Agente');
       });
       expect(readTask(dirFoco, 'tarefa-q2-ideia').owner).toBe('agente');
 
@@ -625,7 +626,8 @@ describe('Quadro lado Tarefas no app Electron (E2E f4)', { timeout: 240_000 }, (
       await appPage.setViewportSize({ width: 1280, height: 820 });
       await appPage.waitForSelector('.nav button[data-go="quadro"]');
       await appPage.click('.nav button[data-go="quadro"]');
-      await appPage.waitForSelector('#v-quadro.on #q-band');
+      // A janela responde antes da primeira varredura terminar: espera a faixa com a tarefa aguardando da fixture.
+      await appPage.waitForSelector('#v-quadro.on #q-band:not(.empty)');
 
       const modes = ['raias', 'eis', 'lista'] as const;
       const themes = ['light', 'dark'] as const;
