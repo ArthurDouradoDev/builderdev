@@ -362,6 +362,35 @@ export function updateTask(
   return readTaskFile(file, `${TASKS_DIR}/${current.id}.md`);
 }
 
+/** O piloto pode solicitar conferência pelo fluxo normal do núcleo. */
+export function submitPilotTaskDelivery(
+  root: string,
+  id: string,
+  delivery: { attemptId: string; summary: string; evidence: string },
+  opts: { taskUnchanged: (source: string) => boolean; env?: NodeJS.ProcessEnv; now: Date },
+): Task {
+  assertHuman('registrar entrega do piloto', opts.env);
+  const { attemptId, summary, evidence } = delivery;
+  if (!/^[a-f0-9-]{36}$/.test(attemptId) || !summary.trim() || !evidence.trim()) {
+    throw new TaskValidationError('a entrega do piloto exige tentativa, resumo e evidência');
+  }
+  const block = `### Entrega do piloto ${attemptId}\n\n` +
+    `Resumo\n\n    ${summary.split('\n').join('\n    ')}\n\n` +
+    `Evidência\n\n    ${evidence.split('\n').join('\n    ')}`;
+  const current = findTask(root, id);
+  if (current.status === 'aguardando-validacao' && current.body.trimEnd().endsWith(block)) {
+    reindexTasks(root);
+    return current;
+  }
+  const source = readFileSync(taskFilePath(root, current.id), 'utf8');
+  if (current.owner !== 'agente' || !['pronto', 'em-andamento'].includes(current.status) ||
+      current.plan || !opts.taskUnchanged(source)) {
+    throw new TaskConflictError('a tarefa mudou desde o envio. Confira o clone antes de registrar a entrega.');
+  }
+  const body = [current.body.trimEnd(), block].filter(Boolean).join('\n\n');
+  return updateTask(root, current.id, { status: 'aguardando-validacao', body }, opts);
+}
+
 /** Move uma tarefa entre status/dono aplicando as regras de transição e motivo de rejeição. */
 export function moveTask(
   root: string,

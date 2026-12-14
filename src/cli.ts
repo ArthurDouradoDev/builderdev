@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, delimiter, join, relative, resolve, sep } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
@@ -9,6 +10,8 @@ import { prepareCommitMsg, validateDeliveryMessage } from './commit-msg';
 import { DEFAULT_PORT, startServer } from './dashboard/server';
 import { MISSING_AUDIT_EXIT, installHooks, uninstallHooks } from './git/hooks-install';
 import { GitError, lostTrailers } from './git/log';
+import { createPilot } from './harness/pilot';
+import { T3_VERSION } from './harness/runners/t3';
 import { hookProjectRoot, parseHookInput, type HookInput } from './hooks/common';
 import { guardHook } from './hooks/guard';
 import { postCompact } from './hooks/post-compact';
@@ -61,6 +64,12 @@ comandos:
                               move a tarefa; concluida e descartada exigem sessão humana
   task promote <slug> [--plan <id>] [--json]
                               promove a tarefa para um plano em .dev/plans/
+  pilot start <slug> [--confirm]
+                              exibe a prévia do piloto experimental com T3; --confirm pede confirmação no terminal
+  pilot status|reconcile <slug>
+                              consulta ou reconcilia a tentativa sem reenvio
+  pilot deliver <slug> --summary <resumo> --evidence <evidência>
+                              registra uma entrega do piloto para conferência humana
   skills [--json]             lista skills instaladas e atualiza .dev/.local/skills.md
   reindex                     gera os índices de .dev/{memory,errors,refs,tasks}/ a partir do frontmatter
   recall <termos...> [--full] [--refs]
@@ -103,6 +112,88 @@ opções gerais:
 type Command = (args: string[]) => number | Promise<number>;
 
 const commands: Record<string, Command> = {
+  async pilot(args) {
+    const [action, ...rest] = args;
+    const usage = 'uso: builderdev pilot start <slug> [--confirm] | status <slug> | reconcile <slug> | deliver <slug> --summary <resumo> --evidence <evidência>';
+    const { positionals, values } = parseArgs({
+      args: rest,
+      allowPositionals: true,
+      options: {
+        confirm: { type: 'boolean' },
+        summary: { type: 'string' },
+        evidence: { type: 'string' },
+      },
+    });
+    const [id] = positionals;
+    if (!id || positionals.length !== 1 || !['start', 'status', 'reconcile', 'deliver'].includes(action ?? '') ||
+        (action !== 'start' && values.confirm) ||
+        (action === 'deliver' ? !values.summary || !values.evidence : values.summary !== undefined || values.evidence !== undefined)) {
+      throw new UsageError(usage);
+    }
+    const pilot = createPilot(id);
+    if (action === 'start') {
+      const preview = pilot.preview();
+      const { profile } = preview;
+      console.log(terminalText([
+        `Clone descartável ${profile.root}`,
+        `T3 ${T3_VERSION} · perfil ${profile.baseDir} · projeto ${profile.projectId}`,
+        `Executável ${profile.executable}`,
+        `Provedor ${profile.provider} · modelo ${profile.model}`,
+        `Commit de partida ${preview.head}`,
+        '',
+        'Contexto integral a compartilhar com o T3 e o provedor',
+        preview.context,
+        '',
+        `Consultar com ${preview.statusCommand}.`,
+      ].join('\n')));
+      if (!values.confirm) return 0;
+      if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        throw new UsageError('--confirm exige um terminal interativo.');
+      }
+      const prompt = createInterface({ input: process.stdin, output: process.stdout });
+      const aborted = new AbortController();
+      prompt.once('close', () => aborted.abort());
+      prompt.once('SIGINT', () => aborted.abort());
+      let answer: string;
+      try {
+        answer = await prompt.question('Digite ENVIAR para iniciar uma sessão neste clone. ', { signal: aborted.signal });
+      } catch (error) {
+        if (!aborted.signal.aborted) throw error;
+        answer = '';
+      } finally {
+        prompt.close();
+      }
+      if (answer !== 'ENVIAR') {
+        console.log('Envio cancelado.');
+        return 0;
+      }
+      const { id: attemptId, session } = await pilot.start(preview);
+      console.log(`Tentativa ${attemptId} aceita na sessão ${session.threadId} · execução ${session.runId}.`);
+      console.log(`Consultar com ${preview.statusCommand}. No T3, procure “BuilderDev piloto ${attemptId}”.`);
+      return 0;
+    }
+    if (action === 'status') {
+      const status = await pilot.status();
+      console.log(`Tentativa ${status.id} · ${status.state}`);
+      console.log(`No T3, procure “${status.title}”.`);
+      if ('session' in status) {
+        console.log(`Sessão ${status.session.threadId} · execução ${status.session.runId}`);
+        if (status.result) console.log(terminalText(status.result));
+        return status.state === 'consulta-indisponivel' ? 1 : 0;
+      }
+      console.log(`Consulte ou vincule com ${status.reconcileCommand}.`);
+      return 1;
+    }
+    if (action === 'reconcile') {
+      const result = await pilot.reconcile();
+      console.log(`Tentativa ${result.id} vinculada à sessão ${result.session.threadId} · execução ${result.session.runId}.`);
+      console.log(`Consultar com builderdev pilot status ${id}.`);
+      return 0;
+    }
+    const task = await pilot.deliver(values.summary!, values.evidence!);
+    console.log(`Entrega de ${task.id} registrada para conferência no Quadro (${task.status}).`);
+    return 0;
+  },
   lint(args) {
     const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
     const cwd = process.cwd();
@@ -668,6 +759,11 @@ function parseChoice<T extends string>(value: string, allowed: readonly T[], fla
 }
 
 class UsageError extends Error {}
+
+/** Texto do projeto ou do executor não controla o terminal. */
+function terminalText(text: string): string {
+  return text.replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/gu, '');
+}
 
 async function main(argv: string[]): Promise<number> {
   const [name, ...rest] = argv;
