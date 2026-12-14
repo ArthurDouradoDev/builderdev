@@ -5279,6 +5279,87 @@ label.filter input::placeholder {
 }
 
 #v-quadro .toolbar { flex-wrap: wrap; }
+#q-quad button:not([data-qquad="todos"]) {
+  gap: 0;
+}
+
+#q-quad button .n {
+  margin-inline-start: 6px;
+}
+
+#q-quad .quadrant-filter-label {
+  interpolate-size: allow-keywords;
+  inline-size: var(--quadrant-label-width, 0px);
+  overflow: clip;
+  opacity: var(--quadrant-label-opacity, 0);
+  transition: inline-size var(--dur-med) ease-in-out, opacity var(--dur-med) ease-in-out;
+}
+
+#q-quad .quadrant-filter-label::before {
+  content: ' · ';
+  white-space: pre;
+}
+
+#q-quad button:is([aria-pressed="true"], :focus-visible) {
+  --quadrant-label-width: max-content;
+  --quadrant-label-height: auto;
+  --quadrant-label-opacity: 1;
+}
+
+@media (hover: hover) {
+  #q-quad button:hover {
+    --quadrant-label-width: max-content;
+    --quadrant-label-height: auto;
+    --quadrant-label-opacity: 1;
+  }
+}
+
+@container (max-width: 900px) {
+  .quadrant-filter-slot { flex-basis: 100%; }
+}
+
+@container (max-width: 550px) {
+  #q-quad {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  #q-quad button {
+    min-width: 0;
+    height: auto;
+    min-height: 28px;
+    justify-content: center;
+    padding: 4px;
+  }
+
+  #q-quad button:not([data-qquad="todos"]) {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: center;
+    column-gap: 4px;
+    row-gap: 2px;
+  }
+
+  #q-quad button .n {
+    margin-inline-start: 0;
+  }
+
+  #q-quad .quadrant-filter-label {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    inline-size: auto;
+    block-size: var(--quadrant-label-height, 0px);
+    transition-property: block-size, opacity;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #q-quad .quadrant-filter-label::before {
+    content: none;
+  }
+}
+
 #v-quadro .quadro-card .tc { overflow-wrap: anywhere; }
 #v-quadro .tc .task-open { white-space: normal; overflow-wrap: anywhere; }
 #v-quadro .task-assignment { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; }

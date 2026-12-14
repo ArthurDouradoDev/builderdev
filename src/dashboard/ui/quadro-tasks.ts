@@ -515,19 +515,19 @@ function renderKanbanView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLEl
   return [board];
 }
 
+const QUADRANTS: ReadonlyArray<{ q: QuadrantNumber; name: string; sub: string; cls: string }> = [
+  { q: 1, name: 'Fazer agora', sub: 'urgente e importante', cls: 'q1 b-r b-b' },
+  { q: 2, name: 'Agendar', sub: 'importante, sem pressa', cls: 'b-b' },
+  { q: 3, name: 'Atribuir', sub: 'urgente, pouco importante', cls: 'b-r' },
+  { q: 4, name: 'Descartar ou adiar', sub: 'nem urgente nem importante', cls: '' },
+];
+
 function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HTMLElement[] {
   const open = items.filter(
     (t) => t.status !== 'concluida' && t.status !== 'aguardando-validacao' && t.status !== 'descartada',
   );
 
-  const quads: ReadonlyArray<{ q: QuadrantNumber; name: string; sub: string; cls: string }> = [
-    { q: 1, name: 'Fazer agora', sub: 'urgente e importante', cls: 'q1 b-r b-b' },
-    { q: 2, name: 'Agendar', sub: 'importante, sem pressa', cls: 'b-b' },
-    { q: 3, name: 'Atribuir', sub: 'urgente, pouco importante', cls: 'b-r' },
-    { q: 4, name: 'Descartar ou adiar', sub: 'nem urgente nem importante', cls: '' },
-  ];
-
-  const makeQuadrant = (spec: (typeof quads)[number]): HTMLElement => {
+  const makeQuadrant = (spec: (typeof QUADRANTS)[number]): HTMLElement => {
     const list = sortEisenhowerQuadrant(
       open.filter((t) => quadOf(t) === spec.q),
       ctx.scan,
@@ -666,11 +666,11 @@ function renderEisenhowerView(items: TaskRecord[], ctx: QuadroRenderContext): HT
     h('div', { class: 'ax h ax-br' }, 'Urgente'),
     h('div', { class: 'ax h' }, 'Não urgente'),
     h('div', { class: 'ax v' }, 'Importante'),
-    makeQuadrant(quads[0]!),
-    makeQuadrant(quads[1]!),
+    makeQuadrant(QUADRANTS[0]!),
+    makeQuadrant(QUADRANTS[1]!),
     h('div', { class: 'ax v' }, 'Pouco importante'),
-    makeQuadrant(quads[2]!),
-    makeQuadrant(quads[3]!),
+    makeQuadrant(QUADRANTS[2]!),
+    makeQuadrant(QUADRANTS[3]!),
   );
 
   const legend = h(
@@ -1211,26 +1211,31 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     { type: 'button', 'data-qquad': 'todos', 'aria-pressed': String(state.quad === 'todos') },
     'Todos',
   );
-  allQuadBtn.addEventListener('click', () => {
-    state.quad = 'todos';
+  const selectQuadrant = (value: QuadFilter) => {
+    state.quad = value;
     writeQuadroHash(state);
     ctx.onStateChange();
-  });
+    host.querySelector<HTMLButtonElement>(`[data-qquad="${value}"]`)?.focus({ preventScroll: true });
+  };
+  allQuadBtn.addEventListener('click', () => selectQuadrant('todos'));
   quadSeg.append(allQuadBtn);
 
-  for (const q of [1, 2, 3, 4] as const) {
-    const cnt = openBase.filter((t) => quadOf(t) === q).length;
+  for (const { q, name } of QUADRANTS) {
+    const value: QuadFilter = `${q}`;
+    const count = openBase.filter((task) => quadOf(task) === q).length;
     const btn = h(
       'button',
-      { type: 'button', 'data-qquad': String(q), 'aria-pressed': String(state.quad === String(q)) },
-      `Q${q} `,
-      h('span', { class: 'n' }, String(cnt)),
+      {
+        type: 'button',
+        'data-qquad': value,
+        'aria-pressed': String(state.quad === value),
+        'aria-label': `Q${q} · ${name} · ${count} ${count === 1 ? 'tarefa' : 'tarefas'}`,
+      },
+      h('span', {}, `Q${q}`),
+      h('span', { class: 'quadrant-filter-label', 'aria-hidden': 'true' }, name),
+      h('span', { class: 'n' }, String(count)),
     );
-    btn.addEventListener('click', () => {
-      state.quad = String(q) as QuadFilter;
-      writeQuadroHash(state);
-      ctx.onStateChange();
-    });
+    btn.addEventListener('click', () => selectQuadrant(value));
     quadSeg.append(btn);
   }
 
@@ -1247,7 +1252,7 @@ export function renderQuadroView(ctx: QuadroRenderContext): void {
     { class: 'toolbar' },
     projSelect,
     ownerSelect,
-    quadSeg,
+    h('div', { class: 'quadrant-filter-slot' }, quadSeg),
     clear,
     h('div', { class: 'right' }, h('label', { class: 'filter' }, createIcon('search'), searchInput, h('span', { class: 'kbd' }, '/'))),
   );
