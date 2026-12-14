@@ -1,2 +1,3 @@
 # Script sh executado pelo Claude Code (Git Bash no Windows): CRLF quebraria o shebang.
 bin/builderdev text eol=lf
+scripts/validar-f1.bat text eol=crlf

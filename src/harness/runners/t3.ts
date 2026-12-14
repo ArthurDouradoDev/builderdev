@@ -19,6 +19,12 @@ export function isRunnerId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value);
 }
 
+export function isRunnerRunId(value: unknown): value is string {
+  // O T3 codifica o ID da thread dentro do ID da execução, por exemplo mcp%3A...
+  return typeof value === 'string' && value.length <= 256 &&
+    /^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/.test(value);
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -108,12 +114,12 @@ export function createT3Runner(options: T3Options, spawnProcess: typeof spawn = 
     const { thread, messages, error } = result;
     if (thread.threadId !== threadId || thread.title !== title || thread.projectId !== projectId ||
         thread.providerInstanceId !== options.provider || thread.model !== options.model ||
-        thread.worktreePath !== null || !isRunnerId(thread.latestRunId) || thread.runCount !== 1 ||
+        thread.worktreePath !== null || !isRunnerRunId(thread.latestRunId) || thread.runCount !== 1 ||
         typeof thread.status !== 'string' || typeof thread.pendingRequestCount !== 'number' ||
         !Number.isSafeInteger(thread.pendingRequestCount) || thread.pendingRequestCount < 0) return incompatible();
     if (!messages.every((item: unknown): item is { text: string; role: string; runId: string | null } =>
         isRecord(item) && typeof item.text === 'string' &&
-        (item.runId === null || isRunnerId(item.runId)) &&
+        (item.runId === null || isRunnerRunId(item.runId)) &&
         (item.role === 'user' || item.role === 'assistant' || item.role === 'system'))) return incompatible();
     return { status: thread.status, pending: thread.pendingRequestCount, runId: thread.latestRunId, messages, error };
   }
@@ -145,7 +151,7 @@ export function createT3Runner(options: T3Options, spawnProcess: typeof spawn = 
         'start', projectId, '-', '--title', title, '--provider', options.provider, '--model', options.model,
       ], context);
       if (!isRecord(result) || result.projectId !== projectId ||
-          !isRunnerId(result.threadId) || !isRunnerId(result.runId)) return incompatible();
+          !isRunnerId(result.threadId) || !isRunnerRunId(result.runId)) return incompatible();
       return { threadId: result.threadId, runId: result.runId };
     },
     async observe({ threadId, runId }, title) {

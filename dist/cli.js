@@ -14198,6 +14198,9 @@ function digest(value) {
 function isRunnerId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value);
 }
+function isRunnerRunId(value) {
+  return typeof value === "string" && value.length <= 256 && /^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/.test(value);
+}
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -14266,8 +14269,8 @@ function createT3Runner(options, spawnProcess = spawn) {
     const result = await json(["show", threadId, "--messages", "10"]);
     if (!isRecord(result) || !isRecord(result.thread) || !Array.isArray(result.messages) || !(result.error === null || typeof result.error === "string")) return incompatible();
     const { thread, messages, error } = result;
-    if (thread.threadId !== threadId || thread.title !== title || thread.projectId !== projectId || thread.providerInstanceId !== options.provider || thread.model !== options.model || thread.worktreePath !== null || !isRunnerId(thread.latestRunId) || thread.runCount !== 1 || typeof thread.status !== "string" || typeof thread.pendingRequestCount !== "number" || !Number.isSafeInteger(thread.pendingRequestCount) || thread.pendingRequestCount < 0) return incompatible();
-    if (!messages.every((item) => isRecord(item) && typeof item.text === "string" && (item.runId === null || isRunnerId(item.runId)) && (item.role === "user" || item.role === "assistant" || item.role === "system"))) return incompatible();
+    if (thread.threadId !== threadId || thread.title !== title || thread.projectId !== projectId || thread.providerInstanceId !== options.provider || thread.model !== options.model || thread.worktreePath !== null || !isRunnerRunId(thread.latestRunId) || thread.runCount !== 1 || typeof thread.status !== "string" || typeof thread.pendingRequestCount !== "number" || !Number.isSafeInteger(thread.pendingRequestCount) || thread.pendingRequestCount < 0) return incompatible();
+    if (!messages.every((item) => isRecord(item) && typeof item.text === "string" && (item.runId === null || isRunnerRunId(item.runId)) && (item.role === "user" || item.role === "assistant" || item.role === "system"))) return incompatible();
     return { status: thread.status, pending: thread.pendingRequestCount, runId: thread.latestRunId, messages, error };
   }
   return {
@@ -14302,7 +14305,7 @@ function createT3Runner(options, spawnProcess = spawn) {
         "--model",
         options.model
       ], context);
-      if (!isRecord(result) || result.projectId !== projectId || !isRunnerId(result.threadId) || !isRunnerId(result.runId)) return incompatible();
+      if (!isRecord(result) || result.projectId !== projectId || !isRunnerId(result.threadId) || !isRunnerRunId(result.runId)) return incompatible();
       return { threadId: result.threadId, runId: result.runId };
     },
     async observe({ threadId, runId }, title) {
@@ -14404,7 +14407,7 @@ function readIntent(file) {
 function readSession2(file) {
   const entry = readRecord(file);
   if (!entry) return void 0;
-  if (!isRunnerId(entry.threadId) || !isRunnerId(entry.runId)) {
+  if (!isRunnerId(entry.threadId) || !isRunnerRunId(entry.runId)) {
     throw new ProjectError("V\xEDnculo local da sess\xE3o inv\xE1lido. Preserve o perfil e confira a sess\xE3o no T3.");
   }
   return { threadId: entry.threadId, runId: entry.runId };

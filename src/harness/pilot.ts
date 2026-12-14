@@ -9,7 +9,7 @@ import { findProjectRoot, ProjectError } from '../plan/find';
 import { findTask, submitPilotTaskDelivery } from '../tasks/store';
 import { resolveConfigDir } from '../user-config';
 import type { PilotLaunch, PilotRunner, PilotSession } from './contracts';
-import { createT3Runner, digest, isRecord, isRunnerId } from './runners/t3';
+import { createT3Runner, digest, isRecord, isRunnerId, isRunnerRunId } from './runners/t3';
 
 const MAX_CONTEXT = 24 * 1024;
 const GIT_REDIRECT = /^(GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|GIT_NAMESPACE)$/i;
@@ -124,7 +124,7 @@ function readIntent(file: string): Intent {
 function readSession(file: string): PilotSession | undefined {
   const entry = readRecord(file);
   if (!entry) return undefined;
-  if (!isRunnerId(entry.threadId) || !isRunnerId(entry.runId)) {
+  if (!isRunnerId(entry.threadId) || !isRunnerRunId(entry.runId)) {
     throw new ProjectError('Vínculo local da sessão inválido. Preserve o perfil e confira a sessão no T3.');
   }
   return { threadId: entry.threadId, runId: entry.runId };

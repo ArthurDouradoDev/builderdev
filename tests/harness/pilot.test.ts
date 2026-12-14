@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,13 +11,15 @@ import { AGENT_ENV } from '../../src/plan/approve';
 import { createTask, findTask, reviewTask } from '../../src/tasks/store';
 
 const slug = 'piloto';
+const threadId = 'mcp:thread-1';
+const runId = 'run:thread:mcp%3Athread-1:ordinal:1';
 const sandboxes: string[] = [];
 const fixtureProgram = String.raw`
 const fs = require('node:fs');
 const [journal, mode, ...args] = process.argv.slice(2);
 const titleOf = (args) => args[args.indexOf('--title') + 1];
 const say = (value) => console.log(JSON.stringify(value));
-const launch = { threadId: 'thread-1', projectId: 'project-1', runId: 'run-1' };
+const launch = { threadId: '${threadId}', projectId: 'project-1', runId: '${runId}' };
 if (args[0] === '--version') return console.log('t3 v${T3_VERSION}');
 if (args[0] !== 'thread' || !args.includes('--json') || !args.includes('--base-dir')) process.exit(1);
 if (args[1] === 'start') {
@@ -85,11 +88,7 @@ function fixture(mode = 'success', options: { absent?: boolean; idea?: boolean; 
   if (options.absent) executable = join(sandbox, 'ausente.exe');
   if (options.spacedExe) {
     executable = join(sandbox, process.platform === 'win32' ? 't3 piloto.exe' : 't3 piloto');
-    try {
-      linkSync(process.execPath, executable);
-    } catch {
-      copyFileSync(process.execPath, executable);
-    }
+    copyFileSync(process.execPath, executable);
   }
   const runtimeState = {
     version: 1, serverVersion: T3_VERSION, host: '127.0.0.1', origin: 'http://127.0.0.1:39870', port: 39870,
@@ -110,10 +109,12 @@ function fixture(mode = 'success', options: { absent?: boolean; idea?: boolean; 
   return { open, count, current, clone, configDir, runtime, runtimeState };
 }
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
-  for (const path of sandboxes.splice(0)) rmSync(path, { recursive: true, force: true, maxRetries: 4 });
-});
+  // O Windows pode manter o executável recém-encerrado ocupado por alguns segundos.
+  await Promise.all(sandboxes.splice(0).map((path) =>
+    rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 })));
+}, 30_000);
 
 describe('piloto T3 com Git e executável simulados por perfil descartável', () => {
   it('mostra a prévia, usa um executável com espaços, cria uma sessão e exige entrega e aceite explícitos', async () => {
@@ -123,7 +124,7 @@ describe('piloto T3 com Git e executável simulados por perfil descartável', ()
     expect(preview.context).toContain('$(echo erro)');
     expect(count()).toBe(0);
     const started = await pilot.start(preview);
-    expect(started.session).toEqual({ threadId: 'thread-1', runId: 'run-1' });
+    expect(started.session).toEqual({ threadId, runId });
     expect(await open().status()).toMatchObject({ state: 'encerrada', result: 'Arquivo criado e conferido.' });
     expect(() => open().preview()).toThrow('Já há uma tentativa');
     expect(current().status).toBe('pronto');
@@ -160,7 +161,7 @@ describe('piloto T3 com Git e executável simulados por perfil descartável', ()
     await expect(pilot.start(pilot.preview())).rejects.toThrow('Envio indeterminado');
     expect(await open().status()).toMatchObject({ state: 'indeterminada' });
     expect(() => open().preview()).toThrow('Já há uma tentativa');
-    expect((await open().reconcile()).session).toEqual({ threadId: 'thread-1', runId: 'run-1' });
+    expect((await open().reconcile()).session).toEqual({ threadId, runId });
     expect(await open().status()).toMatchObject({ state: 'encerrada' });
     expect(count()).toBe(1);
     expect(current().status).toBe('pronto');
