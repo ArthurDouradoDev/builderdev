@@ -1,0 +1,17 @@
+{
+  "work": {
+    "ref": { "kind": "phase", "planId": "v6-harness", "phaseId": "f2" },
+    "title": "Contratos versionados e controle de ações",
+    "status": "em-andamento",
+    "revision": "0123456789abcdef0123456789abcdef",
+    "updatedAt": "2026-12-01T10:30:00.000Z",
+    "body": "",
+    "bodyTruncated": false,
+    "tags": [],
+    "needs": ["f1"],
+    "gates": ["seguranca"],
+    "allowedActions": ["work.read", "plan.decide"],
+    "delegation": { "eligible": false, "blockedBy": "unsupported_work" },
+    "attempt": null
+  }
+}

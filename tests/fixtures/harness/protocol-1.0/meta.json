@@ -1,0 +1,10 @@
+{
+  "protocol": { "major": 1, "minor": 0, "minClientMinor": 0 },
+  "host": { "id": "hst_3f9c2a7e5b1d4c8a9e6f0b2d7a4c1e58" },
+  "server": { "name": "builderdev", "version": "0.2.0" },
+  "capabilities": [
+    "projects.list", "work.list", "work.read", "attempts.preview", "attempts.start", "attempts.read",
+    "commands.idempotency", "commands.expected-revision"
+  ],
+  "actor": { "kind": "user", "id": "user:local" }
+}

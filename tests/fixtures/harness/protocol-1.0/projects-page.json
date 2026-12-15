@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "prj_a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "name": "projeto-exemplo",
+      "kind": "builderdev",
+      "lastActivity": "2026-12-01T10:30:00.000Z",
+      "allowedActions": ["project.read", "work.read", "attempt.preview", "attempt.read", "attempt.start", "task.write"]
+    }
+  ],
+  "nextCursor": "eyJ2IjoxLCJmIjoicHJvamVjdHMiLCJrIjoicHJvamV0by1leGVtcGxvIn0"
+}

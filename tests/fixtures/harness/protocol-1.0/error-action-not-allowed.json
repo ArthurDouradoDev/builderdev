@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "action_not_allowed",
+    "message": "iniciar tentativa é decisão do humano e foi recusado.",
+    "requestId": "req-0000000002",
+    "retryable": false,
+    "details": { "action": "attempt.start", "reason": "human_only", "issues": [{ "path": "meta", "message": "exemplo" }] }
+  }
+}

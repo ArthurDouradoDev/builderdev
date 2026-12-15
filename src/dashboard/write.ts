@@ -5,7 +5,9 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, re
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { git, GitError, hasCommits } from '../git/log';
-import { approvePhases, assertHuman, rejectPhase } from '../plan/approve';
+import type { Action } from '../harness/contracts';
+import { type Actor, actorFromEnv, authorize } from '../harness/policy';
+import { approvePhases, rejectPhase } from '../plan/approve';
 import { type MetaPatch, setPlanMeta } from '../plan/edit';
 import { stringify } from 'yaml';
 import { ProjectError, PLANS_DIR, findPhase, findPlan } from '../plan/find';
@@ -67,6 +69,11 @@ export interface WriteContext {
   root: string;
   /** Ambiente de quem subiu o servidor; dentro de uma sessão de agente, aprovar, rejeitar e concluir são recusados. */
   env: NodeJS.ProcessEnv;
+  /**
+   * Quem escreve, resolvido pelo host. Sem ele vale o ator do `env`. Um ator com concessões por projeto não alcança
+   * estas rotas, que não sabem o projeto antes de abrir o corpo: a política o recusa.
+   */
+  actor?: Actor;
   now?: () => Date;
   configDir?: string;
   setRoot?: (newRoot: string) => void;
@@ -169,12 +176,29 @@ function assertGitTargets(root: string, project: string): void {
   for (const path of [join(gitDir, 'HEAD'), join(gitDir, 'HEAD.lock'), join(gitDir, 'index'), join(gitDir, 'index.lock'), join(gitDir, 'BUILDERDEV_MSG'), join(gitDir, 'BUILDERDEV_INDEX'), join(gitDir, 'BUILDERDEV_INDEX.lock'), join(gitDir, 'logs'), join(gitDir, 'refs'), join(gitDir, 'objects'), join(common, 'objects'), join(common, 'refs'), join(common, 'logs'), join(common, 'packed-refs'), join(common, 'packed-refs.lock')]) visit(path);
 }
 
+/** O que a rota altera, para a política decidir antes de abrir o corpo. Decisões do humano são conferidas dentro da rota. */
+function actionFor(pathname: string): Action | undefined {
+  if (CONFIG_ROUTE.test(pathname) || CONFIG_PREVIEW_ROUTE.test(pathname) || PRICING_ROUTE.test(pathname)) return 'config.write';
+  if (SKILL_ROUTE.test(pathname) || PROJECT_META_ROUTE.test(pathname) || PLANS_COLLECTION_ROUTE.test(pathname) || PLAN_WRITE_ROUTE.test(pathname)) {
+    return 'project.write';
+  }
+  if (TASKS_ORDER_ROUTE.test(pathname) || TASKS_BATCH_ROUTE.test(pathname) || TASKS_COLLECTION_ROUTE.test(pathname) || TASK_ITEM_ROUTE.test(pathname)) {
+    return 'task.write';
+  }
+  return undefined;
+}
+
 /**
  * Atende um `POST` já autorizado. Devolve `null` quando `pathname` não é rota de escrita. Projeto fora da varredura,
  * plano, fase ou tarefa inexistente: 404. Transição ilegal ou estado inválido: 409. Sessão de agente: 403.
  * Corpo inválido: 400. Meta, tarefa ou config inválida: 422.
  */
 export async function writeRoute(pathname: string, body: unknown, ctx: WriteContext): Promise<WriteReply | null> {
+  const needed = actionFor(pathname);
+  if (needed) {
+    const decision = authorize(actorOf(ctx), needed);
+    if (!decision.allowed) return { status: 403, body: { error: decision.message } };
+  }
   const skillAction = SKILL_ROUTE.exec(pathname);
   if (skillAction) {
     try {
@@ -454,7 +478,7 @@ async function writePlanRoute(m: RegExpExecArray, body: unknown, ctx: WriteConte
   if (phaseId !== undefined) {
     lookup(() => findPhase(entry, phaseId));
     const ref = `${entry.id}/${phaseId}`;
-    human(m[4] === 'approve' ? 'aprovar fase' : 'rejeitar fase', ctx.env);
+    decide(ctx, 'plan.decide', m[4] === 'approve' ? 'aprovar fase' : 'rejeitar fase');
     assertContained(project.path, join(project.path, '.dev', '.local', 'state.json'));
     const expectedCommit = field(body, 'commit');
     if (expectedCommit !== undefined && (typeof expectedCommit !== 'string' || !/^[a-f0-9]{40,64}$/.test(expectedCommit))) {
@@ -578,7 +602,7 @@ async function writeTaskItemRoute(
   if (id === null) throw new HttpError(404, 'rota inválida');
 
   if (subAction === 'review') {
-    human('validar tarefa', ctx.env);
+    decide(ctx, 'task.decide', 'validar tarefa');
     const raw = requireObject(body);
     const action = raw.action;
     if (action !== 'approve' && action !== 'reject') {
@@ -745,7 +769,7 @@ async function writeTasksBatchRoute(rawName: string, body: unknown, ctx: WriteCo
   if (motivoRaw !== undefined && typeof motivoRaw !== 'string') throw new HttpError(400, 'motivo deve ser texto');
 
   if (patch.status === 'concluida' || patch.status === 'descartada') {
-    human('concluir/descartar tarefa', ctx.env);
+    decide(ctx, 'task.decide', 'concluir/descartar tarefa');
   }
 
   const updated = runTaskOp(() =>
@@ -768,6 +792,8 @@ async function writeTasksOrderRoute(body: unknown, ctx: WriteContext): Promise<W
   if (!status || !owner || !Array.isArray(raw.order)) {
     throw new HttpError(400, 'informe status, responsável e a lista de posições');
   }
+  // A ordem pode atravessar projetos: a decisão vale antes de qualquer arquivo ser lido ou gravado.
+  if (status === 'concluida' || status === 'descartada') decide(ctx, 'task.decide', 'concluir/descartar tarefa');
 
   const paths = new Map<string, { name: string; path: string }>();
   async function target(item: Record<string, unknown>) {
@@ -820,14 +846,12 @@ function lookup<T>(fn: () => T): T {
   }
 }
 
-/** Recusa de quem não pode decidir vira 403, com a explicação. */
-function human(action: string, env: NodeJS.ProcessEnv): void {
-  try {
-    assertHuman(action, env);
-  } catch (err) {
-    if (err instanceof ProjectError) throw new HttpError(403, err.message);
-    throw err;
-  }
+const actorOf = (ctx: WriteContext): Actor => ctx.actor ?? actorFromEnv(ctx.env);
+
+/** Decisão do humano: a política recusa qualquer outro ator e a recusa vira 403, com a explicação. */
+function decide(ctx: WriteContext, action: Action, label: string): void {
+  const decision = authorize(actorOf(ctx), action, { label });
+  if (!decision.allowed) throw new HttpError(403, decision.message);
 }
 
 /** Fase fora do estado esperado (não entregue, já concluída) vira 409. */

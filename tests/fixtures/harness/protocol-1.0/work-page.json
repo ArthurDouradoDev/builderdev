@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "ref": { "kind": "task", "taskId": "criar-ola" },
+      "title": "Criar o arquivo ola.txt",
+      "status": "pronto",
+      "owner": "agente",
+      "revision": "0123456789abcdef0123456789abcdef",
+      "updatedAt": "2026-12-01T10:30:00.000Z"
+    },
+    {
+      "ref": { "kind": "phase", "planId": "v6-harness", "phaseId": "f2" },
+      "title": "Contratos versionados e controle de ações",
+      "status": "em-andamento",
+      "revision": "0123456789abcdef0123456789abcdef",
+      "updatedAt": null
+    }
+  ],
+  "nextCursor": null
+}

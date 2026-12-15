@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "requestId": "req-0000000003",
+    "idempotencyKey": "chave-idempotente-0001",
+    "expectedRevision": "0123456789abcdef0123456789abcdef"
+  },
+  "confirmation": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}

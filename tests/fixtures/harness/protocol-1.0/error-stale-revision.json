@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "stale_revision",
+    "message": "A tarefa mudou depois que você a viu. Confira a versão atual.",
+    "requestId": "req-0000000001",
+    "retryable": false,
+    "details": { "expectedRevision": "0123456789abcdef0123456789abcdef", "currentRevision": "fedcba9876543210fedcba9876543210" }
+  }
+}

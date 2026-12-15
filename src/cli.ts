@@ -10,7 +10,9 @@ import { prepareCommitMsg, validateDeliveryMessage } from './commit-msg';
 import { DEFAULT_PORT, startServer } from './dashboard/server';
 import { MISSING_AUDIT_EXIT, installHooks, uninstallHooks } from './git/hooks-install';
 import { GitError, lostTrailers } from './git/log';
+import type { Action } from './harness/contracts';
 import { createPilot } from './harness/pilot';
+import { actorFromEnv, assertAllowed } from './harness/policy';
 import { T3_VERSION } from './harness/runners/t3';
 import { hookProjectRoot, parseHookInput, type HookInput } from './hooks/common';
 import { guardHook } from './hooks/guard';
@@ -111,6 +113,13 @@ opções gerais:
 
 type Command = (args: string[]) => number | Promise<number>;
 
+/** Mesma política do painel e da API: o ator vem do ambiente do processo, nunca de um argumento. */
+function allow(action: Action, label?: string): void {
+  assertAllowed(actorFromEnv(), action, { label });
+}
+
+const TERMINAL_STATUSES: readonly string[] = ['concluida', 'descartada'];
+
 const commands: Record<string, Command> = {
   async pilot(args) {
     const [action, ...rest] = args;
@@ -130,6 +139,10 @@ const commands: Record<string, Command> = {
         (action === 'deliver' ? !values.summary || !values.evidence : values.summary !== undefined || values.evidence !== undefined)) {
       throw new UsageError(usage);
     }
+    if (action === 'start') allow(values.confirm ? 'attempt.start' : 'attempt.preview', values.confirm ? 'iniciar piloto' : undefined);
+    else if (action === 'reconcile') allow('attempt.start', 'reconciliar piloto');
+    else if (action === 'deliver') allow('attempt.deliver', 'registrar entrega do piloto');
+    else allow('attempt.read');
     const pilot = createPilot(id);
     if (action === 'start') {
       const preview = pilot.preview();
@@ -335,6 +348,7 @@ const commands: Record<string, Command> = {
     const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { all: { type: 'boolean' } } });
     if (positionals.length !== 1) throw new UsageError('uso: builderdev approve <plano>/<fase> | <plano> --all');
     if (!values.all && !positionals[0]!.includes('/')) throw new UsageError('uso: builderdev approve <plano>/<fase> | <plano> --all');
+    allow('plan.decide', 'aprovar fase');
     const result = approvePhases(findProjectRoot(), positionals[0]!, { all: values.all });
     console.log(`aprovada${result.refs.length > 1 ? 's' : ''}: ${result.refs.join(', ')} (${result.hash.slice(0, 7)})`);
     if (result.clearedActive) console.log(`fase ativa ${result.clearedActive.plan}/${result.clearedActive.phase} encerrada`);
@@ -344,6 +358,7 @@ const commands: Record<string, Command> = {
   reject(args) {
     const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
     if (positionals.length < 2) throw new UsageError('uso: builderdev reject <plano>/<fase> "<motivo>"');
+    allow('plan.decide', 'rejeitar fase');
     const [ref, ...reason] = positionals;
     const result = rejectPhase(findProjectRoot(), ref!, reason.join(' '));
     console.log(`rejeitada: ${result.ref}; motivo gravado em ${result.note}, e a fase está ativa de novo`);
@@ -450,6 +465,8 @@ const commands: Record<string, Command> = {
       const title = positionals.join(' ').trim();
       if (!title) throw new UsageError('uso: builderdev task add <titulo> [--status <st>] [--owner <o>] [--urgency <u>] [--importance <i>] [--module <m>] [--tags <a,b>] [--skills <a,b>] [--body <texto>] [--json]');
       const csv = (raw?: string) => (raw === undefined ? undefined : raw.split(',').map((s) => s.trim()).filter(Boolean));
+      if (values.status !== undefined && TERMINAL_STATUSES.includes(values.status)) allow('task.decide', 'concluir/descartar tarefa');
+      else allow('task.write');
       const task = createTask(findProjectRoot(), {
         title,
         status: values.status !== undefined ? parseChoice(values.status, TASK_STATUSES, '--status') : undefined,
@@ -508,6 +525,8 @@ const commands: Record<string, Command> = {
       if (status === undefined && owner === undefined) {
         throw new UsageError('uso: builderdev task move <slug> --status <st> [--owner <o>] [--motivo <m>] [--json]');
       }
+      if (status !== undefined && TERMINAL_STATUSES.includes(status)) allow('task.decide', 'concluir/descartar tarefa');
+      else allow('task.write');
       const task = moveTask(findProjectRoot(), positionals[0]!, { status, owner, motivo: values.motivo });
       console.log(values.json ? JSON.stringify(task, null, 2) : `movida      ${task.id} → ${task.status}`);
       return 0;
@@ -523,6 +542,7 @@ const commands: Record<string, Command> = {
         },
       });
       if (positionals.length !== 1) throw new UsageError('uso: builderdev task promote <slug> [--plan <id>] [--json]');
+      allow('task.write');
       const result = promoteTask(findProjectRoot(), positionals[0]!, { planId: values.plan });
       console.log(values.json ? JSON.stringify(result, null, 2) : `promovida   ${result.task.id} → ${result.planPath}`);
       return 0;

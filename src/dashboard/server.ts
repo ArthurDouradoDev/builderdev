@@ -4,9 +4,13 @@ import { readFile, stat } from 'node:fs/promises';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import pkg from '../../package.json' with { type: 'json' };
+import { type Actor, actorFromEnv } from '../harness/policy';
+import { type HarnessService, type PilotRunnerFactory, createHarnessService } from '../harness/service';
 import { ProjectError } from '../plan/find';
 import { listTasks } from '../tasks/store';
 import { type UserConfig, defaultRootDir, readUserConfig, resolveConfigDir } from '../user-config';
+import { handleV1, isV1Path } from './api-v1';
 import { type PlanSummary, gitRepoStamp } from './builderdev';
 import { planView } from './plan-view';
 import { memoryView } from './memory-view';
@@ -44,6 +48,13 @@ export interface ServerOptions {
   onConfigChange?: (config: UserConfig) => void;
   /** Chamado depois que uma rota de escrita grava uma alteração válida (ex.: aprovação/tarefa). */
   onWrite?: (event: { pathname: string }) => void;
+  /** Executor do harness. Só quem embute o servidor escolhe; a API nunca recebe isso de um cliente. */
+  harness?: { runner?: PilotRunnerFactory };
+  /**
+   * Credenciais extras que só a API v1 aceita, cada uma com o ator que o host lhe atribui (o pareamento da f16 as
+   * cria). O painel e as rotas anteriores continuam aceitando apenas o token da página.
+   */
+  credentials?: ReadonlyArray<{ token: string; actor: Actor }>;
 }
 
 export interface DashboardServer {
@@ -68,6 +79,8 @@ export async function startServer({
   configDir,
   onConfigChange,
   onWrite,
+  harness,
+  credentials = [],
 }: ServerOptions): Promise<DashboardServer> {
   const ui = resolve(uiDir);
   const token = randomBytes(24).toString('base64url');
@@ -158,9 +171,21 @@ export async function startServer({
     return run;
   };
 
+  const service = createHarnessService({
+    root: () => currentRoot,
+    projects: async () =>
+      (await scan()).projects.map(({ name, path, kind, lastActivity }) => ({ name, path, kind, lastActivity })),
+    configDir,
+    env,
+    version: pkg.version,
+    runner: harness?.runner,
+  });
+
   let actualPort = port;
   const server = createServer((req, res) => {
     handle(req, res, {
+      service,
+      credentials,
       getRoot: () => currentRoot,
       setRoot,
       configDir,
@@ -217,6 +242,8 @@ interface Context {
   token: string;
   env: NodeJS.ProcessEnv;
   serial: <T>(fn: () => Promise<T>) => Promise<T>;
+  service: HarnessService;
+  credentials: ReadonlyArray<{ token: string; actor: Actor }>;
 }
 
 /** Cabeçalho em que a página manda o token de escrita. */
@@ -233,6 +260,24 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: Context): 
   }
   const reqUrl = new URL(req.url ?? '/', `http://${HOST}`);
   const pathname = reqUrl.pathname;
+
+  if (isV1Path(pathname)) {
+    return handleV1(req, res, pathname, reqUrl.search, {
+      service: ctx.service,
+      origin: `http://${host}`,
+      readJson,
+      send: (response, status, body, headers) => send(response, status, CONTENT_TYPES['.json']!, body, headers),
+      // O token da página vale o ator do processo (uma sessão de agente continua sendo agente). Credenciais extras
+      // trazem o ator que o host lhes deu. Nada no corpo ou nos cabeçalhos escolhe o papel.
+      authenticate(request) {
+        const received = request.headers[TOKEN_HEADER];
+        if (sameToken(received, ctx.token)) return actorFromEnv(ctx.env);
+        let actor: Actor | null = null;
+        for (const credential of ctx.credentials) if (sameToken(received, credential.token)) actor ??= credential.actor;
+        return actor;
+      },
+    });
+  }
 
   if (req.method === 'POST') {
     // Escrita só da própria página: Origin igual ao endereço do painel e o token desta execução. Nada de detalhe na
@@ -486,8 +531,9 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   send(res, status, CONTENT_TYPES['.json']!, JSON.stringify(body));
 }
 
-function send(res: ServerResponse, status: number, type: string, body: string | Buffer): void {
+function send(res: ServerResponse, status: number, type: string, body: string | Buffer, extra: Record<string, string> = {}): void {
   res.writeHead(status, {
+    ...extra,
     'Content-Type': type,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',

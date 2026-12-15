@@ -1,0 +1,11 @@
+{
+  "preview": {
+    "work": { "kind": "task", "taskId": "criar-ola" },
+    "revision": "0123456789abcdef0123456789abcdef",
+    "baseCommit": "89abcdef0123456789abcdef0123456789abcdef",
+    "executor": { "name": "t3-code", "version": "0.0.0" },
+    "target": { "provider": "codex", "model": "modelo-exemplo" },
+    "context": { "text": "Implemente apenas a tarefa.", "bytes": 27 },
+    "confirmation": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}

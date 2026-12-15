@@ -1,0 +1,9 @@
+{
+  "attempt": {
+    "id": "3b9a1c2e-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "work": { "kind": "task", "taskId": "criar-ola" },
+    "state": "iniciando",
+    "session": { "ref": "ses_00112233445566778899aabbccddeeff" },
+    "observedAt": "2026-12-01T10:31:00.000Z"
+  }
+}

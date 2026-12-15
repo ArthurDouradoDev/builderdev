@@ -1,0 +1,16 @@
+{
+  "id": "evt_00112233445566778899aabbccddeeff",
+  "seq": 1,
+  "at": "2026-12-01T10:31:00.000Z",
+  "type": "attempt.accepted",
+  "scope": {
+    "hostId": "hst_3f9c2a7e5b1d4c8a9e6f0b2d7a4c1e58",
+    "projectId": "prj_a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "work": { "kind": "task", "taskId": "criar-ola" },
+    "attemptId": "3b9a1c2e-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "session": "ses_00112233445566778899aabbccddeeff"
+  },
+  "version": 1,
+  "correlationId": "req-0000000003",
+  "data": { "state": "iniciando", "count": 1, "linked": true }
+}

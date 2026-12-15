@@ -27,11 +27,17 @@ phases:
     files:
       - src/harness/contracts.ts
       - src/harness/policy.ts
+      - src/harness/identity.ts
+      - src/harness/service.ts
+      - src/harness/pilot.ts
       - src/client/
       - src/dashboard/server.ts
+      - src/dashboard/api-v1.ts
       - src/dashboard/write.ts
+      - src/cli.ts
       - docs/harness/protocolo-v1.md
       - tests/harness/contracts.test.ts
+      - tests/fixtures/harness/
       - dist/
     gates: [seguranca]
     verify:

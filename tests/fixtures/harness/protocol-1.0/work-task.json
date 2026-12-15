@@ -1,0 +1,17 @@
+{
+  "work": {
+    "ref": { "kind": "task", "taskId": "criar-ola" },
+    "title": "Criar o arquivo ola.txt",
+    "status": "pronto",
+    "owner": "agente",
+    "revision": "0123456789abcdef0123456789abcdef",
+    "updatedAt": "2026-12-01T10:30:00.000Z",
+    "body": "Crie um arquivo ola.txt com a saudação.",
+    "bodyTruncated": false,
+    "plan": null,
+    "tags": ["exemplo"],
+    "allowedActions": ["work.read", "attempt.preview", "attempt.read", "attempt.start", "task.write"],
+    "delegation": { "eligible": false, "blockedBy": "attempt_exists" },
+    "attempt": { "id": "3b9a1c2e-4d5f-4a6b-8c7d-9e0f1a2b3c4d", "linked": true }
+  }
+}

@@ -207,6 +207,11 @@ export function createPilot(
 
   return {
     preview,
+    /** Lê só o registro local da tentativa, sem consultar o executor. `null` quando ainda não há tentativa. */
+    inspect(): { id: string; linked: boolean } | null {
+      if (!readRecord(intentFile)) return null;
+      return { id: attempt().id, linked: readSession(sessionFile) !== undefined };
+    },
     async start(confirmed: ReturnType<typeof preview>) {
       assertHuman('iniciar piloto');
       await executor.check();
