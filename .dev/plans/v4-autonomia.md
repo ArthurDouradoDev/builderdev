@@ -3,6 +3,8 @@ id: v4-autonomia
 title: Autonomia da IA, validação humana e tipos de plano
 branch: feat/v4-autonomia
 created: 2026-11-11
+priority: alta
+target: 2026-11-18
 phases:
   - id: f1
     title: Regra de autonomia nas skills e no template
