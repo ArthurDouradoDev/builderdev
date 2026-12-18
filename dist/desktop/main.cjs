@@ -108,6 +108,7 @@ var import_node_path = require("node:path");
 var THEME_MODES = ["light", "dark", "auto"];
 var EDITORS = ["code", "cursor", "zed"];
 var TERMINALS = ["wt", "powershell"];
+var DEFAULT_JOURNAL_RETENTION = { maxEvents: 1e4, maxDays: 90 };
 var DEFAULT_WIP_LIMIT = { foco: 2, ativo: 3 };
 function defaultRootDir() {
   return (0, import_node_path.join)((0, import_node_os.homedir)(), "Desktop", "Projetos");
@@ -122,7 +123,8 @@ function defaultUserConfig() {
     editor: "code",
     terminal: "wt",
     openAtLogin: false,
-    pricing: {}
+    pricing: {},
+    journalRetention: { ...DEFAULT_JOURNAL_RETENTION }
   };
 }
 function resolveConfigDir(configDir, env = process.env) {
@@ -140,6 +142,9 @@ function isOneOf(value, allowed) {
 }
 function isValidWipValue(value) {
   return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+function isBoundedInteger(value, min, max) {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 function normalizeUserConfig(raw) {
   const config = defaultUserConfig();
@@ -160,6 +165,11 @@ function normalizeUserConfig(raw) {
         config.pricing[model] = { input: price.input, output: price.output, cacheRead: price.cacheRead, cacheCreation: price.cacheCreation };
       }
     }
+  }
+  if (data.journalRetention && typeof data.journalRetention === "object" && !Array.isArray(data.journalRetention)) {
+    const retention = data.journalRetention;
+    if (isBoundedInteger(retention.maxEvents, 500, 1e6)) config.journalRetention.maxEvents = retention.maxEvents;
+    if (isBoundedInteger(retention.maxDays, 1, 3650)) config.journalRetention.maxDays = retention.maxDays;
   }
   if (data.wipLimit && typeof data.wipLimit === "object" && !Array.isArray(data.wipLimit)) {
     const wip = data.wipLimit;
@@ -202,6 +212,10 @@ function updateUserConfig(patch, configDir, env = process.env) {
     wipLimit: {
       ...current.wipLimit,
       ...patch.wipLimit ?? {}
+    },
+    journalRetention: {
+      ...current.journalRetention,
+      ...patch.journalRetention ?? {}
     }
   };
   return writeUserConfig(merged, configDir, env);

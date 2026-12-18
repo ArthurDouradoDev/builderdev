@@ -407,7 +407,7 @@ describe('cliente portátil', () => {
     await expect(client.requires('attempts.start')).resolves.toBeUndefined();
     await expect(client.requires('futuro.recurso')).rejects.toMatchObject({ name: 'ClientError', code: 'missing_capability' });
     expect(calls[0]).toMatchObject({ method: 'GET', path: '/api/v1' });
-    expect(calls[0]!.headers).toMatchObject({ 'x-builderdev-protocol': '1.0', 'x-request-id': 'id-000000000001' });
+    expect(calls[0]!.headers).toMatchObject({ 'x-builderdev-protocol': formatVersion(PROTOCOL), 'x-request-id': 'id-000000000001' });
   });
 
   it('recusa o host de outro major, e o host que exige um cliente mais novo', async () => {
@@ -500,7 +500,7 @@ describe('cliente sem dependências nativas', () => {
       logLevel: 'silent',
     });
     const inputs = Object.keys(result.metafile.inputs).map((path) => path.replaceAll('\\', '/'));
-    expect(inputs.sort()).toEqual(['src/client/index.ts', 'src/client/schema.ts', 'src/harness/contracts.ts']);
+    expect(inputs.sort()).toEqual(['src/client/index.ts', 'src/client/schema.ts', 'src/harness/contracts.ts', 'src/harness/events.ts']);
     const code = result.outputFiles[0]!.text;
     expect(code).not.toMatch(/node:|require\(|process\.|__dirname|from ["']fs["']/);
   }, 30_000);
@@ -692,7 +692,7 @@ describe('API v1: acesso, versão e identidade do ator', () => {
     for (const version of ['2.0', '0.5']) {
       const incompatible = await api.get('/api/v1/projects', { headers: { 'x-builderdev-protocol': version } });
       expect(incompatible.status).toBe(426);
-      expect(incompatible.json.error).toMatchObject({ code: 'protocol_incompatible', details: { supported: { major: 1, minMinor: 0, maxMinor: 0 } } });
+      expect(incompatible.json.error).toMatchObject({ code: 'protocol_incompatible', details: { supported: { major: 1, minMinor: 0, maxMinor: PROTOCOL.minor } } });
     }
     for (const version of ['abc', '1', '1.0.0']) {
       expect((await api.get('/api/v1', { headers: { 'x-builderdev-protocol': version } })).json.error.code).toBe('invalid_request');

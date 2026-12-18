@@ -18,6 +18,14 @@ export interface WipLimit {
   ativo: number;
 }
 
+/** Quanto do histórico de eventos o diário do harness mantém. Vale o que vencer primeiro. */
+export interface JournalRetention {
+  maxEvents: number;
+  maxDays: number;
+}
+
+export const DEFAULT_JOURNAL_RETENTION: Readonly<JournalRetention> = { maxEvents: 10_000, maxDays: 90 };
+
 export interface UserConfig {
   rootDir: string;
   onboardingDone: boolean;
@@ -28,10 +36,12 @@ export interface UserConfig {
   terminal: TerminalKind;
   openAtLogin: boolean;
   pricing: Record<string, ModelPrice>;
+  journalRetention: JournalRetention;
 }
 
-export type UserConfigPatch = Partial<Omit<UserConfig, 'wipLimit'>> & {
+export type UserConfigPatch = Partial<Omit<UserConfig, 'wipLimit' | 'journalRetention'>> & {
   wipLimit?: Partial<WipLimit>;
+  journalRetention?: Partial<JournalRetention>;
 };
 
 export const DEFAULT_WIP_LIMIT: Readonly<WipLimit> = { foco: 2, ativo: 3 };
@@ -53,6 +63,7 @@ export function defaultUserConfig(): UserConfig {
     terminal: 'wt',
     openAtLogin: false,
     pricing: {},
+    journalRetention: { ...DEFAULT_JOURNAL_RETENTION },
   };
 }
 
@@ -81,6 +92,10 @@ function isValidWipValue(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1;
 }
 
+function isBoundedInteger(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
 /** Normaliza um objeto arbitrário para `UserConfig`, aplicando fallback seguro por campo. */
 export function normalizeUserConfig(raw: unknown): UserConfig {
   const config = defaultUserConfig();
@@ -102,6 +117,12 @@ export function normalizeUserConfig(raw: unknown): UserConfig {
         config.pricing[model] = { input: price.input as number, output: price.output as number, cacheRead: price.cacheRead as number, cacheCreation: price.cacheCreation as number };
       }
     }
+  }
+
+  if (data.journalRetention && typeof data.journalRetention === 'object' && !Array.isArray(data.journalRetention)) {
+    const retention = data.journalRetention as Record<string, unknown>;
+    if (isBoundedInteger(retention.maxEvents, 500, 1_000_000)) config.journalRetention.maxEvents = retention.maxEvents;
+    if (isBoundedInteger(retention.maxDays, 1, 3650)) config.journalRetention.maxDays = retention.maxDays;
   }
 
   if (data.wipLimit && typeof data.wipLimit === 'object' && !Array.isArray(data.wipLimit)) {
@@ -150,6 +171,10 @@ export function updateUserConfig(patch: UserConfigPatch, configDir?: string, env
     wipLimit: {
       ...current.wipLimit,
       ...(patch.wipLimit ?? {}),
+    },
+    journalRetention: {
+      ...current.journalRetention,
+      ...(patch.journalRetention ?? {}),
     },
   };
   return writeUserConfig(merged, configDir, env);

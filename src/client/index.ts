@@ -3,17 +3,20 @@
 // contrato executável de `src/harness/contracts.ts`.
 import {
   API_BASE, PROTOCOL, PROTOCOL_HEADER, REPLAYED_HEADER, REQUEST_ID_HEADER,
-  type AttemptPreview, type AttemptSummary, type Meta, type ProjectPage, type WorkDetail, type WorkPage, type WorkRef,
-  attemptPreviewResponse, attemptResponse, errorResponse, formatVersion, metaResponse, negotiate, parseVersion,
-  projectPage, workPage, workResponse,
+  type AttemptPreview, type AttemptRecord, type AttemptSummary, type EventsResponse, type Meta, type ProjectPage,
+  type SnapshotPage, type WorkDetail, type WorkPage, type WorkRef,
+  attemptPreviewResponse, attemptResponse, errorResponse, eventsResponse, formatVersion, metaResponse, negotiate,
+  parseVersion, projectPage, snapshotPage, workPage, workResponse,
 } from '../harness/contracts';
+import type { Mirror } from '../harness/events';
 import { type Issue, type Schema, parse } from './schema';
 
 export type {
-  AttemptPreview, AttemptSummary, ErrorCode, Meta, ProjectPage, ProjectSummary, Version, WorkDetail, WorkPage, WorkRef,
-  WorkSummary,
+  AttemptPreview, AttemptRecord, AttemptSummary, ErrorCode, EventEnvelope, EventsResponse, Meta, ProjectPage, ProjectSummary,
+  SnapshotPage, Version, WorkDetail, WorkPage, WorkRef, WorkSummary,
 } from '../harness/contracts';
 export { ACTIONS, ATTEMPT_STATES, CAPABILITIES, PROTOCOL, formatVersion, negotiate } from '../harness/contracts';
+export { type Mirror, applyEvent, createMirror, replay } from '../harness/events';
 
 export interface HttpRequest {
   method: 'GET' | 'POST';
@@ -217,6 +220,65 @@ export function createClient(options: ClientOptions) {
       return (await call('GET', path, attemptResponse)).value.attempt;
     },
 
+    /**
+     * Uma página de tentativas e o cursor de eventos do instante da leitura (`asOf`). Para um espelho completo use
+     * `sync`, que percorre as páginas e retoma por cursor.
+     */
+    async snapshot(params: Query = {}): Promise<SnapshotPage> {
+      return (await call('GET', `${API_BASE}/snapshot${query(params)}`, snapshotPage)).value;
+    },
+
+    /** Eventos depois de `after`. `cursor_expired` (ApiError) pede um novo snapshot; `sync` já faz isso. */
+    async events(params: { after?: string; limit?: number } = {}): Promise<EventsResponse> {
+      const search = Object.entries(params)
+        .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
+        .map(([key, value]) => `${seg(key)}=${seg(String(value))}`);
+      return (await call('GET', `${API_BASE}/events${search.length ? `?${search.join('&')}` : ''}`, eventsResponse)).value;
+    },
+
+    /**
+     * Põe o espelho em dia: sem cursor, ou com o espelho defasado, recomeça pelo snapshot; depois lê os eventos até o fim.
+     * Cursor vencido (o diário já não retém o que falta) também recomeça pelo snapshot. Nunca repete um comando.
+     */
+    async sync(mirror: Mirror, options: { limit?: number } = {}): Promise<{ resnapshot: boolean; applied: number }> {
+      const limit = options.limit ?? 100;
+      let resnapshot = false;
+      let applied = 0;
+      const reload = async () => {
+        const items: AttemptRecord[] = [];
+        let asOf: string | undefined;
+        let cursor: string | undefined;
+        do {
+          const page = await this.snapshot({ cursor, limit });
+          asOf ??= page.asOf;
+          items.push(...page.items);
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor !== undefined);
+        mirror.reset(items, asOf!);
+        resnapshot = true;
+      };
+      let reloads = 0;
+      if (mirror.cursor === null || mirror.stale) await reload();
+      for (;;) {
+        let page: EventsResponse;
+        try {
+          page = await this.events({ after: mirror.cursor!, limit });
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.code !== 'cursor_expired' || reloads >= 2) throw error;
+          reloads += 1;
+          await reload();
+          continue;
+        }
+        applied += mirror.apply(page.items, page.cursor);
+        if (mirror.stale) {
+          if (reloads >= 2) throw new ClientError('invalid_response', 'O host entregou eventos que não se encaixam no snapshot.');
+          reloads += 1;
+          await reload();
+          continue;
+        }
+        if (!page.hasMore) return { resnapshot, applied };
+      }
+    },
     /** Percorre todas as páginas de uma lista. */
     async *pages<T>(fetchPage: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>): AsyncGenerator<T> {
       let cursor: string | undefined;

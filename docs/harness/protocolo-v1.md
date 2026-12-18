@@ -2,7 +2,7 @@
 
 O protocolo v1 é o contrato entre o host (o computador que guarda os projetos) e qualquer cliente: o painel, a CLI, o desktop e, depois, o celular e o MCP. Ele existe para que todos peçam a mesma operação sem conhecer pastas, comandos ou segredos do computador. Os esquemas executáveis ficam em `src/harness/contracts.ts`, a política em `src/harness/policy.ts`, a identidade em `src/harness/identity.ts`, o serviço em `src/harness/service.ts` e o cliente portátil em `src/client/`.
 
-Esta é a primeira versão. O que ela ainda não faz está em [Limites desta versão](#limites-desta-versão).
+A versão atual é a **1.1** (1.0 mais o diário durável, o snapshot e os eventos; um cliente 1.0 continua funcionando). O que ela ainda não faz está em [Limites desta versão](#limites-desta-versão). O armazenamento está em [diario.md](diario.md).
 
 ## Versão e negociação
 
@@ -12,7 +12,7 @@ Esta é a primeira versão. O que ela ainda não faz está em [Limites desta ver
 - Se o `minor` do cliente é menor que `minClientMinor` do host, o cliente é antigo demais e deve se atualizar. Fora isso, o cliente usa o menor `minor` entre os dois.
 - `GET /api/v1` devolve a meta: `protocol`, `host.id`, `server`, `capabilities` e o `actor` que o host reconheceu. O cliente confere uma capacidade antes de usá-la (`client.requires('attempts.start')`) em vez de supor que o host tem a mesma versão.
 
-Capacidades da versão 1.0: `projects.list`, `work.list`, `work.read`, `attempts.preview`, `attempts.start`, `attempts.read`, `commands.idempotency`, `commands.expected-revision`.
+Capacidades da versão 1.0: `projects.list`, `work.list`, `work.read`, `attempts.preview`, `attempts.start`, `attempts.read`, `commands.idempotency`, `commands.expected-revision`. A 1.1 acrescenta `attempts.snapshot` e `events.read`. `minClientMinor` continua 0: nada que um cliente 1.0 usa mudou.
 
 ### Como o contrato evolui
 
@@ -25,7 +25,7 @@ Capacidades da versão 1.0: `projects.list`, `work.list`, `work.read`, `attempts
 | Campo novo num comando | `minor`, negociado | O host recusa o campo desconhecido; o cliente só o envia depois de conferir a capacidade. |
 | Remover ou mudar o sentido de algo | `major` | Recebe `426` e para. |
 
-As fixtures de `tests/fixtures/harness/protocol-1.0/` congelam o que um host 1.0 envia. Toda versão futura precisa continuar lendo essas fixtures, e os testes comparam as respostas reais com elas: um campo novo que aparece sem atualizar a fixture e a versão derruba o teste.
+As fixtures de `tests/fixtures/harness/protocol-1.0/` congelam o que um host 1.0 envia, e as de `protocol-1.1/` o que a 1.1 acrescentou (snapshot, página de eventos e `cursor_expired`). Toda versão futura precisa continuar lendo essas fixtures, e os testes comparam as respostas reais com elas: um campo novo que aparece sem atualizar a fixture e a versão derruba o teste.
 
 ## Identificação
 
@@ -39,7 +39,7 @@ Cada fato do protocolo diz onde aconteceu com identificadores opacos. Nenhum é 
 | `attemptId` | UUID | Uma tentativa de delegar uma tarefa a um executor. |
 | `session` | `ses_` + 32 hex | Referência opaca da sessão do executor. O id real do executor não sai do host. |
 | `interactionId` | `int_` + 32 hex | Reservado para as perguntas ao vivo (f6). |
-| `eventId` | `evt_` + 32 hex | Reservado para o diário de eventos (f3). |
+| `eventId` | `evt_` + 32 hex | Um por evento do diário. |
 | `requestId` | 8 a 128 caracteres | Rastreia um envio. Vai no cabeçalho `x-request-id` ou em `meta.requestId`. |
 
 ### Como o host identifica um projeto
@@ -111,6 +111,8 @@ Todas as respostas são JSON, trazem `x-request-id` e `x-builderdev-protocol`, e
 | `GET /api/v1/projects/{p}/work/tasks/{t}/attempt-preview` | `attempt.preview` | Contexto integral, commit de partida, destino e `confirmation`. |
 | `POST /api/v1/projects/{p}/work/tasks/{t}/attempts` | `attempt.start` | `201` com a tentativa. Exige `application/json` de até 8 KiB. |
 | `GET /api/v1/projects/{p}/work/tasks/{t}/attempts/{a}` | `attempt.read` | Estado atual da tentativa, com resultado e aviso filtrados. |
+| `GET /api/v1/snapshot?limit&cursor` | `attempt.read` | **1.1.** Página das tentativas visíveis ao ator, com `asOf`: o cursor de eventos do mesmo instante. |
+| `GET /api/v1/events?after&limit` | `attempt.read` | **1.1.** Eventos do diário depois do cursor, em ordem. |
 
 As rotas anteriores do painel (`/api/projects`, `/api/tasks/…` e as demais) continuam como estavam e seguem a mesma política.
 
@@ -146,6 +148,7 @@ Listas devolvem `{ items, nextCursor }`. `limit` vai de 1 a 100 (padrão 50). O 
 | `attempt_indeterminate` | 409 | Envio sem confirmação do executor. |
 | `payload_too_large` | 413 | Comando acima de 8 KiB. |
 | `idempotency_mismatch` | 422 | Chave repetida com outro conteúdo. |
+| `cursor_expired` | 410 | **1.1.** O cursor de eventos é de outro host, está à frente do diário ou ficou fora do que a retenção manteve. Recomece pelo snapshot. |
 | `protocol_incompatible` | 426 | `major` diferente ou cliente antigo demais. |
 | `internal` / `unavailable` | 500 / 503 | Falha do host; só estes são `retryable`. |
 
@@ -153,7 +156,27 @@ A mensagem de erro, o resultado do agente e os avisos passam por um filtro de sa
 
 ## Eventos
 
-O envelope de evento (`eventEnvelope`) já está fixado: `id`, `seq` (sequência do host, sem lacunas, cursor de retomada), `at`, `type`, `scope` (host, projeto, trabalho, tentativa, sessão, interação), `version` da entidade, `correlationId` e `data` reduzido a escalares curtos (texto de conversa e caminhos ficam fora). Os tipos reservados são `attempt.requested`, `attempt.accepted`, `attempt.state_changed`, `attempt.indeterminate` e `work.changed`. Nenhum endpoint emite eventos na f2: o diário durável chega na f3 e a conversa ao vivo na f6.
+O envelope de evento (`eventEnvelope`): `id`, `seq` (sequência do host, sem lacunas), `at` (UTC), `type`, `scope` (host, projeto, trabalho, tentativa, sessão, interação), `version` da entidade, `correlationId` e `data` reduzido a escalares curtos (texto de conversa, resultado do agente e caminhos ficam fora; cada tipo só aceita os campos do seu catálogo). O diário durável (f3) emite `attempt.requested`, `attempt.accepted`, `attempt.state_changed`, `attempt.indeterminate`, `attempt.reconciled`, `attempt.delivered` e `attempt.imported`. `work.changed` segue reservado e a conversa ao vivo chega na f6.
+
+## Diário, snapshot e eventos
+
+A tentativa e o comando que a pediu são gravados no diário **antes** de qualquer efeito externo (ver [diario.md](diario.md)). Quem lê usa dois endpoints:
+
+1. **Snapshot** (`GET /api/v1/snapshot`): as tentativas em páginas por identificador. Cada tentativa traz `state`, `version`, `session.ref` (referência opaca), `outcome`, `delivered` (a entrega é um fato separado do resultado técnico), `imported` e as datas. A resposta traz `asOf`, o cursor de eventos no instante da leitura da primeira página.
+2. **Eventos** (`GET /api/v1/events?after=<cursor>`): tudo o que aconteceu depois do cursor, em ordem, com `cursor` (onde retomar) e `hasMore`.
+
+O cursor (`e1_<host>_<seq>`) é opaco para o cliente e só vale para o host que o emitiu. Regras:
+
+- **Aplicar eventos é idempotente.** Cada evento leva a `version` da tentativa. O cliente aplica um evento só se ele for o seguinte (`versão conhecida + 1`); repetido é ignorado e uma lacuna significa que o espelho está defasado e deve recomeçar pelo snapshot. `createMirror`/`client.sync` fazem isso.
+- **A sequência pode saltar para o cliente.** `seq` é do host inteiro; os eventos de projetos aos quais o ator não tem acesso não aparecem. Sem nada visível a ler, o `cursor` devolvido é o fim do diário.
+- **Cursor vencido é `410 cursor_expired`.** Acontece quando o cursor é de outro host (perfil recriado), está à frente do diário ou ficou para trás do que a retenção manteve. O cliente recomeça pelo snapshot; nada é reenviado ao executor por causa disso. Cursor malformado é `400 invalid_request`.
+- **Permissões.** Ambos os endpoints exigem `attempt.read` e só mostram projetos que o ator pode ler. Quem não tem acesso a nenhum recebe páginas vazias.
+- O snapshot e os eventos **nunca** mostram o identificador real da sessão do executor, caminhos do computador nem o resultado do agente.
+
+```ts
+const mirror = createMirror();
+await client.sync(mirror);   // snapshot na primeira vez (ou se o cursor venceu), depois só os eventos novos
+```
 
 ## Cliente portátil
 
@@ -178,7 +201,8 @@ Erros do host chegam como `ApiError` (`code`, `status`, `requestId`, `retryable`
 
 ## Limites desta versão
 
-- A tabela de idempotência fica na memória do host (até 512 chaves por 24 horas) e some quando o processo reinicia. A f3 a troca pelo diário durável. Depois de um reinício, uma chave repetida cai na regra "já há uma tentativa" em vez de repetir a resposta.
+- A idempotência é durável (diário SQLite) e vale por 24 horas por chave; depois a chave é esquecida, mas a regra "uma tentativa por tarefa" continua valendo.
+- Os eventos são lidos por consulta (`events`), sem transmissão ao vivo. A conversa ao vivo e as perguntas chegam na f6.
 - Fases são somente leitura na API. Aprovar e rejeitar continuam pela CLI e pelo painel.
 - Só clones Git com diretório `.git` próprio recebem `projectId`.
 - A API só inicia a tentativa de uma tarefa de agente já elegível pelo piloto (f1). Entrega e reconciliação continuam na CLI.
@@ -191,6 +215,7 @@ Erros do host chegam como `ApiError` (`code`, `status`, `requestId`, `retryable`
 npm run typecheck
 npm run build
 npm test -- tests/harness/contracts.test.ts
+npm test -- tests/harness/journal.test.ts
 ```
 
 A suíte sobe o painel em loopback com um executor simulado e cobre: o mesmo cenário pela CLI e pelo HTTP (inclusive tarefas homônimas em dois projetos), versão anterior, campo novo, cliente incompatível, ator sem acesso, revisão vencida, repetição idempotente, envio concorrente e envio indeterminado, além do empacotamento do cliente para uma plataforma neutra e da compilação sem tipos de Node.

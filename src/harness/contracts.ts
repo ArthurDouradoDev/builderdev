@@ -35,7 +35,7 @@ export interface PilotRunner {
  * `major` só muda com quebra de contrato e vai na URL (`/api/v1`). `minor` só cresce com acréscimos: comandos, campos e
  * valores novos. `minClientMinor` é o cliente mais antigo que o host ainda atende.
  */
-export const PROTOCOL = { major: 1, minor: 0, minClientMinor: 0 } as const;
+export const PROTOCOL = { major: 1, minor: 1, minClientMinor: 0 } as const;
 export const API_BASE = '/api/v1';
 export const PROTOCOL_HEADER = 'x-builderdev-protocol';
 export const REQUEST_ID_HEADER = 'x-request-id';
@@ -148,6 +148,8 @@ export const ERROR_STATUS = {
   precondition_failed: 409,
   attempt_indeterminate: 409,
   payload_too_large: 413,
+  /** O cursor ficou fora do que o diário guarda, ou é de outro host. O cliente recomeça pelo snapshot. */
+  cursor_expired: 410,
   idempotency_mismatch: 422,
   unsupported: 422,
   protocol_incompatible: 426,
@@ -195,6 +197,8 @@ export const CAPABILITIES = [
   'attempts.read',
   'commands.idempotency',
   'commands.expected-revision',
+  'attempts.snapshot',
+  'events.read',
 ] as const;
 
 export const metaResponse = obj({
@@ -244,6 +248,30 @@ export const attemptSummary = obj({
 });
 export type AttemptSummary = Infer<typeof attemptSummary>;
 export const attemptResponse = obj({ attempt: attemptSummary });
+
+/** Resultado técnico do executor. A entrega registrada pela pessoa é outro campo (`delivered`) e nunca o implica. */
+export const OUTCOME_CODES = ['encerrada', 'falha', 'cancelada'] as const;
+
+/**
+ * A tentativa como o diário a guarda. É o que `snapshot` devolve e o que a redução de eventos (`events.ts`) reconstrói:
+ * os dois têm de coincidir campo a campo. Sem texto de resultado, sem caminho e sem id do executor (só a referência).
+ */
+export const attemptRecord = obj({
+  id: attemptId,
+  projectId,
+  work: workRef,
+  state: oneOf(ATTEMPT_STATES, { fallback: 'desconhecido' }),
+  /** Cresce a cada evento da tentativa. Evento com versão que não é a seguinte nunca é aplicado. */
+  version: int({ min: 1, max: Number.MAX_SAFE_INTEGER }),
+  session: nullable(obj({ ref: sessionRef })),
+  outcome: nullable(obj({ code: oneOf([...OUTCOME_CODES, 'desconhecido'] as const, { fallback: 'desconhecido' }), at: iso() })),
+  delivered: bool(),
+  /** Veio do arquivo local do piloto (f1), importado uma única vez. */
+  imported: bool(),
+  createdAt: iso(),
+  updatedAt: iso(),
+});
+export type AttemptRecord = Infer<typeof attemptRecord>;
 
 export const delegation = obj({
   /** Elegível pela regra do host. A prévia ainda confere clone, executor e perfil antes de qualquer envio. */
@@ -315,7 +343,7 @@ export const pageQuery = obj({ limit: opt(int({ min: 1, max: MAX_PAGE_SIZE })), 
 export const workQuery = obj({ limit: opt(int({ min: 1, max: MAX_PAGE_SIZE })), cursor: opt(cursor), kind: opt(workKind) });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Eventos. O diário durável (f3) e a conversa ao vivo (f6) emitem estes envelopes; a f2 só fixa o formato.
+// Eventos. O diário durável (f3) emite estes envelopes e a conversa ao vivo (f6) acrescentará os dela.
 // ---------------------------------------------------------------------------------------------------------------
 
 export const EVENT_TYPES = [
@@ -323,6 +351,9 @@ export const EVENT_TYPES = [
   'attempt.accepted',
   'attempt.state_changed',
   'attempt.indeterminate',
+  'attempt.reconciled',
+  'attempt.delivered',
+  'attempt.imported',
   'work.changed',
 ] as const;
 
@@ -342,3 +373,33 @@ export const eventEnvelope = obj({
   }),
 });
 export type EventEnvelope = Infer<typeof eventEnvelope>;
+
+/**
+ * Consulta de eventos. `after` é o cursor devolvido pela resposta anterior (ou por `snapshot`). Sem ele a leitura
+ * começa no primeiro evento que o diário ainda retém.
+ */
+export const eventsQuery = obj({ after: opt(cursor), limit: opt(int({ min: 1, max: MAX_PAGE_SIZE })) });
+
+export const eventsResponse = obj({
+  items: arr(eventEnvelope, { max: MAX_PAGE_SIZE }),
+  /**
+   * Onde retomar: o último evento devolvido, ou o fim do diário quando nada novo é visível a este ator. Sempre presente,
+   * porque a sequência é do host inteiro e os eventos de projetos sem acesso não aparecem (a sequência pode saltar).
+   */
+  cursor,
+  /** Há mais eventos já gravados além desta página. */
+  hasMore: bool(),
+});
+export type EventsResponse = Infer<typeof eventsResponse>;
+
+/**
+ * Tentativas visíveis ao ator. `asOf` é o cursor de eventos no instante da leitura desta página, dentro da mesma
+ * transação. Quem pagina usa o `asOf` da primeira página: eventos já refletidos nas páginas seguintes são descartados
+ * pela versão da tentativa, então repeti-los é inofensivo.
+ */
+export const snapshotPage = obj({
+  asOf: cursor,
+  items: arr(attemptRecord, { max: MAX_PAGE_SIZE }),
+  nextCursor: nullable(cursor),
+});
+export type SnapshotPage = Infer<typeof snapshotPage>;

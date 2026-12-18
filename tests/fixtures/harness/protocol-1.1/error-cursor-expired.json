@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "cursor_expired",
+    "message": "O cursor ficou fora do que o diário retém. Recomece pelo snapshot.",
+    "requestId": "req-0000000004",
+    "retryable": false
+  }
+}

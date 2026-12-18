@@ -81,7 +81,7 @@ Confira no Quadro que a tarefa aparece em **Aguardando validação**, com resumo
 
 Se o envio perder a resposta, rode `builderdev pilot status <slug>` e procure pelo título indicado no mesmo perfil T3. Use `builderdev pilot reconcile <slug>` para recuperar o vínculo. A CLI exige um único título correspondente, o projeto configurado e a mensagem original da primeira execução. Se esses dados estiverem ausentes ou divergirem, confira manualmente a sessão e preserve o perfil para investigação. Reexecutar `pilot start` para a mesma tarefa e clone permanece bloqueado. O timeout encerra a CLI local, enquanto o turno aceito pode seguir no servidor.
 
-O diretório privado `harness-pilot/` dentro de `BUILDERDEV_CONFIG_DIR` guarda o identificador e as impressões digitais da intenção, o vínculo da sessão e o identificador da entrega. A prévia e a resposta aparecem no terminal. O Markdown da tarefa guarda o resumo e a evidência informados pela pessoa. Use o mesmo perfil e caminho do clone até reconciliar a tentativa.
+Desde a F3, a tentativa fica no diário durável (`harness/journal.sqlite` dentro do perfil; veja [diario.md](diario.md)): a intenção é gravada **antes** do envio, o vínculo da sessão e a entrega têm campos próprios, e um envio sem confirmação aparece como `indeterminada` mesmo depois de fechar e reabrir o aplicativo. Os registros da F1 em `harness-pilot/` são importados uma única vez e **permanecem no disco**; não os apague até conferir `builderdev pilot status <slug>`. Um registro ilegível bloqueia a tarefa em vez de liberá-la. A prévia e a resposta aparecem no terminal. O Markdown da tarefa guarda o resumo e a evidência informados pela pessoa. Use o mesmo perfil e caminho do clone até reconciliar a tentativa.
 
 ## Matriz de homologação
 

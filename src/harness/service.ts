@@ -9,17 +9,19 @@ import { planStatusSafe, readPlanLog } from '../plan/status';
 import { readState } from '../state';
 import { clip, cleanText } from '../client/schema';
 import { findTask, listTasks } from '../tasks/store';
-import { resolveConfigDir } from '../user-config';
+import { readUserConfig, resolveConfigDir } from '../user-config';
 import {
   CAPABILITIES, DEFAULT_PAGE_SIZE, ERROR_STATUS, PROTOCOL, RETRYABLE_ERRORS,
   type Action, type AttemptPreview, type AttemptState, type AttemptSummary, type ErrorCode, type ErrorResponse,
-  type Meta, type ProjectSummary, type StartAttemptCommand, type WorkDetail, type WorkRef,
-  type WorkSummary,
+  type EventsResponse, type Meta, type ProjectSummary, type SnapshotPage, type StartAttemptCommand, type WorkDetail,
+  type WorkRef, type WorkSummary,
 } from './contracts';
+import { decodeEventCursor, encodeEventCursor } from './events';
 import { createIdentityRegistry, type ProjectIdentity } from './identity';
 import { type Actor, allowedActions, authorize, redactPaths } from './policy';
 import { createPilot } from './pilot';
 import { T3_VERSION } from './runners/t3';
+import { type Journal, JournalError, type JournalErrorCode, commandKey, sessionRefOf, toRecord, withJournal } from './store';
 
 /** Falha de negócio com código do contrato. O transporte a converte em resposta; o serviço nunca fala HTTP. */
 export class ServiceError extends Error {
@@ -85,20 +87,33 @@ interface Project {
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const TASK_ACTIONS: readonly Action[] = ['work.read', 'attempt.preview', 'attempt.read', 'attempt.start', 'task.write', 'task.decide'];
 const PHASE_ACTIONS: readonly Action[] = ['work.read', 'plan.decide'];
-const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
-const IDEMPOTENCY_MAX = 512;
 const TASK_STATES_THAT_DELEGATE = ['pronto', 'em-andamento'];
+const INDETERMINATE_MESSAGE = 'O envio terminou sem confirmação do executor. Reconcilie a tentativa antes de qualquer reenvio.';
+
+/** Como cada falha do diário aparece para o cliente. As que não são de ocupação não melhoram ao repetir. */
+const JOURNAL_ERRORS: Readonly<Record<JournalErrorCode, ErrorCode>> = {
+  busy: 'unavailable',
+  cursor_expired: 'cursor_expired',
+  idempotency_mismatch: 'idempotency_mismatch',
+  not_found: 'not_found',
+  work_locked: 'conflict',
+  invalid_transition: 'conflict',
+  divergent_session: 'conflict',
+  delivery_conflict: 'conflict',
+  unsupported_runtime: 'precondition_failed',
+  corrupt: 'precondition_failed',
+  newer_schema: 'precondition_failed',
+  foreign_database: 'precondition_failed',
+  host_mismatch: 'precondition_failed',
+  migration_failed: 'precondition_failed',
+  legacy_unreadable: 'precondition_failed',
+};
 
 export function createHarnessService(deps: ServiceDeps) {
   const now = () => (deps.now ?? (() => new Date()))();
   const identities = createIdentityRegistry({ configDir: deps.configDir, env: deps.env });
   const secret = deps.secret ?? randomBytes(32);
-  const stored = new Map<string, { digest: string; at: number; outcome: StoredOutcome }>();
   const tails = new Map<string, Promise<unknown>>();
-
-  type StoredOutcome =
-    | { kind: 'ok'; status: number; body: unknown }
-    | { kind: 'error'; code: ErrorCode; message: string; details?: ErrorResponse['error']['details'] };
 
   // --- apoio ------------------------------------------------------------------------------------------------------
 
@@ -132,6 +147,34 @@ export function createHarnessService(deps: ServiceDeps) {
   }
 
   const notFound = (what: string) => new ServiceError('not_found', `${what} não encontrado.`);
+
+  // --- diário -----------------------------------------------------------------------------------------------------
+
+  function journalError(error: unknown): unknown {
+    if (!(error instanceof JournalError)) return error;
+    const code = JOURNAL_ERRORS[error.code];
+    return new ServiceError(code, safeText(error.message, 600) || 'O diário não pôde continuar.', code === 'precondition_failed' ? { reason: `journal_${error.code}` } : undefined);
+  }
+
+  /** Abre o diário do perfil, executa e fecha. Falhas do diário viram erros do contrato. */
+  function store<T>(fn: (journal: Journal) => T): T {
+    try {
+      return withJournal({
+        file: join(resolveConfigDir(deps.configDir, deps.env), 'harness', 'journal.sqlite'),
+        hostId: identities.hostId(),
+        now,
+        retention: readUserConfig(deps.configDir, deps.env).journalRetention,
+      }, fn);
+    } catch (error) {
+      throw journalError(error);
+    }
+  }
+
+  /** Projetos cujas tentativas o ator pode ler. `null` quando o escopo local implícito vale para todos. */
+  function readableProjects(actor: Actor): string[] | null {
+    if (!actor.grants) return authorize(actor, 'attempt.read').allowed ? null : [];
+    return Object.keys(actor.grants).filter((id) => authorize(actor, 'attempt.read', { projectId: id }).allowed);
+  }
 
   function encodeCursor(key: string, tag: string): string {
     return Buffer.from(JSON.stringify({ v: 1, f: tag, k: key }), 'utf8').toString('base64url');
@@ -239,8 +282,8 @@ export function createHarnessService(deps: ServiceDeps) {
     };
   }
 
-  function pilotFor(path: string, taskId: string) {
-    return createPilot(taskId, { cwd: path, configDir: deps.configDir, runner: deps.runner });
+  function pilotFor(path: string, taskId: string, projectId?: string) {
+    return createPilot(taskId, { cwd: path, configDir: deps.configDir, runner: deps.runner, now, projectId });
   }
 
   function delegationOf(actor: Actor, proj: Project, task: ReturnType<typeof findTask>): Pick<WorkDetail, 'delegation' | 'attempt'> {
@@ -248,7 +291,7 @@ export function createHarnessService(deps: ServiceDeps) {
     if (task.plan || task.owner !== 'agente' || !TASK_STATES_THAT_DELEGATE.includes(task.status)) return blocked('not_eligible');
     let pilot: ReturnType<typeof pilotFor>;
     try {
-      pilot = pilotFor(proj.path, task.id);
+      pilot = pilotFor(proj.path, task.id, proj.id);
     } catch {
       return blocked('harness_disabled');
     }
@@ -276,14 +319,11 @@ export function createHarnessService(deps: ServiceDeps) {
 
   function mapPilotError(error: unknown, roots: string[] = [], reason?: string): ServiceError {
     if (error instanceof ServiceError) return error;
+    if (error instanceof JournalError) return journalError(error) as ServiceError;
     if (error instanceof ProjectError) {
       return new ServiceError('precondition_failed', safeText(error.message, 600, roots) || 'A operação não pôde continuar.', reason ? { reason } : undefined);
     }
     return new ServiceError('internal', 'Erro interno ao falar com o executor.');
-  }
-
-  function sessionRefOf(thread: string, run: string): string {
-    return `ses_${sha256(`${thread}\u0000${run}`).slice(0, 32)}`;
   }
 
   function confirmationFor(proj: Project, taskId: string, revision: string, preview: ReturnType<ReturnType<typeof pilotFor>['preview']>): string {
@@ -295,7 +335,7 @@ export function createHarnessService(deps: ServiceDeps) {
   function previewOf(proj: Project, task: ReturnType<typeof findTask>) {
     let pilot: ReturnType<typeof pilotFor>;
     try {
-      pilot = pilotFor(proj.path, task.id);
+      pilot = pilotFor(proj.path, task.id, proj.id);
     } catch (error) {
       throw mapPilotError(error, [proj.path], 'harness_disabled');
     }
@@ -312,26 +352,33 @@ export function createHarnessService(deps: ServiceDeps) {
     return { pilot, preview, revision, confirmation: confirmationFor(proj, task.id, revision, preview) };
   }
 
-  function lookupStored(key: string, digest: string): Outcome<unknown> | null {
-    const entry = stored.get(key);
-    if (!entry) return null;
-    if (now().getTime() - entry.at > IDEMPOTENCY_TTL_MS) {
-      stored.delete(key);
-      return null;
+  /** Resposta de um comando já gravado, ou `null` se a chave é nova. Nunca dispara um segundo envio. */
+  function replayOf(key: string, digest: string, held = false): Outcome<{ attempt: AttemptSummary }> | null {
+    const found = store((journal) => journal.lookupCommand(key, digest));
+    if (!found) return null;
+    const { command, attempt } = found;
+    if (command.outcome === 'indeterminate') {
+      throw new ServiceError('attempt_indeterminate', INDETERMINATE_MESSAGE, { attemptId: attempt.id }, true);
     }
-    if (entry.digest !== digest) {
-      throw new ServiceError('idempotency_mismatch', 'A chave idempotente já foi usada com outro conteúdo.');
+    // Envio em voo neste processo: quem chega antes da trava espera a vez e então recebe o resultado gravado.
+    if (command.outcome === 'pending' && !held) return null;
+    if (command.outcome === 'pending' || !attempt.session || attempt.work.kind !== 'task') {
+      throw new ServiceError('unavailable', 'O envio desta chave ainda está em andamento. Repita em instantes.', undefined, true);
     }
-    const { outcome } = entry;
-    if (outcome.kind === 'error') throw new ServiceError(outcome.code, outcome.message, outcome.details, true);
-    return { status: outcome.status, body: outcome.body, replayed: true };
+    return {
+      status: 201,
+      replayed: true,
+      body: {
+        attempt: {
+          id: attempt.id,
+          work: attempt.work,
+          state: 'iniciando',
+          session: { ref: sessionRefOf(attempt.session) },
+          observedAt: command.outcomeAt ?? attempt.updatedAt,
+        },
+      },
+    };
   }
-
-  function remember(key: string, digest: string, outcome: StoredOutcome): void {
-    if (stored.size >= IDEMPOTENCY_MAX) stored.delete(stored.keys().next().value!);
-    stored.set(key, { digest, at: now().getTime(), outcome });
-  }
-
   // --- interface --------------------------------------------------------------------------------------------------
 
   return {
@@ -434,14 +481,14 @@ export function createHarnessService(deps: ServiceDeps) {
       const proj = project(actor, projectId);
       need(actor, 'attempt.start', proj.id);
       loadTask(proj, taskId);
-      const key = [actor.id, proj.id, 'attempt.start', command.meta.idempotencyKey].join('\u0000');
+      const key = commandKey(actor.id, proj.id, 'attempt.start', command.meta.idempotencyKey);
       const digest = sha256(JSON.stringify([proj.id, taskId, command.meta.expectedRevision ?? null, command.confirmation]));
-      const replay = lookupStored(key, digest);
-      if (replay) return replay as Outcome<{ attempt: AttemptSummary }>;
+      const replay = replayOf(key, digest);
+      if (replay) return replay;
 
       return withLock(`${proj.id}\u0000${taskId}`, async () => {
-        const concurrent = lookupStored(key, digest);
-        if (concurrent) return concurrent as Outcome<{ attempt: AttemptSummary }>;
+        const concurrent = replayOf(key, digest, true);
+        if (concurrent) return concurrent;
         const task = loadTask(proj, taskId);
         const current = taskRevision(task);
         if (command.meta.expectedRevision !== undefined && command.meta.expectedRevision !== current) {
@@ -457,42 +504,68 @@ export function createHarnessService(deps: ServiceDeps) {
           throw new ServiceError('conflict', 'O destino ou o contexto mudou depois da prévia. Confira a nova prévia.', { reason: 'preview_changed' });
         }
         try {
-          const started = await pilot.start(preview);
+          // O comando e a intenção entram no diário antes do executor ser chamado, na mesma transação.
+          const started = await pilot.start(preview, { key, digest, requestId: command.meta.requestId });
           const body = {
             attempt: {
               id: started.id,
               work: { kind: 'task' as const, taskId: task.id },
               state: 'iniciando' as const,
-              session: { ref: sessionRefOf(started.session.threadId, started.session.runId) },
-              observedAt: now().toISOString(),
+              session: { ref: sessionRefOf(started.session) },
+              observedAt: started.at,
             },
           };
-          remember(key, digest, { kind: 'ok', status: 201, body });
           return { status: 201, body, replayed: false };
         } catch (error) {
           let linked: { id: string; linked: boolean } | null = null;
           try { linked = pilot.inspect(); } catch { /* sem registro legível */ }
           if (linked && !linked.linked) {
-            const failure = new ServiceError(
-              'attempt_indeterminate',
-              'O envio terminou sem confirmação do executor. Reconcilie a tentativa antes de qualquer reenvio.',
-              { attemptId: linked.id },
-            );
-            remember(key, digest, { kind: 'error', code: failure.code, message: failure.message, details: failure.details });
-            throw failure;
+            // O comando ficou gravado como incerto: repetir a mesma chave devolve este erro, nunca um novo envio.
+            throw new ServiceError('attempt_indeterminate', INDETERMINATE_MESSAGE, { attemptId: linked.id });
           }
           throw mapPilotError(error, [proj.path]);
         }
       });
     },
 
+    /** Tentativas visíveis ao ator, com o cursor de eventos do mesmo instante. Páginas por identificador. */
+    async snapshot(actor: Actor, query: PageQuery): Promise<SnapshotPage> {
+      const projects = readableProjects(actor);
+      const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+      const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, 'snapshot');
+      const page = store((journal) => journal.snapshot({ limit, after, projects }));
+      return {
+        asOf: encodeEventCursor(identities.hostId(), page.head),
+        items: page.items.map(toRecord),
+        nextCursor: page.next === null ? null : encodeCursor(page.next, 'snapshot'),
+      };
+    },
+
+    /** Eventos depois do cursor. Cursor de outro host, vencido ou adiante do diário: `cursor_expired`. */
+    async events(actor: Actor, query: { after?: string; limit?: number }): Promise<EventsResponse> {
+      const projects = readableProjects(actor);
+      const host = identities.hostId();
+      let after: number | undefined;
+      if (query.after !== undefined) {
+        const decoded = decodeEventCursor(query.after);
+        if (!decoded) {
+          throw new ServiceError('invalid_request', 'Cursor inválido.', { issues: [{ path: 'after', message: 'cursor de eventos inválido' }] });
+        }
+        if (decoded.host !== host) {
+          throw new ServiceError('cursor_expired', 'O cursor é de outro host. Recomece pelo snapshot.', { reason: 'other_host' });
+        }
+        after = decoded.seq;
+      }
+      const page = store((journal) => journal.events({ after, limit: query.limit ?? DEFAULT_PAGE_SIZE, projects }));
+      return { items: page.items, cursor: encodeEventCursor(host, page.cursor), hasMore: page.hasMore };
+    },
     async getAttempt(actor: Actor, projectId: string, taskId: string, attemptId: string): Promise<{ attempt: AttemptSummary }> {
       const proj = project(actor, projectId);
       need(actor, 'attempt.read', proj.id);
       const task = loadTask(proj, taskId);
       let pilot: ReturnType<typeof pilotFor>;
       try {
-        pilot = pilotFor(proj.path, task.id);
+        pilot = pilotFor(proj.path, task.id, proj.id);
       } catch (error) {
         throw mapPilotError(error, [proj.path]);
       }
@@ -510,14 +583,14 @@ export function createHarnessService(deps: ServiceDeps) {
         id: status.id,
         work: { kind: 'task', taskId: task.id },
         state,
-        session: 'session' in status && status.session ? { ref: sessionRefOf(status.session.threadId, status.session.runId) } : null,
+        session: 'session' in status && status.session ? { ref: sessionRefOf(status.session) } : null,
         observedAt: now().toISOString(),
       };
       const text = 'result' in status && typeof status.result === 'string' ? status.result : undefined;
       if (status.state === 'consulta-indisponivel') {
         attempt.notice = safeText(text ?? 'A consulta ao executor não respondeu.', 500, [proj.path]);
       } else if (status.state === 'indeterminada') {
-        attempt.notice = 'O envio terminou sem confirmação do executor. Reconcilie a tentativa antes de qualquer reenvio.';
+        attempt.notice = INDETERMINATE_MESSAGE;
       } else if (text) {
         const clipped = clip(cleanText(redactPaths(text, knownRoots([proj.path]))), 8000);
         attempt.result = { text: clipped.text, truncated: clipped.truncated };

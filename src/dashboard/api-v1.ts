@@ -6,8 +6,9 @@ import { type Issue, type Schema, parse } from '../client/schema';
 import {
   API_BASE, PROTOCOL, PROTOCOL_HEADER, REPLAYED_HEADER, REQUEST_ID_HEADER,
   type WorkRef,
-  attemptId, attemptPreviewResponse, attemptResponse, formatVersion, metaResponse, negotiate, pageQuery, parseVersion,
-  phaseId, planId, projectId, projectPage, requestId, startAttemptCommand, taskId, workPage, workQuery, workResponse,
+  attemptId, attemptPreviewResponse, attemptResponse, eventsQuery, eventsResponse, formatVersion, metaResponse, negotiate,
+  pageQuery, parseVersion, phaseId, planId, projectId, projectPage, requestId, snapshotPage, startAttemptCommand, taskId,
+  workPage, workQuery, workResponse,
 } from '../harness/contracts';
 import type { Actor } from '../harness/policy';
 import { ServiceError, type HarnessService } from '../harness/service';
@@ -87,6 +88,24 @@ const routes: Array<{ pattern: RegExp; handlers: Handlers }> = [
   {
     pattern: route(''),
     handlers: { GET: async (_p, { actor, ctx }) => ({ status: 200, body: ctx.service.meta(actor), schema: metaResponse }) },
+  },
+  {
+    pattern: route('/snapshot'),
+    handlers: {
+      GET: async (_p, { actor, ctx, query }) => {
+        const params = checked(pageQuery, queryObject(query, ['limit', 'cursor']), 'Parâmetro');
+        return { status: 200, body: await ctx.service.snapshot(actor, params), schema: snapshotPage };
+      },
+    },
+  },
+  {
+    pattern: route('/events'),
+    handlers: {
+      GET: async (_p, { actor, ctx, query }) => {
+        const params = checked(eventsQuery, queryObject(query, ['limit', 'after']), 'Parâmetro');
+        return { status: 200, body: await ctx.service.events(actor, params), schema: eventsResponse };
+      },
+    },
   },
   {
     pattern: route('/projects'),
