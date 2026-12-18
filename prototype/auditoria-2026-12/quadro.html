@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuilderDev · Estudo do quadro</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.45 "Segoe UI",sans-serif;color:#22221f;background:#f6f5f2;margin:0}main{max-width:1510px;margin:auto;padding:3vw}header,nav,aside,footer,h2,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,h2,footer{justify-content:space-between}h1{font-size:28px;letter-spacing:-1px;margin:6px 0 17px}small,footer,label,summary{font-size:13px;color:#615e56}button,select,input{background:white;color:inherit;font:inherit;font-size:14px;padding:8px 10px;border:1px solid #d6d4cd;border-radius:8px;cursor:pointer}input{cursor:text;width:100%;padding:11px}select{max-width:100%}button[aria-pressed=true],.primary{background:#24241f;color:white;border-color:#24241f}button:hover,select:hover{border-color:#34332e}:focus-visible{outline:3px solid #1863ac;outline-offset:2px}nav{border-top:1px solid #dad8d0;padding:15px 0}aside{background:#ffedda;padding:10px 15px;border-radius:10px;color:#783508}aside button{margin-left:auto}#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(180px,.76fr);gap:16px}h2{font-size:16px;margin:22px 0 12px}h2 span{font:13px monospace;color:#615e56}article,form{padding:14px;border-radius:12px;background:white;margin:0 0 10px;border:1px solid #e3e1d9;box-shadow:0 2px 3px #30200004}article strong{display:block;margin:6px 0 13px;overflow-wrap:anywhere}article select{font-size:13px;padding:4px;background:#f4f3ef;border:0}.agent{color:#315694;background:#edf3ff}form select{padding:3px;margin-bottom:8px}summary{cursor:pointer;padding-top:10px}#msg{margin-left:auto;font-size:13px;color:#296445}dialog{max-width:min(440px,90vw);border:0;border-radius:15px;padding:24px}dialog::backdrop{background:#15141155}section{min-width:0}p{overflow-wrap:anywhere}@media(max-width:900px){#grid{grid-template-columns:1fr 1fr}}@media(max-width:540px){#grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><div><small>BuilderDev　/　Estudo interativo</small><h1>Quadro de tarefas</h1></div><small>Dados fictícios · Recarregue para restaurar</small></header>
+<nav aria-label="Responsável"><b>Responsável</b><button aria-pressed="true">Todos</button><button aria-pressed="false">Você</button><button aria-pressed="false">Agente</button><span id="msg" role="status"></span></nav>
+<aside><b>1 entrega para conferir</b> Atlas · Ajustar contraste do painel <button id="review">Ver entrega →</button></aside>
+<div id="grid"></div>
+<dialog><small>Atlas · Agente · Revisão humana</small><h2>Ajustar contraste do painel</h2><p>Exemplo de entrega. O agente ajustou os textos secundários nos dois temas. Confira a leitura no modo escuro antes de aprovar.</p><div class="row"><button id="close">Voltar</button><button id="approve" class="primary">Aprovar exemplo</button></div></dialog>
+</main>
+<script>
+const $=s=>document.querySelector(s), cols=['Ideias','A fazer','Em andamento','Concluídas'], owners=['Você','Agente'];
+let filter='Todos',project='',draft='';
+const items=[
+[0,'Atlas','Melhorar os menus de seleção',1],[0,'Demo','Corrigir as setas do plano',1],[0,'Demo','Capturar várias ideias em sequência',0],
+[1,'Demo','Revisar o fluxo de aprovação',0],[1,'Atlas','Adicionar busca sem acentos',1],
+[2,'Atlas','Validar a tela de custos',0,'Em revisão pessoal'],[2,'Demo','Testar a retomada da sessão',1,'Codex · Rodando há 8 min'],
+[3,'Demo','Reorganizar os atalhos',1,'Aprovada por você'],
+...Array.from({length:12},(_,i)=>[1,'Demo','Revisar configuração do projeto '+(i+1),0])];
+function el(type,txt){const n=document.createElement(type);n.textContent=txt;return n}
+function render(){
+ const grid=$('#grid');grid.replaceChildren();
+ document.querySelectorAll('nav button').forEach(b=>{b.setAttribute('aria-pressed',String(filter===b.textContent));b.onclick=()=>{filter=b.textContent;$('#msg').textContent='';render()}});
+ cols.forEach((col,i)=>{
+ const list=items.filter(x=>x[0]===i&&(filter==='Todos'||owners[x[3]]===filter));
+ const sec=el('section',''),h=el('h2',col);h.append(el('span',list.length));sec.append(h);grid.append(sec);
+ if(!i){
+ const f=el('form','');f.innerHTML='<label>Salvar em <select required><option value="">Escolher projeto</option><option>Atlas</option><option>Demo</option></select></label><input required aria-label="Ideia rápida" placeholder="Ideia rápida… ↵"><small>Triagem por você</small>';
+ const sel=f.querySelector('select'),inp=f.querySelector('input');sel.value=project;sel.onchange=()=>{project=sel.value;inp.focus()};inp.value=draft;inp.oninput=()=>draft=inp.value;
+ f.onsubmit=e=>{e.preventDefault();if(!draft.trim())return;items.unshift([0,project,draft.trim(),0]);draft='';if(filter==='Agente')filter='Todos';render();$('input').focus();$('#msg').textContent='Ideia salva em '+project};sec.append(f)}
+ if(!list.length)sec.append(el('small','Nenhum item neste filtro.'));
+ for(const x of list){
+ const a=el('article',''),ft=el('footer','');a.append(el('small',x[1]),el('strong',x[2]),ft);
+ if(i<2){const s=el('select','');s.setAttribute('aria-label','Responsável por '+x[2]);owners.forEach(o=>s.add(new Option(o,o)));s.selectedIndex=x[3];if(x[3])s.className='agent';
+ s.onchange=()=>{x[3]=s.selectedIndex;render();$('#msg').textContent='Atribuída a '+owners[x[3]]+' · sem iniciar execução';if(filter==='Todos')document.querySelectorAll('article select')[items.filter(y=>y[0]<2).sort((a,b)=>a[0]-b[0]).indexOf(x)]?.focus();else $('nav [aria-pressed=true]').focus()};ft.append(s,el('span',i?'':'Triagem'))}
+ else ft.append(el('b',owners[x[3]]),el('span',x[4]));sec.append(a)}
+ }) }
+$('#review').onclick=()=>$('dialog').showModal();$('#close').onclick=()=>$('dialog').close();$('#approve').onclick=()=>{items.unshift([3,'Atlas','Ajustar contraste do painel',1,'Aprovada por você']);$('dialog').close();$('aside').remove();render();$('#msg').textContent='Exemplo aprovado';$('nav [aria-pressed=true]').focus()};render()
+</script></html>
+

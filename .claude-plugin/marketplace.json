@@ -1,0 +1,13 @@
+{
+  "name": "builderdev",
+  "owner": {
+    "name": "Arthur Dourado"
+  },
+  "plugins": [
+    {
+      "name": "builderdev",
+      "source": "./",
+      "description": "Planos por fases com status derivado do git, memória com índice gerado e hooks que mantêm o contexto da sessão enxuto."
+    }
+  ]
+}
