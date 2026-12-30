@@ -108,6 +108,7 @@ var import_node_path = require("node:path");
 var THEME_MODES = ["light", "dark", "auto"];
 var EDITORS = ["code", "cursor", "zed"];
 var TERMINALS = ["wt", "powershell"];
+var DEFAULT_EXECUTION_LIMITS = { host: 4, project: 2, provider: 2 };
 var DEFAULT_JOURNAL_RETENTION = { maxEvents: 1e4, maxDays: 90 };
 var DEFAULT_WIP_LIMIT = { foco: 2, ativo: 3 };
 function defaultRootDir() {
@@ -124,7 +125,9 @@ function defaultUserConfig() {
     terminal: "wt",
     openAtLogin: false,
     pricing: {},
-    journalRetention: { ...DEFAULT_JOURNAL_RETENTION }
+    journalRetention: { ...DEFAULT_JOURNAL_RETENTION },
+    executionLimits: { ...DEFAULT_EXECUTION_LIMITS },
+    worktreeRoot: null
   };
 }
 function resolveConfigDir(configDir, env = process.env) {
@@ -176,6 +179,16 @@ function normalizeUserConfig(raw) {
     if (isValidWipValue(wip.foco)) config.wipLimit.foco = wip.foco;
     if (isValidWipValue(wip.ativo)) config.wipLimit.ativo = wip.ativo;
   }
+  if (data.executionLimits && typeof data.executionLimits === "object" && !Array.isArray(data.executionLimits)) {
+    const limits = data.executionLimits;
+    if (isBoundedInteger(limits.host, 1, 32)) config.executionLimits.host = limits.host;
+    if (isBoundedInteger(limits.project, 1, 16)) config.executionLimits.project = limits.project;
+    if (isBoundedInteger(limits.provider, 1, 16)) config.executionLimits.provider = limits.provider;
+  }
+  if (typeof data.worktreeRoot === "string") {
+    const trimmed = data.worktreeRoot.trim();
+    if (trimmed && !trimmed.includes("\0")) config.worktreeRoot = trimmed;
+  }
   return config;
 }
 function readUserConfig(configDir, env = process.env) {
@@ -216,6 +229,10 @@ function updateUserConfig(patch, configDir, env = process.env) {
     journalRetention: {
       ...current.journalRetention,
       ...patch.journalRetention ?? {}
+    },
+    executionLimits: {
+      ...current.executionLimits,
+      ...patch.executionLimits ?? {}
     }
   };
   return writeUserConfig(merged, configDir, env);

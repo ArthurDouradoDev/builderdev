@@ -24,6 +24,15 @@ export interface JournalRetention {
   maxDays: number;
 }
 
+/** Limites de simultaneidade da fila de execução do harness (distinto do WIP de projetos da Torre). */
+export interface ExecutionLimits {
+  host: number;
+  project: number;
+  provider: number;
+}
+
+export const DEFAULT_EXECUTION_LIMITS: Readonly<ExecutionLimits> = { host: 4, project: 2, provider: 2 };
+
 export const DEFAULT_JOURNAL_RETENTION: Readonly<JournalRetention> = { maxEvents: 10_000, maxDays: 90 };
 
 export interface UserConfig {
@@ -37,11 +46,14 @@ export interface UserConfig {
   openAtLogin: boolean;
   pricing: Record<string, ModelPrice>;
   journalRetention: JournalRetention;
+  executionLimits: ExecutionLimits;
+  worktreeRoot: string | null;
 }
 
-export type UserConfigPatch = Partial<Omit<UserConfig, 'wipLimit' | 'journalRetention'>> & {
+export type UserConfigPatch = Partial<Omit<UserConfig, 'wipLimit' | 'journalRetention' | 'executionLimits'>> & {
   wipLimit?: Partial<WipLimit>;
   journalRetention?: Partial<JournalRetention>;
+  executionLimits?: Partial<ExecutionLimits>;
 };
 
 export const DEFAULT_WIP_LIMIT: Readonly<WipLimit> = { foco: 2, ativo: 3 };
@@ -64,7 +76,20 @@ export function defaultUserConfig(): UserConfig {
     openAtLogin: false,
     pricing: {},
     journalRetention: { ...DEFAULT_JOURNAL_RETENTION },
+    executionLimits: { ...DEFAULT_EXECUTION_LIMITS },
+    worktreeRoot: null,
   };
+}
+
+/** Raiz autorizada pelo host para criação de worktrees gerenciadas. */
+export function resolveWorktreeRoot(
+  config?: Pick<UserConfig, 'worktreeRoot'>,
+  configDir?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const custom = config?.worktreeRoot?.trim();
+  if (custom) return resolve(custom);
+  return join(resolveConfigDir(configDir, env), 'worktrees');
 }
 
 /**
@@ -130,6 +155,16 @@ export function normalizeUserConfig(raw: unknown): UserConfig {
     if (isValidWipValue(wip.foco)) config.wipLimit.foco = wip.foco;
     if (isValidWipValue(wip.ativo)) config.wipLimit.ativo = wip.ativo;
   }
+  if (data.executionLimits && typeof data.executionLimits === 'object' && !Array.isArray(data.executionLimits)) {
+    const limits = data.executionLimits as Record<string, unknown>;
+    if (isBoundedInteger(limits.host, 1, 32)) config.executionLimits.host = limits.host;
+    if (isBoundedInteger(limits.project, 1, 16)) config.executionLimits.project = limits.project;
+    if (isBoundedInteger(limits.provider, 1, 16)) config.executionLimits.provider = limits.provider;
+  }
+  if (typeof data.worktreeRoot === 'string') {
+    const trimmed = data.worktreeRoot.trim();
+    if (trimmed && !trimmed.includes('\0')) config.worktreeRoot = trimmed;
+  }
   return config;
 }
 
@@ -175,6 +210,10 @@ export function updateUserConfig(patch: UserConfigPatch, configDir?: string, env
     journalRetention: {
       ...current.journalRetention,
       ...(patch.journalRetention ?? {}),
+    },
+    executionLimits: {
+      ...current.executionLimits,
+      ...(patch.executionLimits ?? {}),
     },
   };
   return writeUserConfig(merged, configDir, env);

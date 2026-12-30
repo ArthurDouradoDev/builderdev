@@ -3,7 +3,7 @@
 import type { ActiveState } from '../state';
 import type { Priority } from './lint';
 import { DEADLINE_LABEL, type DeadlineStatus, type PacePlan, localDay, outlook } from './pace';
-import type { PlanStatus } from './status';
+import type { PhaseState, PlanStatus } from './status';
 
 /** O plano com o que a ordem precisa além do ritmo: título e prioridade. */
 export type NextPlan = PacePlan & Pick<PlanStatus, 'title' | 'priority'>;
@@ -97,6 +97,71 @@ export function targetIn(target: string, now: Date): string {
   if (days === 1) return 'meta amanhã';
   if (days === 0) return 'meta hoje';
   return days === -1 ? 'meta venceu ontem' : `meta venceu há ${-days} dias`;
+}
+
+export type IneligiblePhaseReason =
+  | 'not_found'
+  | 'already_completed'
+  | 'already_delivered'
+  | 'already_active'
+  | 'blocked_by_dependencies';
+
+export type PhaseEligibility =
+  | { eligible: true; phase: PhaseState }
+  | { eligible: false; reason: IneligiblePhaseReason; blockedBy: string[] };
+
+/** Verifica se uma fase do plano pode ser delegada agora, considerando dependências e fases já ocupadas em clones. */
+export function checkPhaseEligibility(
+  plan: Pick<PlanStatus, 'id' | 'phases'>,
+  phaseId: string,
+  options: { occupiedRefs?: ReadonlySet<string> } = {},
+): PhaseEligibility {
+  const phase = plan.phases.find((p) => p.id === phaseId);
+  if (!phase) return { eligible: false, reason: 'not_found', blockedBy: [] };
+  const ref = `${plan.id}/${phase.id}`;
+  if (phase.status === 'concluida') return { eligible: false, reason: 'already_completed', blockedBy: [] };
+  if (phase.status === 'entregue') return { eligible: false, reason: 'already_delivered', blockedBy: [] };
+  if (phase.status === 'ativa' || options.occupiedRefs?.has(ref)) {
+    return { eligible: false, reason: 'already_active', blockedBy: [] };
+  }
+  if (phase.status === 'bloqueada' || phase.blockedBy.length > 0) {
+    return { eligible: false, reason: 'blocked_by_dependencies', blockedBy: [...phase.blockedBy] };
+  }
+  return { eligible: true, phase };
+}
+
+/**
+ * Todas as fases independentes elegíveis para início em paralelo, entre todos os planos (incluindo múltiplas fases
+ * desbloqueadas no mesmo plano). Exclui fases já ocupadas em clones/fila (`occupiedRefs`).
+ */
+export function eligiblePhases(
+  plans: NextPlan[],
+  pace: number | null,
+  active: ActiveState | null,
+  now: Date,
+  options: { occupiedRefs?: ReadonlySet<string> } = {},
+): NextPhase[] {
+  const today = localDay(now);
+  const out: NextPhase[] = [];
+  for (const plan of plans) {
+    const { forecast, deadline } = outlook(plan, pace, active, now);
+    const slackDays = plan.target === null ? null : daysBetween(forecast ? localDay(new Date(forecast)) : today, plan.target);
+    for (const phase of plan.phases) {
+      if (!checkPhaseEligibility(plan, phase.id, options).eligible) continue;
+      out.push({
+        plan: plan.id,
+        phase: phase.id,
+        title: phase.title,
+        priority: plan.priority,
+        target: plan.target,
+        deadline,
+        active: false,
+        created: plan.created,
+        slackDays,
+      });
+    }
+  }
+  return out.sort(compareNext);
 }
 
 /**
